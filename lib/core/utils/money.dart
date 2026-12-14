@@ -14,7 +14,7 @@ extension type const Money(int sen) implements int {
     final cleaned = raw.replaceAll('RM', '').replaceAll(',', '').trim();
     if (cleaned.isEmpty) return null;
     final val = double.tryParse(cleaned);
-    if (val == null || val < 0) return null;
+    if (val == null || val < 0 || !(val * 100).isFinite) return null;
     return Money.fromRinggit(val);
   }
 

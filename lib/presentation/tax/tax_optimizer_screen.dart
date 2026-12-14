@@ -5,6 +5,9 @@ import 'package:intl/intl.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/money.dart';
+import '../../core/widgets/ledger.dart';
+import '../../core/widgets/save_button.dart';
+import '../../core/widgets/surface_card.dart';
 import '../../data/providers/database_providers.dart';
 import '../../data/providers/tax_provider.dart';
 import '../../domain/engine/lhdn_tax_engine.dart';
@@ -22,7 +25,7 @@ class _TaxOptimizerScreenState extends ConsumerState<TaxOptimizerScreen>
     with SingleTickerProviderStateMixin {
   late final TabController _tabController;
   final TextEditingController _simDescCtrl = TextEditingController(
-    text: 'ChatGPT Plus AI Subscription',
+    text: 'Home broadband bill',
   );
   final TextEditingController _simAmountCtrl = TextEditingController(
     text: '100',
@@ -48,10 +51,11 @@ class _TaxOptimizerScreenState extends ConsumerState<TaxOptimizerScreen>
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => TaxProfileEditSheet(
-        initialProfile: data.taxProfile,
-        defaultAnnualPcb: defaultAnnualPcb,
-      ),
+      builder:
+          (_) => TaxProfileEditSheet(
+            initialProfile: data.taxProfile,
+            defaultAnnualPcb: defaultAnnualPcb,
+          ),
     );
   }
 
@@ -65,43 +69,47 @@ class _TaxOptimizerScreenState extends ConsumerState<TaxOptimizerScreen>
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => LogTaxReceiptSheet(
-        assessmentYear: data.assessmentYear,
-        currentInput: data.taxInput,
-        initialBucket: initialBucket,
-        initialTitle: initialTitle,
-        initialAmount: initialAmount,
-      ),
+      builder:
+          (_) => LogTaxReceiptSheet(
+            assessmentYear: data.assessmentYear,
+            currentInput: data.taxInput,
+            initialBucket: initialBucket,
+            initialTitle: initialTitle,
+            initialAmount: initialAmount,
+          ),
     );
   }
 
   Future<void> _copyEFilingSummary(TaxDashboardData data) async {
     final r = data.taxResult;
-    final buffer = StringBuffer()
-      ..writeln(
-        '=== LHDN FORM BE SUMMARY (YA ${data.assessmentYear}) — DANBUDGET v1.6.6 ===',
-      )
-      ..writeln('1. Total Annual Gross Income: ${r.totalGrossIncome.formatted}')
-      ..writeln(
-        '2. Total Statutory Reliefs (Pelepasan Cukai): -${r.totalStatutoryReliefs.formatted}',
-      )
-      ..writeln(
-        '3. Chargeable Income (Pendapatan Bercukai): ${r.chargeableIncome.formatted}',
-      )
-      ..writeln(
-        '4. Calculated Tax (Marginal Bracket ${r.marginalRatePercentLabel}): ${r.calculatedTaxBeforeRebates.formatted}',
-      )
-      ..writeln(
-        '5. Total Rebates (Individual RM400 + Zakat 1:1): -${r.totalTaxRebates.formatted}',
-      )
-      ..writeln('   Final Tax Charged: ${r.finalCalculatedTax.formatted}')
-      ..writeln('   PCB Paid: ${r.annualPcbPaid.formatted}')
-      ..writeln(
-        r.isRefund
-            ? '6. Estimated Tax Refund: +${r.estimatedRefund.formatted}'
-            : '6. Additional Tax Payable: -${r.additionalTaxPayable.formatted}',
-      )
-      ..writeln('\n--- STATUTORY RELIEF BUCKETS ---');
+    final buffer =
+        StringBuffer()
+          ..writeln(
+            '=== LHDN FORM BE SUMMARY (YA ${data.assessmentYear}) — DANBUDGET v1.7.0 ===',
+          )
+          ..writeln(
+            '1. Total Annual Gross Income: ${r.totalGrossIncome.formatted}',
+          )
+          ..writeln(
+            '2. Total Statutory Reliefs (Pelepasan Cukai): -${r.totalStatutoryReliefs.formatted}',
+          )
+          ..writeln(
+            '3. Chargeable Income (Pendapatan Bercukai): ${r.chargeableIncome.formatted}',
+          )
+          ..writeln(
+            '4. Calculated Tax (Marginal Bracket ${r.marginalRatePercentLabel}): ${r.calculatedTaxBeforeRebates.formatted}',
+          )
+          ..writeln(
+            '5. Total Rebates (Individual RM400 + Zakat 1:1): -${r.totalTaxRebates.formatted}',
+          )
+          ..writeln('   Final Tax Charged: ${r.finalCalculatedTax.formatted}')
+          ..writeln('   PCB Paid: ${r.annualPcbPaid.formatted}')
+          ..writeln(
+            r.isRefund
+                ? '6. Estimated Tax Refund: +${r.estimatedRefund.formatted}'
+                : '6. Additional Tax Payable: -${r.additionalTaxPayable.formatted}',
+          )
+          ..writeln('\n--- STATUTORY RELIEF BUCKETS ---');
 
     for (final b in r.buckets) {
       buffer.writeln('- ${b.formatCapStatus(short: false)}');
@@ -133,7 +141,7 @@ class _TaxOptimizerScreenState extends ConsumerState<TaxOptimizerScreen>
         elevation: 0,
         titleSpacing: 0,
         title: Text(
-          'LHDN Tax Engine (Form BE)',
+          'Income tax',
           style: TextStyle(
             fontSize: 17,
             fontWeight: FontWeight.w700,
@@ -145,19 +153,20 @@ class _TaxOptimizerScreenState extends ConsumerState<TaxOptimizerScreen>
             child: DropdownButton<int>(
               value: years.contains(selectedYear) ? selectedYear : currentYear,
               dropdownColor: colors.bgElevated,
-              style: TextStyle(
+              style: Theme.of(context).textTheme.labelLarge?.copyWith(
                 color: colors.accentPrimary,
                 fontWeight: FontWeight.w700,
                 fontSize: 13,
               ),
-              items: years
-                  .map(
-                    (y) => DropdownMenuItem<int>(
-                      value: y,
-                      child: Text('YA $y'),
-                    ),
-                  )
-                  .toList(),
+              items:
+                  years
+                      .map(
+                        (y) => DropdownMenuItem<int>(
+                          value: y,
+                          child: Text('YA $y'),
+                        ),
+                      )
+                      .toList(),
               onChanged: (y) {
                 if (y != null) {
                   ref.read(selectedTaxYearProvider.notifier).setYear(y);
@@ -174,35 +183,43 @@ class _TaxOptimizerScreenState extends ConsumerState<TaxOptimizerScreen>
           labelColor: colors.accentPrimary,
           unselectedLabelColor: colors.textMuted,
           indicatorColor: colors.accentPrimary,
-          labelStyle: const TextStyle(
+          labelStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
             fontSize: 13,
             fontWeight: FontWeight.w700,
           ),
           tabs: const [
-            Tab(text: 'Reliefs & Form BE'),
-            Tab(text: 'Receipt Classifier'),
-            Tab(text: 'Advisor & Brackets'),
+            Tab(text: 'Summary'),
+            Tab(text: 'Receipts'),
+            Tab(text: 'Brackets & advice'),
           ],
         ),
       ),
-      body: taxAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (err, _) => Center(
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Text(
-              'Error loading LHDN Tax Engine: $err',
-              style: TextStyle(color: colors.accentDanger),
+      body: SafeArea(
+        top: false,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 840),
+            child: taxAsync.when(
+              loading: () => const Center(child: CircularProgressIndicator()),
+              error:
+                  (_, __) => LoadFailure(
+                    'Couldn’t load your tax estimate.',
+                    retry: () {
+                      ref.invalidate(taxYearProfileStreamProvider);
+                      ref.invalidate(taxReceiptClaimsStreamProvider);
+                    },
+                  ),
+              data:
+                  (data) => TabBarView(
+                    controller: _tabController,
+                    children: [
+                      _buildOverviewAndReliefsTab(context, colors, data),
+                      _buildClassifierAndSimulatorTab(context, colors, data),
+                      _buildAdvisorAndBracketsTab(context, colors, data),
+                    ],
+                  ),
             ),
           ),
-        ),
-        data: (data) => TabBarView(
-          controller: _tabController,
-          children: [
-            _buildOverviewAndReliefsTab(context, colors, data),
-            _buildClassifierAndSimulatorTab(context, colors, data),
-            _buildAdvisorAndBracketsTab(context, colors, data),
-          ],
         ),
       ),
     );
@@ -218,194 +235,48 @@ class _TaxOptimizerScreenState extends ConsumerState<TaxOptimizerScreen>
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 32),
       children: [
-        // Hero Refund / Tax Payable Card
-        Container(
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            color: colors.bgElevated,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: colors.borderSubtle),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                alignment: WrapAlignment.spaceBetween,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: (r.isRefund
-                              ? colors.accentSecondary
-                              : colors.accentWarning)
-                          .withValues(alpha: 0.18),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Text(
-                      r.isRefund
-                          ? 'Estimated refund'
-                          : 'Estimated tax owed',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: r.isRefund
-                            ? colors.accentSecondary
-                            : colors.accentWarning,
-                      ),
-                    ),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: colors.bgSecondary,
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: colors.borderSubtle),
-                    ),
-                    child: Text(
-                      'Bracket ${r.marginalRatePercentLabel}',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: colors.accentPrimary,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Text(
-                r.isRefund
-                    ? '+${r.estimatedRefund.formatted}'
-                    : '-${r.additionalTaxPayable.formatted}',
-                style: TextStyle(
-                  fontSize: 28,
-                  fontWeight: FontWeight.w800,
-                  color: r.isRefund
-                      ? colors.accentSecondary
-                      : colors.accentWarning,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                r.isRefund
-                    ? 'Refund expected around March or April.'
-                    : 'PCB paid is short of final tax. Claim more reliefs to reduce it.',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: colors.textSecondary,
-                  height: 1.35,
-                ),
-              ),
-              const SizedBox(height: 14),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  ElevatedButton.icon(
-                    onPressed: () => _openEditProfileSheet(data),
-                    icon: const Icon(Icons.tune_rounded, size: 16),
-                    label: const Text('Configure Income & Reliefs'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: colors.accentPrimary,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 10,
-                      ),
-                      textStyle: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                    ),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: () => _openLogReceiptSheet(data),
-                    icon: const Icon(Icons.receipt_long_rounded, size: 16),
-                    label: const Text('Log Tax Receipt'),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: colors.textPrimary,
-                      side: BorderSide(color: colors.borderSubtle),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 10,
-                      ),
-                      textStyle: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: 'Copy Form BE Summary',
-                    onPressed: () => _copyEFilingSummary(data),
-                    icon: Icon(
-                      Icons.copy_all_rounded,
-                      size: 20,
-                      color: colors.textSecondary,
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
+        Text(
+          'LHDN Form BE · ${r.netRefundOrPayable.sen == 0
+              ? "No balance due"
+              : r.isRefund
+              ? "Estimated refund"
+              : "Estimated payable"}',
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        LedgerAmount(
+          (r.isRefund ? r.estimatedRefund : r.additionalTaxPayable).sen,
+          primary: true,
+        ),
+        Text(
+          'Marginal rate ${r.marginalRatePercentLabel} · Effective rate ${(r.effectiveTaxRate * 100).toStringAsFixed(1)}%',
+          style: Theme.of(context).textTheme.bodySmall,
         ),
         const SizedBox(height: 16),
-
-        // 6-Step Calculation Methodology Card
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: colors.bgSecondary,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: colors.borderSubtle),
-          ),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            FilledButton(
+              onPressed: () => _openLogReceiptSheet(data),
+              child: const Text('Add receipt'),
+            ),
+            OutlinedButton(
+              onPressed: () => _openEditProfileSheet(data),
+              child: const Text('Edit tax profile'),
+            ),
+            IconButton(
+              tooltip: 'Copy Form BE summary',
+              onPressed: () => _copyEFilingSummary(data),
+              icon: const Icon(Icons.copy_outlined),
+            ),
+          ],
+        ),
+        const SizedBox(height: 24),
+        SurfaceCard(
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                children: [
-                  Icon(
-                    Icons.calculate_outlined,
-                    size: 18,
-                    color: colors.accentPrimary,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'LHDN Form BE Calculation Methodology',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                        color: colors.textPrimary,
-                      ),
-                    ),
-                  ),
-                  Text(
-                    'Eff. ${(r.effectiveTaxRate * 100).toStringAsFixed(1)}%',
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w700,
-                      color: colors.textMuted,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
+              const LedgerHeading('How your tax is calculated'),
               _StepRow(
                 step: '1',
                 label: 'Total Annual Gross Income',
@@ -451,17 +322,22 @@ class _TaxOptimizerScreenState extends ConsumerState<TaxOptimizerScreen>
               const Divider(height: 16),
               _StepRow(
                 step: '6',
-                label: r.isRefund
-                    ? 'Final Tax Refund (PCB Paid - Final Tax)'
-                    : 'Final Tax Payable (PCB Paid - Final Tax)',
+                label:
+                    r.netRefundOrPayable.sen == 0
+                        ? 'Tax balance'
+                        : r.isRefund
+                        ? 'Final Tax Refund (PCB Paid - Final Tax)'
+                        : 'Final Tax Payable (PCB Paid - Final Tax)',
                 sublabel:
                     'PCB Paid (${r.annualPcbPaid.formatted}) - Final Tax (${r.finalCalculatedTax.formatted})',
-                value: r.isRefund
-                    ? '+${r.estimatedRefund.formatted}'
-                    : '-${r.additionalTaxPayable.formatted}',
-                valueColor: r.isRefund
-                    ? colors.accentSecondary
-                    : colors.accentWarning,
+                value:
+                    r.netRefundOrPayable.sen == 0
+                        ? Money.zero.formatted
+                        : r.isRefund
+                        ? '+${r.estimatedRefund.formatted}'
+                        : '-${r.additionalTaxPayable.formatted}',
+                valueColor:
+                    r.isRefund ? colors.accentSecondary : colors.accentWarning,
                 isBold: true,
                 colors: colors,
               ),
@@ -470,46 +346,16 @@ class _TaxOptimizerScreenState extends ConsumerState<TaxOptimizerScreen>
         ),
         const SizedBox(height: 18),
 
-        // Section Header: Core Tax Relief Categories & Strict Caps
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                'Core Tax Relief Categories & Strict Caps',
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
-                  color: colors.textPrimary,
-                ),
-              ),
-            ),
-            TextButton.icon(
-              onPressed: () => _openEditProfileSheet(data),
-              icon: const Icon(Icons.edit_outlined, size: 15),
-              label: const Text('Edit Caps'),
-              style: TextButton.styleFrom(
-                foregroundColor: colors.accentPrimary,
-                textStyle: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-
+        const LedgerHeading('Reliefs and limits'),
         ...r.buckets.map(
           (b) => _ReliefBucketCard(
             utilization: b,
             marginalRate: r.marginalTaxRate,
             colors: colors,
-            onTapAddReceipt: b.bucket == LhdnReliefBucket.individualAndDependent
-                ? null
-                : () => _openLogReceiptSheet(
-                      data,
-                      initialBucket: b.bucket,
-                    ),
+            onTapAddReceipt:
+                b.bucket == LhdnReliefBucket.individualAndDependent
+                    ? null
+                    : () => _openLogReceiptSheet(data, initialBucket: b.bucket),
           ),
         ),
       ],
@@ -521,12 +367,9 @@ class _TaxOptimizerScreenState extends ConsumerState<TaxOptimizerScreen>
     AppPalette colors,
     TaxDashboardData data,
   ) {
-    final simAmount =
-        Money.tryParse(_simAmountCtrl.text) ?? Money.fromRinggit(100);
-    final simDesc = _simDescCtrl.text.trim().isEmpty
-        ? 'ChatGPT Plus AI Subscription'
-        : _simDescCtrl.text.trim();
-
+    final simAmount = Money.tryParse(_simAmountCtrl.text) ?? Money.zero;
+    final simDesc = _simDescCtrl.text.trim();
+    final validItem = simDesc.isNotEmpty && simAmount.sen > 0;
     final impact = LhdnTaxEngine.simulateExpenseImpact(
       currentInput: data.taxInput,
       description: simDesc,
@@ -555,7 +398,7 @@ class _TaxOptimizerScreenState extends ConsumerState<TaxOptimizerScreen>
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
             color: colors.bgSecondary,
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(12),
             border: Border.all(color: colors.borderSubtle),
           ),
           child: Column(
@@ -571,7 +414,7 @@ class _TaxOptimizerScreenState extends ConsumerState<TaxOptimizerScreen>
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'Receipt Tax Simulator',
+                      'Estimate tax relief',
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w700,
@@ -590,160 +433,131 @@ class _TaxOptimizerScreenState extends ConsumerState<TaxOptimizerScreen>
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 child: Row(
-                  children: presets.map((preset) {
-                    final isSelected = _simDescCtrl.text == preset.$1;
-                    return Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: ActionChip(
-                        backgroundColor: isSelected
-                            ? colors.accentPrimary.withValues(alpha: 0.2)
-                            : colors.bgPrimary,
-                        side: BorderSide(
-                          color: isSelected
-                              ? colors.accentPrimary
-                              : colors.borderSubtle,
-                        ),
-                        label: Text(
-                          '${preset.$1} (RM${preset.$2})',
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w600,
-                            color: isSelected
-                                ? colors.accentPrimary
-                                : colors.textSecondary,
+                  children:
+                      presets.map((preset) {
+                        final isSelected = _simDescCtrl.text == preset.$1;
+                        return Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: ActionChip(
+                            backgroundColor:
+                                isSelected
+                                    ? colors.accentPrimary.withValues(
+                                      alpha: 0.2,
+                                    )
+                                    : colors.bgPrimary,
+                            side: BorderSide(
+                              color:
+                                  isSelected
+                                      ? colors.accentPrimary
+                                      : colors.borderSubtle,
+                            ),
+                            label: Text(
+                              '${preset.$1} (RM${preset.$2})',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color:
+                                    isSelected
+                                        ? colors.accentPrimary
+                                        : colors.textSecondary,
+                              ),
+                            ),
+                            onPressed: () {
+                              setState(() {
+                                _simDescCtrl.text = preset.$1;
+                                _simAmountCtrl.text = preset.$2;
+                              });
+                            },
                           ),
-                        ),
-                        onPressed: () {
-                          setState(() {
-                            _simDescCtrl.text = preset.$1;
-                            _simAmountCtrl.text = preset.$2;
-                          });
-                        },
-                      ),
-                    );
-                  }).toList(),
+                        );
+                      }).toList(),
                 ),
               ),
               const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    flex: 2,
-                    child: TextField(
-                      key: const Key('tax_sim_desc_field'),
-                      controller: _simDescCtrl,
-                      onChanged: (_) => setState(() {}),
-                      style: TextStyle(color: colors.textPrimary, fontSize: 13),
-                      decoration: InputDecoration(
-                        labelText: 'Receipt / Transaction Item',
-                        labelStyle: TextStyle(
-                          color: colors.textSecondary,
-                          fontSize: 12,
-                        ),
-                        filled: true,
-                        fillColor: colors.bgPrimary,
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 10,
-                        ),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide: BorderSide(color: colors.borderSubtle),
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    flex: 1,
-                    child: TextField(
-                      key: const Key('tax_sim_amount_field'),
-                      controller: _simAmountCtrl,
-                      onChanged: (_) => setState(() {}),
-                      keyboardType:
-                          const TextInputType.numberWithOptions(decimal: true),
-                      style: TextStyle(color: colors.textPrimary, fontSize: 13),
-                      decoration: InputDecoration(
-                        labelText: 'Amount (RM)',
-                        prefixText: 'RM ',
-                        labelStyle: TextStyle(
-                          color: colors.textSecondary,
-                          fontSize: 12,
-                        ),
-                        filled: true,
-                        fillColor: colors.bgPrimary,
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 10,
-                        ),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide: BorderSide(color: colors.borderSubtle),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
+              TextField(
+                key: const Key('tax_sim_desc_field'),
+                controller: _simDescCtrl,
+                onChanged: (_) => setState(() {}),
+                decoration: const InputDecoration(labelText: 'Receipt item'),
               ),
-              const SizedBox(height: 14),
-              // Protocol Output Container
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: colors.bgPrimary,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: impact.classification.isExcludedWarn
-                        ? colors.accentDanger.withValues(alpha: 0.5)
-                        : colors.accentPrimary.withValues(alpha: 0.4),
-                  ),
+              const SizedBox(height: 16),
+              TextField(
+                key: const Key('tax_sim_amount_field'),
+                controller: _simAmountCtrl,
+                onChanged: (_) => setState(() {}),
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _ProtocolItem(
-                      badge: '1. CATEGORY',
-                      content: impact.classification.isExcludedWarn
-                          ? 'NOT ELIGIBLE — Excluded under LHDN Sports & Fitness rules (sports shoes/apparel).'
-                          : impact.classification.isZakatRebate
-                              ? 'Zakat / Fitrah (Section 6A(3) 1:1 Direct Tax Rebate)'
-                              : impact.classification.bucket != null
-                                  ? '${impact.classification.bucket!.title} • ${impact.classification.subBucketTitle ?? ""}'
-                                  : 'Not a statutory LHDN relief category',
-                      color: impact.classification.isExcludedWarn
-                          ? colors.accentDanger
-                          : colors.accentPrimary,
-                      colors: colors,
+                decoration: const InputDecoration(
+                  labelText: 'Amount',
+                  prefixText: 'RM ',
+                ),
+              ),
+              const SizedBox(height: 16),
+              if (!validItem)
+                const Text(
+                  'Enter an item and a positive amount to estimate the relief.',
+                )
+              else
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: colors.bgPrimary,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color:
+                          impact.classification.isExcludedWarn
+                              ? colors.accentDanger.withValues(alpha: 0.5)
+                              : colors.accentPrimary.withValues(alpha: 0.4),
                     ),
-                    const SizedBox(height: 8),
-                    _ProtocolItem(
-                      badge: '2. CAP',
-                      content: impact.capStatusSummary,
-                      color: colors.accentSecondary,
-                      colors: colors,
-                    ),
-                    const SizedBox(height: 8),
-                    _ProtocolItem(
-                      badge: '3. TAX SAVED',
-                      content: impact.marginalImpactStatement,
-                      color: colors.textPrimary,
-                      colors: colors,
-                    ),
-                    if (impact.actionableSuggestion != null) ...[
-                      const SizedBox(height: 8),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
                       _ProtocolItem(
-                        badge: '4. TIP',
-                        content: impact.actionableSuggestion!,
-                        color: colors.accentWarning,
+                        badge: 'Category',
+                        content:
+                            impact.classification.isExcludedWarn
+                                ? 'NOT ELIGIBLE — Excluded under LHDN Sports & Fitness rules (sports shoes/apparel).'
+                                : impact.classification.isZakatRebate
+                                ? 'Zakat / Fitrah (Section 6A(3) 1:1 Direct Tax Rebate)'
+                                : impact.classification.bucket != null
+                                ? '${impact.classification.bucket!.title} • ${impact.classification.subBucketTitle ?? ""}'
+                                : 'Not a statutory LHDN relief category',
+                        color:
+                            impact.classification.isExcludedWarn
+                                ? colors.accentDanger
+                                : colors.accentPrimary,
                         colors: colors,
                       ),
-                    ],
-                    const SizedBox(height: 12),
-                    if (impact.classification.bucket != null &&
-                        !impact.classification.isExcludedWarn)
-                      SizedBox(
-                        width: double.infinity,
-                        child: ElevatedButton.icon(
+                      const SizedBox(height: 8),
+                      _ProtocolItem(
+                        badge: 'Available relief',
+                        content: impact.capStatusSummary,
+                        color: colors.accentSecondary,
+                        colors: colors,
+                      ),
+                      const SizedBox(height: 8),
+                      _ProtocolItem(
+                        badge: 'Estimated tax saved',
+                        content: impact.marginalImpactStatement,
+                        color: colors.textPrimary,
+                        colors: colors,
+                      ),
+                      if (impact.actionableSuggestion != null) ...[
+                        const SizedBox(height: 8),
+                        _ProtocolItem(
+                          badge: 'Tip',
+                          content: impact.actionableSuggestion!,
+                          color: colors.accentWarning,
+                          colors: colors,
+                        ),
+                      ],
+                      const SizedBox(height: 12),
+                      if (impact.classification.bucket != null &&
+                          !impact.classification.isExcludedWarn)
+                        SaveButton(
+                          label: 'Save receipt · ${simAmount.formatted}',
                           onPressed: () async {
                             await ref
                                 .read(taxRepositoryProvider)
@@ -756,37 +570,27 @@ class _TaxOptimizerScreenState extends ConsumerState<TaxOptimizerScreen>
                                       impact.classification.subBucketId,
                                   isAutoClassified: true,
                                 );
-                            if (context.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    'Logged "$simDesc" (${simAmount.formatted}) to ${impact.classification.bucket!.shortTitle}!',
-                                  ),
-                                ),
-                              );
+                            if (!context.mounted) return;
+                            if (simDesc == _simDescCtrl.text.trim() &&
+                                Money.tryParse(_simAmountCtrl.text) ==
+                                    simAmount) {
+                              setState(() {
+                                _simDescCtrl.clear();
+                                _simAmountCtrl.clear();
+                              });
                             }
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  'Saved “$simDesc” for YA ${data.assessmentYear}.',
+                                ),
+                              ),
+                            );
                           },
-                          icon: const Icon(
-                            Icons.add_task_rounded,
-                            size: 16,
-                          ),
-                          label: Text(
-                            'Log "$simDesc" (${simAmount.formatted}) to ${impact.classification.bucket!.shortTitle}',
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: colors.accentPrimary,
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(vertical: 11),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                          ),
                         ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
             ],
           ),
         ),
@@ -795,7 +599,7 @@ class _TaxOptimizerScreenState extends ConsumerState<TaxOptimizerScreen>
         // Auto-Detected Eligible Expenses from Expense Log
         if (data.unloggedCandidates.isNotEmpty) ...[
           Text(
-            'Auto-Detected from Your Expense Log (${data.unloggedCandidates.length})',
+            'From your expenses (${data.unloggedCandidates.length})',
             style: TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.w700,
@@ -807,91 +611,58 @@ class _TaxOptimizerScreenState extends ConsumerState<TaxOptimizerScreen>
             final exp = cand.expenseWithCategory.expense;
             final cls = cand.classification;
             final expMoney = Money(exp.amountSen);
-            return Container(
-              margin: const EdgeInsets.only(bottom: 10),
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: colors.bgSecondary,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: colors.borderSubtle),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          exp.note ?? 'Expense',
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w700,
-                            color: colors.textPrimary,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          '${expMoney.formatted} • ${cls.subBucketTitle ?? cls.bucket?.shortTitle ?? "Tax Warning"}',
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            color: cls.isExcludedWarn
-                                ? colors.accentDanger
-                                : colors.accentSecondary,
-                          ),
-                        ),
-                      ],
-                    ),
+            return Column(
+              key: ValueKey(exp.id),
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                LedgerRow(
+                  exp.note ?? 'Expense',
+                  expMoney.formatted,
+                  detail:
+                      cls.subBucketTitle ??
+                      cls.bucket?.shortTitle ??
+                      'Check eligibility',
+                  color: cls.isExcludedWarn ? colors.danger : null,
+                ),
+                if (cls.bucket != null && !cls.isExcludedWarn)
+                  SaveButton(
+                    label: 'Claim expense',
+                    onPressed: () async {
+                      await ref
+                          .read(taxRepositoryProvider)
+                          .addReceiptClaim(
+                            assessmentYear: data.assessmentYear,
+                            expenseId: exp.id,
+                            title: exp.note ?? 'Expense',
+                            amountSen: exp.amountSen,
+                            bucket: cls.bucket!,
+                            subBucketId: cls.subBucketId,
+                            claimedDate: exp.date,
+                            isAutoClassified: true,
+                          );
+                    },
                   ),
-                  if (cls.bucket != null && !cls.isExcludedWarn)
-                    TextButton.icon(
-                      onPressed: () async {
-                        await ref.read(taxRepositoryProvider).addReceiptClaim(
-                              assessmentYear: data.assessmentYear,
-                              expenseId: exp.id,
-                              title: exp.note ?? 'Expense',
-                              amountSen: exp.amountSen,
-                              bucket: cls.bucket!,
-                              subBucketId: cls.subBucketId,
-                              claimedDate: exp.date,
-                              isAutoClassified: true,
-                            );
-                      },
-                      icon: const Icon(Icons.download_done_rounded, size: 16),
-                      label: const Text('Claim'),
-                    ),
-                ],
-              ),
+                const SizedBox(height: 12),
+                const Divider(),
+              ],
             );
           }),
           const SizedBox(height: 12),
         ],
-
-        // Logged Tax Receipts & 7-Year Vault
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                'Logged Tax Receipts (${data.receiptClaims.length})',
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
-                  color: colors.textPrimary,
-                ),
-              ),
-            ),
-            TextButton.icon(
-              onPressed: () => _openLogReceiptSheet(data),
-              icon: const Icon(Icons.add, size: 16),
-              label: const Text('Add Receipt'),
-            ),
-          ],
+        LedgerHeading(
+          'Saved receipts (${data.receiptClaims.length})',
+          action: TextButton.icon(
+            onPressed: () => _openLogReceiptSheet(data),
+            icon: const Icon(Icons.add),
+            label: const Text('Add receipt'),
+          ),
         ),
         if (data.receiptClaims.isEmpty)
           Container(
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
               color: colors.bgSecondary,
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(12),
               border: Border.all(color: colors.borderSubtle),
             ),
             child: Column(
@@ -913,7 +684,7 @@ class _TaxOptimizerScreenState extends ConsumerState<TaxOptimizerScreen>
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'Tap "Add Receipt" or use the simulator to log one.',
+                  'Tap "Add receipt" or use the simulator to log one.',
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 12, color: colors.textMuted),
                 ),
@@ -924,64 +695,66 @@ class _TaxOptimizerScreenState extends ConsumerState<TaxOptimizerScreen>
           ...data.receiptClaims.map((claim) {
             final money = Money(claim.amountSen);
             final dateStr = DateFormat('d MMM y').format(claim.claimedDate);
-            return Container(
-              margin: const EdgeInsets.only(bottom: 8),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-              decoration: BoxDecoration(
-                color: colors.bgSecondary,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: colors.borderSubtle),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          claim.title,
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w700,
-                            color: colors.textPrimary,
-                          ),
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          '${claim.bucket.shortTitle} • $dateStr${claim.receiptRef.isNotEmpty ? " • Ref: ${claim.receiptRef}" : ""}',
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            color: colors.textMuted,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
+            return Row(
+              children: [
+                Expanded(
+                  child: LedgerRow(
+                    claim.title,
                     money.formatted,
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w700,
-                      color: colors.accentSecondary,
-                    ),
+                    detail: [
+                      claim.bucket.shortTitle,
+                      dateStr,
+                      if (claim.receiptRef.isNotEmpty) claim.receiptRef,
+                    ].join(' · '),
                   ),
-                  IconButton(
-                    visualDensity: VisualDensity.compact,
-                    tooltip: 'Remove receipt',
-                    onPressed: () {
-                      ref
+                ),
+                IconButton(
+                  tooltip: 'Remove receipt',
+                  onPressed: () async {
+                    final confirmed = await showDialog<bool>(
+                      context: context,
+                      builder:
+                          (dialog) => AlertDialog(
+                            scrollable: true,
+                            title: const Text('Remove receipt?'),
+                            content: Text(
+                              'Remove “${claim.title}” (${money.formatted}) from YA ${data.assessmentYear}? This updates your tax estimate and keeps the original expense.',
+                            ),
+                            actions: [
+                              TextButton(
+                                onPressed: () => Navigator.pop(dialog, false),
+                                child: const Text('Cancel'),
+                              ),
+                              TextButton(
+                                onPressed: () => Navigator.pop(dialog, true),
+                                child: Text(
+                                  'Remove',
+                                  style: TextStyle(color: colors.danger),
+                                ),
+                              ),
+                            ],
+                          ),
+                    );
+                    if (confirmed != true || !context.mounted) return;
+                    try {
+                      await ref
                           .read(taxRepositoryProvider)
                           .deleteReceiptClaim(claim.id);
-                    },
-                    icon: Icon(
-                      Icons.delete_outline,
-                      size: 18,
-                      color: colors.textMuted,
-                    ),
-                  ),
-                ],
-              ),
+                    } catch (_) {
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              'Couldn’t remove receipt. Try again.',
+                            ),
+                          ),
+                        );
+                      }
+                    }
+                  },
+                  icon: const Icon(Icons.delete_outline),
+                ),
+              ],
             );
           }),
       ],
@@ -1003,7 +776,7 @@ class _TaxOptimizerScreenState extends ConsumerState<TaxOptimizerScreen>
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
             color: colors.accentWarning.withValues(alpha: 0.12),
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(12),
             border: Border.all(
               color: colors.accentWarning.withValues(alpha: 0.4),
             ),
@@ -1048,7 +821,7 @@ class _TaxOptimizerScreenState extends ConsumerState<TaxOptimizerScreen>
 
         // Actionable Suggestions
         Text(
-          'Tax Advisories',
+          'Tax guidance',
           style: TextStyle(
             fontSize: 15,
             fontWeight: FontWeight.w700,
@@ -1062,11 +835,12 @@ class _TaxOptimizerScreenState extends ConsumerState<TaxOptimizerScreen>
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
               color: colors.bgSecondary,
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(12),
               border: Border.all(
-                color: adv.isWarning
-                    ? colors.accentWarning.withValues(alpha: 0.45)
-                    : colors.borderSubtle,
+                color:
+                    adv.isWarning
+                        ? colors.accentWarning.withValues(alpha: 0.45)
+                        : colors.borderSubtle,
               ),
             ),
             child: Column(
@@ -1079,9 +853,10 @@ class _TaxOptimizerScreenState extends ConsumerState<TaxOptimizerScreen>
                           ? Icons.warning_amber_rounded
                           : Icons.lightbulb_outline_rounded,
                       size: 18,
-                      color: adv.isWarning
-                          ? colors.accentWarning
-                          : colors.accentPrimary,
+                      color:
+                          adv.isWarning
+                              ? colors.accentWarning
+                              : colors.accentPrimary,
                     ),
                     const SizedBox(width: 8),
                     Expanded(
@@ -1107,7 +882,7 @@ class _TaxOptimizerScreenState extends ConsumerState<TaxOptimizerScreen>
                         child: Text(
                           'Save up to ${adv.estimatedMaxTaxSaved.formattedCompact}',
                           style: TextStyle(
-                            fontSize: 11,
+                            fontSize: 12,
                             fontWeight: FontWeight.w700,
                             color: colors.accentSecondary,
                           ),
@@ -1148,102 +923,112 @@ class _TaxOptimizerScreenState extends ConsumerState<TaxOptimizerScreen>
         Container(
           decoration: BoxDecoration(
             color: colors.bgSecondary,
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(12),
             border: Border.all(color: colors.borderSubtle),
           ),
           child: Column(
-            children: LhdnTaxEngine.residentBrackets.map((band) {
-              final activeSlice = r.bracketSlices
-                  .where((s) => s.bracket.label == band.label)
-                  .firstOrNull;
-              final isMarginalBand =
-                  (band.rate - r.marginalTaxRate).abs() < 0.0001 &&
+            children:
+                LhdnTaxEngine.residentBrackets.map((band) {
+                  final activeSlice =
+                      r.bracketSlices
+                          .where((s) => s.bracket.label == band.label)
+                          .firstOrNull;
+                  final isMarginalBand =
+                      (band.rate - r.marginalTaxRate).abs() < 0.0001 &&
                       r.chargeableIncome.sen > band.lowerSen;
-              final ratePct = (band.rate * 100).toStringAsFixed(
-                band.rate * 100 == (band.rate * 100).roundToDouble() ? 0 : 1,
-              );
+                  final ratePct = (band.rate * 100).toStringAsFixed(
+                    band.rate * 100 == (band.rate * 100).roundToDouble()
+                        ? 0
+                        : 1,
+                  );
 
-              return Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 10,
-                ),
-                decoration: BoxDecoration(
-                  color: isMarginalBand
-                      ? colors.accentPrimary.withValues(alpha: 0.14)
-                      : Colors.transparent,
-                  border: Border(
-                    bottom: BorderSide(
-                      color: colors.borderSubtle.withValues(alpha: 0.5),
+                  return Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 10,
                     ),
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      flex: 3,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            band.label,
+                    decoration: BoxDecoration(
+                      color:
+                          isMarginalBand
+                              ? colors.accentPrimary.withValues(alpha: 0.14)
+                              : Colors.transparent,
+                      border: Border(
+                        bottom: BorderSide(
+                          color: colors.borderSubtle.withValues(alpha: 0.5),
+                        ),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          flex: 3,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                band.label,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight:
+                                      isMarginalBand
+                                          ? FontWeight.w700
+                                          : FontWeight.w500,
+                                  color:
+                                      isMarginalBand
+                                          ? colors.accentPrimary
+                                          : colors.textPrimary,
+                                ),
+                              ),
+                              if (activeSlice != null)
+                                Text(
+                                  'Taxed: ${activeSlice.taxableAmount.formattedCompact}',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: colors.textMuted,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                        Expanded(
+                          flex: 1,
+                          child: Text(
+                            '$ratePct%',
+                            textAlign: TextAlign.center,
                             style: TextStyle(
                               fontSize: 12,
-                              fontWeight: isMarginalBand
-                                  ? FontWeight.w700
-                                  : FontWeight.w500,
-                              color: isMarginalBand
-                                  ? colors.accentPrimary
-                                  : colors.textPrimary,
+                              fontWeight: FontWeight.w700,
+                              color:
+                                  isMarginalBand
+                                      ? colors.accentPrimary
+                                      : colors.textSecondary,
                             ),
                           ),
-                          if (activeSlice != null)
-                            Text(
-                              'Taxed: ${activeSlice.taxableAmount.formattedCompact}',
-                              style: TextStyle(
-                                fontSize: 11,
-                                color: colors.textMuted,
-                              ),
+                        ),
+                        Expanded(
+                          flex: 2,
+                          child: Text(
+                            activeSlice != null
+                                ? activeSlice.taxAmount.formatted
+                                : 'RM 0.00',
+                            textAlign: TextAlign.right,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight:
+                                  activeSlice != null
+                                      ? FontWeight.w700
+                                      : FontWeight.w400,
+                              color:
+                                  activeSlice != null
+                                      ? colors.textPrimary
+                                      : colors.textMuted,
                             ),
-                        ],
-                      ),
-                    ),
-                    Expanded(
-                      flex: 1,
-                      child: Text(
-                        '$ratePct%',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: isMarginalBand
-                              ? colors.accentPrimary
-                              : colors.textSecondary,
+                          ),
                         ),
-                      ),
+                      ],
                     ),
-                    Expanded(
-                      flex: 2,
-                      child: Text(
-                        activeSlice != null
-                            ? activeSlice.taxAmount.formatted
-                            : 'RM 0.00',
-                        textAlign: TextAlign.right,
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: activeSlice != null
-                              ? FontWeight.w700
-                              : FontWeight.w400,
-                          color: activeSlice != null
-                              ? colors.textPrimary
-                              : colors.textMuted,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            }).toList(),
+                  );
+                }).toList(),
           ),
         ),
       ],
@@ -1273,56 +1058,33 @@ class _StepRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 5),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(
-            width: 20,
-            height: 20,
-            alignment: Alignment.center,
-            margin: const EdgeInsets.only(top: 1, right: 8),
-            decoration: BoxDecoration(
-              color: colors.accentPrimary.withValues(alpha: 0.14),
-              shape: BoxShape.circle,
-            ),
-            child: Text(
-              step,
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
-                color: colors.accentPrimary,
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              Text(
+                '$step. $label',
+                style: TextStyle(
+                  fontWeight: isBold ? FontWeight.w700 : FontWeight.w600,
+                ),
               ),
-            ),
-          ),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: isBold ? FontWeight.w700 : FontWeight.w600,
-                    color: colors.textPrimary,
-                  ),
+              Text(
+                value,
+                style: TextStyle(
+                  color: valueColor ?? colors.textPrimary,
+                  fontWeight: FontWeight.w700,
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
-                Text(
-                  sublabel,
-                  style: TextStyle(fontSize: 11, color: colors.textMuted),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
-          const SizedBox(width: 8),
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: isBold ? FontWeight.w800 : FontWeight.w700,
-              color: valueColor ?? colors.textPrimary,
-            ),
-          ),
+          const SizedBox(height: 4),
+          Text(sublabel, style: Theme.of(context).textTheme.bodySmall),
         ],
       ),
     );
@@ -1345,9 +1107,10 @@ class _ReliefBucketCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final u = utilization;
-    final barColor = u.isSaturated
-        ? colors.accentWarning
-        : u.progress >= 0.75
+    final barColor =
+        u.isSaturated
+            ? colors.accentWarning
+            : u.progress >= 0.75
             ? colors.accentPrimary
             : colors.accentSecondary;
 
@@ -1356,11 +1119,12 @@ class _ReliefBucketCard extends StatelessWidget {
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: colors.bgSecondary,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: u.isSaturated
-              ? colors.accentWarning.withValues(alpha: 0.45)
-              : colors.borderSubtle,
+          color:
+              u.isSaturated
+                  ? colors.accentWarning.withValues(alpha: 0.45)
+                  : colors.borderSubtle,
         ),
       ),
       child: Column(
@@ -1380,34 +1144,10 @@ class _ReliefBucketCard extends StatelessWidget {
                 ),
               ),
               if (onTapAddReceipt != null)
-                InkWell(
-                  onTap: onTapAddReceipt,
-                  borderRadius: BorderRadius.circular(8),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 2,
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.add_circle_outline,
-                          size: 14,
-                          color: colors.accentPrimary,
-                        ),
-                        const SizedBox(width: 3),
-                        Text(
-                          'Receipt',
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            color: colors.accentPrimary,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+                IconButton(
+                  tooltip: 'Add receipt for ${u.bucket.title}',
+                  onPressed: onTapAddReceipt,
+                  icon: Icon(Icons.add_circle_outline, color: colors.primary),
                 ),
             ],
           ),
@@ -1436,7 +1176,7 @@ class _ReliefBucketCard extends StatelessWidget {
             Text(
               'Cap reached: ${u.excessUnclaimable.formatted} over ${u.annualCap.formattedCompact} earns no extra relief.',
               style: TextStyle(
-                fontSize: 11,
+                fontSize: 12,
                 fontWeight: FontWeight.w600,
                 color: colors.accentWarning,
               ),
@@ -1447,37 +1187,39 @@ class _ReliefBucketCard extends StatelessWidget {
             Wrap(
               spacing: 6,
               runSpacing: 6,
-              children: u.subBuckets.map((sub) {
-                final hasCap = sub.subCap != null;
-                final label = hasCap
-                    ? '${sub.title}: ${sub.claimedAmount.formattedCompact}/${sub.subCap!.formattedCompact}'
-                    : '${sub.title}: ${sub.rawSpent.formattedCompact}';
-                return Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: colors.bgPrimary,
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: colors.borderSubtle),
-                  ),
-                  child: Text(
-                    label,
-                    style: TextStyle(
-                      fontSize: 10.5,
-                      color: colors.textSecondary,
-                    ),
-                  ),
-                );
-              }).toList(),
+              children:
+                  u.subBuckets.map((sub) {
+                    final hasCap = sub.subCap != null;
+                    final label =
+                        hasCap
+                            ? '${sub.title}: ${sub.claimedAmount.formattedCompact}/${sub.subCap!.formattedCompact}'
+                            : '${sub.title}: ${sub.rawSpent.formattedCompact}';
+                    return Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: colors.bgPrimary,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: colors.borderSubtle),
+                      ),
+                      child: Text(
+                        label,
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          color: colors.textSecondary,
+                        ),
+                      ),
+                    );
+                  }).toList(),
             ),
           ],
           const SizedBox(height: 6),
           Text(
             u.bucket.ruleSummary,
             style: TextStyle(
-              fontSize: 11,
+              fontSize: 12,
               color: colors.textMuted,
               height: 1.3,
             ),
@@ -1509,7 +1251,7 @@ class _ProtocolItem extends StatelessWidget {
         Text(
           badge,
           style: TextStyle(
-            fontSize: 10,
+            fontSize: 12,
             fontWeight: FontWeight.w800,
             letterSpacing: 0.5,
             color: colors.textMuted,

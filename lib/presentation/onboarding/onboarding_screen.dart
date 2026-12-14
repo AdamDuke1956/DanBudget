@@ -27,7 +27,7 @@ class OnboardingScreen extends ConsumerStatefulWidget {
 class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   static const int _totalSteps = 4;
   static const int _lastStep = _totalSteps - 1;
-  static const Duration _pageDuration = Duration(milliseconds: 350);
+  static const Duration _pageDuration = Duration(milliseconds: 180);
 
   final PageController _pageController = PageController();
   final TextEditingController _nameController = TextEditingController();
@@ -113,6 +113,10 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   Future<void> _goToStep(int step) async {
     FocusScope.of(context).unfocus();
     setState(() => _step = step);
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _pageController.jumpToPage(step);
+      return;
+    }
     await _pageController.animateToPage(
       step,
       duration: _pageDuration,
@@ -142,16 +146,19 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     HapticFeedback.mediumImpact();
 
     try {
-      await ref.read(profileRepositoryProvider).completeOnboarding(
+      await ref
+          .read(profileRepositoryProvider)
+          .completeOnboarding(
             name: _nameController.text,
             employmentType: type,
             incomeSen: Money.fromRinggit(_incomeRinggit).sen,
             paydayDayOfMonth: _payday,
             epfRate: _epfRate,
-            starterCommitments: kStarterOptions
-                .where((o) => _starterIds.contains(o.id))
-                .map((o) => o.toCommitment())
-                .toList(),
+            starterCommitments:
+                kStarterOptions
+                    .where((o) => _starterIds.contains(o.id))
+                    .map((o) => o.toCommitment())
+                    .toList(),
           );
       // Success: the profile stream emits isOnboarded = true and AppRoot
       // swaps this screen out, so there is nothing else to do here.
@@ -159,7 +166,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       if (!mounted) return;
       setState(() => _saving = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text("Couldn't save your setup. Please try again. ($e)")),
+        SnackBar(content: Text("Couldn't save your setup. Please try again.")),
       );
     }
   }
@@ -174,54 +181,60 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       child: Scaffold(
         backgroundColor: AppColors.background,
         body: SafeArea(
-          child: Column(
-            children: [
-              _buildTopBar(),
-              Expanded(
-                child: PageView(
-                  controller: _pageController,
-                  physics: const NeverScrollableScrollPhysics(),
-                  children: [
-                    _StepPage(
-                      child: NameStep(
-                        controller: _nameController,
-                        onChanged: (_) => setState(() {}),
-                        onSubmitted: _next,
-                      ),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 600),
+              child: Column(
+                children: [
+                  _buildTopBar(),
+                  Expanded(
+                    child: PageView(
+                      controller: _pageController,
+                      physics: const NeverScrollableScrollPhysics(),
+                      children: [
+                        _StepPage(
+                          child: NameStep(
+                            controller: _nameController,
+                            onChanged: (_) => setState(() {}),
+                            onSubmitted: _next,
+                          ),
+                        ),
+                        _StepPage(
+                          child: EmploymentStep(
+                            selected: _employmentType,
+                            onSelected: _onEmploymentSelected,
+                          ),
+                        ),
+                        _StepPage(
+                          child: IncomeStep(
+                            employmentType:
+                                _employmentType ?? EmploymentType.intern,
+                            controller: _incomeController,
+                            onChanged: _onIncomeChanged,
+                            onPresetSelected: _onIncomePreset,
+                            epfRate: _epfRate,
+                            onEpfRateChanged:
+                                (v) => setState(() => _epfRate = v),
+                          ),
+                        ),
+                        _StepPage(
+                          child: PaydayStep(
+                            employmentType:
+                                _employmentType ?? EmploymentType.intern,
+                            netIncome: _netIncome,
+                            payday: _payday,
+                            onPaydayChanged: (v) => setState(() => _payday = v),
+                            selectedStarterIds: _starterIds,
+                            onStarterToggled: _onStarterToggled,
+                          ),
+                        ),
+                      ],
                     ),
-                    _StepPage(
-                      child: EmploymentStep(
-                        selected: _employmentType,
-                        onSelected: _onEmploymentSelected,
-                      ),
-                    ),
-                    _StepPage(
-                      child: IncomeStep(
-                        employmentType:
-                            _employmentType ?? EmploymentType.intern,
-                        controller: _incomeController,
-                        onChanged: _onIncomeChanged,
-                        onPresetSelected: _onIncomePreset,
-                        epfRate: _epfRate,
-                        onEpfRateChanged: (v) => setState(() => _epfRate = v),
-                      ),
-                    ),
-                    _StepPage(
-                      child: PaydayStep(
-                        employmentType:
-                            _employmentType ?? EmploymentType.intern,
-                        netIncome: _netIncome,
-                        payday: _payday,
-                        onPaydayChanged: (v) => setState(() => _payday = v),
-                        selectedStarterIds: _starterIds,
-                        onStarterToggled: _onStarterToggled,
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                  _buildBottomBar(),
+                ],
               ),
-              _buildBottomBar(),
-            ],
+            ),
           ),
         ),
       ),
@@ -236,10 +249,14 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           SizedBox(
             width: 48,
             child: AnimatedOpacity(
-              duration: const Duration(milliseconds: 200),
+              duration:
+                  MediaQuery.disableAnimationsOf(context)
+                      ? Duration.zero
+                      : const Duration(milliseconds: 180),
               opacity: _step == 0 ? 0 : 1,
               child: IconButton(
                 key: const Key('onboarding_back_button'),
+                tooltip: 'Previous step',
                 onPressed: _step == 0 ? null : _back,
                 icon: Icon(
                   Icons.arrow_back_rounded,
@@ -276,7 +293,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       padding: const EdgeInsets.fromLTRB(24, 8, 24, 20),
       child: SizedBox(
         width: double.infinity,
-        height: 56,
+
         child: ElevatedButton(
           key: const Key('onboarding_continue_button'),
           onPressed: enabled ? _next : null,
@@ -287,44 +304,30 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
             disabledForegroundColor: AppColors.textSecondary,
             elevation: 0,
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(20),
+              borderRadius: BorderRadius.circular(10),
             ),
           ),
-          child: _saving
-              ? SizedBox(
-                  width: 22,
-                  height: 22,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2.5,
-                    color: AppColors.onPrimary,
+          child:
+              _saving
+                  ? SizedBox(
+                    width: 22,
+                    height: 22,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.5,
+                      color: AppColors.onPrimary,
+                    ),
+                  )
+                  : Text(
+                    isLast ? 'Create budget' : 'Continue',
+                    textAlign: TextAlign.center,
                   ),
-                )
-              : Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      isLast ? 'Start My Budget Journey' : 'Continue',
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Icon(
-                      isLast
-                          ? Icons.rocket_launch_rounded
-                          : Icons.arrow_forward_rounded,
-                      size: 20,
-                    ),
-                  ],
-                ),
         ),
       ),
     );
   }
 }
 
-/// Scrollable page body with a subtle fade + slide-in when first built.
+/// Each step scrolls independently when the keyboard is visible.
 class _StepPage extends StatelessWidget {
   const _StepPage({required this.child});
 
@@ -332,19 +335,10 @@ class _StepPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0, end: 1),
-      duration: const Duration(milliseconds: 450),
-      curve: Curves.easeOutCubic,
-      builder: (context, t, child) => Opacity(
-        opacity: t,
-        child: Transform.translate(offset: Offset(0, (1 - t) * 18), child: child),
-      ),
-      child: SingleChildScrollView(
-        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-        padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
-        child: child,
-      ),
+    return SingleChildScrollView(
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
+      child: child,
     );
   }
 }

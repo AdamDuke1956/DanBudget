@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/widgets/save_button.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/money.dart';
@@ -14,6 +15,7 @@ class AffordabilitySimulatorSheet extends ConsumerStatefulWidget {
     return showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: Colors.transparent,
       builder: (_) => const AffordabilitySimulatorSheet(),
     );
@@ -56,21 +58,37 @@ class _AffordabilitySimulatorSheetState
       ),
       child: stateAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (err, _) => Text('Error: $err'),
+        error:
+            (_, __) => TextButton(
+              onPressed: () => ref.invalidate(dashboardStateProvider),
+              child: const Text('Retry estimate'),
+            ),
         data: (state) {
           final netSalary = state.netSalary.netSalary;
           final currentCommitments = state.allocation.totalCommitments;
 
-          final proposedMonthly =
-              double.tryParse(_monthlyCostController.text.trim()) ?? 0;
-          final proposedSen = Money.fromRinggit(proposedMonthly).sen;
-          final proposedMoney = Money(proposedSen);
-
+          final proposedMoney =
+              Money.tryParse(_monthlyCostController.text) ?? Money.zero;
+          final proposedSen = proposedMoney.sen;
+          final tenure = int.tryParse(_tenureController.text.trim()) ?? 0;
+          final valid =
+              proposedSen > 0 &&
+              tenure > 0 &&
+              _titleController.text.trim().isNotEmpty;
+          final profile = state.profile;
           final simulatedTotalCommitments = currentCommitments + proposedMoney;
           final simulatedAllocation = AllocationEngine.calculate(
             netSalary: netSalary,
             totalCommitments: simulatedTotalCommitments,
             employmentType: state.employmentType,
+            targetPreset: AllocationPreset.getPreset(
+              presetKey: profile.budgetPreset,
+              type: state.employmentType,
+              customNeeds: profile.customNeedsRatio,
+              customWants: profile.customWantsRatio,
+              customSavings: profile.customSavingsRatio,
+              customGiving: profile.customGivingRatio,
+            ),
           );
 
           final currentDsr = state.allocation.dsrRatio * 100;
@@ -89,10 +107,13 @@ class _AffordabilitySimulatorSheetState
             remainingFlexibleBudget: remainingSimulatedFlexible,
             unpaidCommitmentsBeforePayday: const Money(0),
             currentDate: DateTime.now(),
-            paydayDayOfMonth: state.profile.paydayDayOfMonth,
+            paydayDayOfMonth: profile.paydayDayOfMonth,
+            liquidOnHand: state.totalLiquidOnHand,
+            workdaysOnly: profile.workdaysOnlySafeToSpend,
           );
 
-          final dailyDiff = currentDaily.sen - simulatedSafe.safeDailyAmount.sen;
+          final dailyDiff =
+              currentDaily.sen - simulatedSafe.safeDailyAmount.sen;
 
           Color verdictColor;
           IconData verdictIcon;
@@ -136,201 +157,139 @@ class _AffordabilitySimulatorSheetState
                 ),
                 const SizedBox(height: 16),
 
-                Row(
-                  children: [
-                    Icon(Icons.calculate_outlined,
-                        color: AppColors.accent, size: 22),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        'Affordability Check',
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 4),
                 Text(
-                  'Check how a new instalment affects your DSR and daily budget.',
-                  style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                  'Affordability check',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Estimate how a new SPayLater payment would affect your monthly debt and daily budget.',
+                  style: Theme.of(context).textTheme.bodySmall,
                 ),
                 const SizedBox(height: 16),
-
-                Row(
-                  children: [
-                    Expanded(
-                      flex: 2,
-                      child: TextField(
-                        controller: _titleController,
-                        style: TextStyle(color: AppColors.textPrimary),
-                        decoration: InputDecoration(
-                          labelText: 'Purchase Name',
-                          labelStyle: TextStyle(
-                              color: AppColors.textSecondary, fontSize: 12),
-                          filled: true,
-                          fillColor: AppColors.surfaceHigh,
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            borderSide: BorderSide(color: AppColors.outline),
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      flex: 2,
-                      child: TextField(
-                        controller: _monthlyCostController,
-                        keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true),
-                        style: TextStyle(
-                          color: AppColors.textPrimary,
-                          fontWeight: FontWeight.bold,
-                        ),
-                        onChanged: (_) => setState(() {}),
-                        decoration: InputDecoration(
-                          labelText: 'Monthly (RM)',
-                          labelStyle: TextStyle(
-                              color: AppColors.textSecondary, fontSize: 12),
-                          prefixText: 'RM ',
-                          filled: true,
-                          fillColor: AppColors.surfaceHigh,
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            borderSide: BorderSide(color: AppColors.outline),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
+                TextField(
+                  controller: _titleController,
+                  onChanged: (_) => setState(() {}),
+                  decoration: const InputDecoration(labelText: 'Purchase name'),
                 ),
                 const SizedBox(height: 16),
-
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: verdictColor.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: verdictColor.withValues(alpha: 0.4)),
+                TextField(
+                  controller: _monthlyCostController,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
                   ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Icon(verdictIcon, color: verdictColor, size: 20),
-                          const SizedBox(width: 8),
-                          Text(
-                            verdictTitle,
-                            style: TextStyle(
-                              color: verdictColor,
-                              fontSize: 15,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        verdictDesc,
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: AppColors.textPrimary,
-                          height: 1.35,
-                        ),
-                      ),
-                    ],
+                  onChanged: (_) => setState(() {}),
+                  decoration: const InputDecoration(
+                    labelText: 'Monthly payment',
+                    prefixText: 'RM ',
                   ),
                 ),
                 const SizedBox(height: 16),
-
-                Row(
-                  children: [
-                    Expanded(
-                      child: _buildMetricComparison(
-                        title: 'Debt Service Ratio',
-                        current: '${currentDsr.toStringAsFixed(1)}%',
-                        simulated: '${simulatedDsr.toStringAsFixed(1)}%',
-                        isIncreaseBad: true,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: _buildMetricComparison(
-                        title: 'Safe Daily Spend',
-                        current: currentDaily.formatted,
-                        simulated: simulatedSafe.safeDailyAmount.formatted,
-                        diffLabel: dailyDiff > 0
-                            ? '-${Money(dailyDiff).formatted}/day'
-                            : 'No drop',
-                        isIncreaseBad: false,
-                      ),
-                    ),
-                  ],
+                TextField(
+                  controller: _tenureController,
+                  keyboardType: TextInputType.number,
+                  onChanged: (_) => setState(() {}),
+                  decoration: const InputDecoration(
+                    labelText: 'Number of months',
+                  ),
                 ),
-                const SizedBox(height: 20),
-
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: () => Navigator.of(context).pop(),
-                        style: OutlinedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          side: BorderSide(color: AppColors.cardBorder),
-                          shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12)),
-                        ),
-                        child: Text('Cancel',
-                            style: TextStyle(color: AppColors.textSecondary)),
+                const SizedBox(height: 16),
+                if (!valid)
+                  const Text(
+                    'Enter a purchase, a positive monthly payment and a repayment period.',
+                  )
+                else ...[
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: verdictColor.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: verdictColor.withValues(alpha: 0.4),
                       ),
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      flex: 2,
-                      child: ElevatedButton(
-                        onPressed: () async {
-                          if (proposedSen <= 0) return;
-                          final tenure =
-                              int.tryParse(_tenureController.text.trim()) ?? 12;
-                          await ref
-                              .read(commitmentRepositoryProvider)
-                              .addCommitment(
-                                title: _titleController.text.trim(),
-                                type: 'spaylater',
-                                totalAmountSen: proposedSen * tenure,
-                                monthlyPaymentSen: proposedSen,
-                                remainingAmountSen: proposedSen * tenure,
-                                totalTenureMonths: tenure,
-                                remainingTenureMonths: tenure,
-                                dueDayOfMonth: 10,
-                              );
-                          if (context.mounted) {
-                            Navigator.of(context).pop();
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                    'Added ${_titleController.text.trim()} to commitments'),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Wrap(
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Icon(verdictIcon, color: verdictColor, size: 20),
+                            const SizedBox(width: 8),
+                            Text(
+                              verdictTitle,
+                              style: TextStyle(
+                                color: verdictColor,
+                                fontSize: 15,
+                                fontWeight: FontWeight.bold,
                               ),
-                            );
-                          }
-                        },
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.primary,
-                          foregroundColor: AppColors.onPrimary,
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12)),
+                            ),
+                          ],
                         ),
-                        child: const Text('Add to Commitments',
-                            style: TextStyle(fontWeight: FontWeight.bold)),
-                      ),
+                        const SizedBox(height: 6),
+                        Text(
+                          verdictDesc,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: AppColors.textPrimary,
+                            height: 1.35,
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
+                  ),
+                  const SizedBox(height: 16),
+
+                  _buildMetricComparison(
+                    title: 'Debt service ratio',
+                    current: '${currentDsr.toStringAsFixed(1)}%',
+                    simulated: '${simulatedDsr.toStringAsFixed(1)}%',
+                  ),
+                  const SizedBox(height: 12),
+                  _buildMetricComparison(
+                    title: 'Safe to spend per day',
+                    current: currentDaily.formatted,
+                    simulated: simulatedSafe.safeDailyAmount.formatted,
+                    diffLabel:
+                        dailyDiff > 0
+                            ? '−${Money(dailyDiff).formatted}/day'
+                            : null,
+                  ),
+                ],
+                const SizedBox(height: 20),
+                SaveButton(
+                  label: 'Add commitment',
+                  onPressed:
+                      !valid
+                          ? null
+                          : () async {
+                            await ref
+                                .read(commitmentRepositoryProvider)
+                                .addCommitment(
+                                  title: _titleController.text.trim(),
+                                  type: 'spaylater',
+                                  totalAmountSen: proposedSen * tenure,
+                                  monthlyPaymentSen: proposedSen,
+                                  remainingAmountSen: proposedSen * tenure,
+                                  totalTenureMonths: tenure,
+                                  remainingTenureMonths: tenure,
+                                  dueDayOfMonth: 10,
+                                );
+                            if (context.mounted) {
+                              Navigator.of(context).pop();
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    'Added ${_titleController.text.trim()} to commitments',
+                                  ),
+                                ),
+                              );
+                            }
+                          },
+                ),
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Cancel'),
                 ),
               ],
             ),
@@ -345,7 +304,6 @@ class _AffordabilitySimulatorSheetState
     required String current,
     required String simulated,
     String? diffLabel,
-    required bool isIncreaseBad,
   }) {
     return Container(
       padding: const EdgeInsets.all(12),
@@ -357,33 +315,36 @@ class _AffordabilitySimulatorSheetState
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title,
-              style: TextStyle(fontSize: 11, color: AppColors.textSecondary)),
+          Text(
+            title,
+            style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+          ),
           const SizedBox(height: 6),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            spacing: 8,
+            runSpacing: 4,
             children: [
-              Text(current,
-                  style: TextStyle(
-                      fontSize: 13,
-                      color: AppColors.textSecondary,
-                      decoration: TextDecoration.lineThrough)),
-              Icon(Icons.arrow_forward_rounded,
-                  size: 14, color: AppColors.textSecondary),
-              Text(simulated,
-                  style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.textPrimary)),
+              Text(
+                'Now · $current',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              Text(
+                'Estimate · $simulated',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
             ],
           ),
           if (diffLabel != null) ...[
             const SizedBox(height: 4),
-            Text(diffLabel,
-                style: TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.danger)),
+            Text(
+              diffLabel,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: AppColors.danger,
+              ),
+            ),
           ],
         ],
       ),

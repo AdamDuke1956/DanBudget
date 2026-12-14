@@ -33,6 +33,7 @@ class _BiometricGuardState extends ConsumerState<BiometricGuard> {
 
   Future<void> _checkAndPromptBiometric() async {
     final profile = await ref.read(userProfileStreamProvider.future);
+    if (!mounted) return;
     if (!profile.biometricLockEnabled) {
       if (mounted) setState(() => _isUnlocked = true);
       return;
@@ -68,26 +69,28 @@ class _BiometricGuardState extends ConsumerState<BiometricGuard> {
           return;
         } else if (mounted) {
           setState(() {
-            _errorMessage = 'Biometric authentication was cancelled or not recognized. You can retry or bypass below.';
+            _errorMessage =
+                'Authentication cancelled or unrecognized. Try again.';
           });
         }
       } else {
         if (mounted) {
           setState(() {
-            _errorMessage = 'Biometrics not enrolled or supported on this device. Tap Bypass to enter.';
+            _errorMessage =
+                'Device authentication is unavailable. Check your screen lock settings.';
           });
         }
       }
     } on PlatformException catch (e) {
       if (mounted) {
         setState(() {
-          _errorMessage = e.message ?? 'Authentication error occurred. Tap Bypass to enter.';
+          _errorMessage = e.message ?? 'Authentication failed. Try again.';
         });
       }
     } catch (_) {
       if (mounted) {
         setState(() {
-          _errorMessage = 'Unable to verify biometrics. Tap Bypass to enter.';
+          _errorMessage = 'Unable to verify your identity. Try again.';
         });
       }
     } finally {
@@ -110,16 +113,15 @@ class _BiometricGuardState extends ConsumerState<BiometricGuard> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            backgroundColor: AppColors.danger,
-            content: Text('Authentication required to disable lock: $e'),
-          ),
+          SnackBar(content: Text('Authenticate to disable the lock.')),
         );
       }
       return;
     }
 
-    await ref.read(profileRepositoryProvider).updateProfile(
+    await ref
+        .read(profileRepositoryProvider)
+        .updateProfile(
           const UserProfileTableCompanion(
             biometricLockEnabled: drift.Value(false),
           ),
@@ -129,8 +131,10 @@ class _BiometricGuardState extends ConsumerState<BiometricGuard> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           backgroundColor: AppColors.surfaceHigh,
-          content: Text('Biometric lock disabled.',
-              style: TextStyle(color: AppColors.textPrimary)),
+          content: Text(
+            'Biometric lock disabled.',
+            style: TextStyle(color: AppColors.textPrimary),
+          ),
         ),
       );
     }
@@ -141,8 +145,18 @@ class _BiometricGuardState extends ConsumerState<BiometricGuard> {
     final profileAsync = ref.watch(userProfileStreamProvider);
 
     return profileAsync.when(
-      loading: () => widget.child,
-      error: (_, __) => widget.child,
+      loading:
+          () =>
+              const Scaffold(body: Center(child: CircularProgressIndicator())),
+      error:
+          (_, __) => Scaffold(
+            body: Center(
+              child: FilledButton(
+                onPressed: () => ref.invalidate(userProfileStreamProvider),
+                child: const Text('Retry loading profile'),
+              ),
+            ),
+          ),
       data: (profile) {
         if (!profile.biometricLockEnabled || _isUnlocked) {
           return widget.child;
@@ -151,159 +165,59 @@ class _BiometricGuardState extends ConsumerState<BiometricGuard> {
         return Scaffold(
           backgroundColor: AppColors.background,
           body: SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 28),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Spacer(),
-
-                  Container(
-                    width: 100,
-                    height: 100,
-                    decoration: BoxDecoration(
-                      color: AppColors.primary.withValues(alpha: 0.15),
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: AppColors.primary.withValues(alpha: 0.4),
-                        width: 2,
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 440),
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Icon(
+                        Icons.fingerprint,
+                        size: 56,
+                        color: AppColors.of(context).primary,
                       ),
-                    ),
-                    child: Center(
-                      child: Icon(
-                        Icons.fingerprint_rounded,
-                        size: 54,
-                        color: AppColors.primary,
+                      const SizedBox(height: 24),
+                      Text(
+                        'DanBudget is locked',
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.headlineSmall,
                       ),
-                    ),
-                  ),
-                  const SizedBox(height: 28),
-
-                  Text(
-                    'DanBudget Locked',
-                    style: TextStyle(
-                      fontSize: 24,
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    'Biometric security is active to protect your payslip and financial data.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 14,
-                      color: AppColors.textSecondary,
-                      height: 1.4,
-                    ),
-                  ),
-
-                  if (_errorMessage != null) ...[
-                    const SizedBox(height: 18),
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: AppColors.warning.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(
-                          color: AppColors.warning.withValues(alpha: 0.35),
+                      const SizedBox(height: 12),
+                      Text(
+                        _errorMessage ?? 'Authenticate to see your finances.',
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color:
+                              _errorMessage == null
+                                  ? AppColors.textSecondary
+                                  : AppColors.warning,
                         ),
                       ),
-                      child: Row(
-                        children: [
-                          Icon(Icons.info_outline_rounded,
-                              color: AppColors.warning, size: 20),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
-                              _errorMessage!,
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: AppColors.textPrimary,
-                                height: 1.3,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-
-                  const Spacer(),
-
-                  SizedBox(
-                    width: double.infinity,
-                    height: 52,
-                    child: ElevatedButton.icon(
-                      onPressed: _isAuthenticating ? null : _authenticate,
-                      icon: _isAuthenticating
-                          ? SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: AppColors.onPrimary,
-                              ),
-                            )
-                          : const Icon(Icons.fingerprint_rounded, size: 22),
-                      label: Text(
-                        _isAuthenticating ? 'Authenticating...' : 'Unlock with Biometrics',
-                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-                      ),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primary,
-                        foregroundColor: AppColors.onPrimary,
-                        elevation: 0,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(16),
+                      const SizedBox(height: 32),
+                      FilledButton(
+                        onPressed: _isAuthenticating ? null : _authenticate,
+                        child: Text(
+                          _isAuthenticating
+                              ? 'Authenticating…'
+                              : 'Unlock DanBudget',
                         ),
                       ),
-                    ),
+                      if (kDebugMode)
+                        TextButton(
+                          onPressed: () => setState(() => _isUnlocked = true),
+                          child: const Text('Bypass lock (debug only)'),
+                        ),
+                      TextButton(
+                        onPressed:
+                            _isAuthenticating ? null : _disableBiometricLock,
+                        child: const Text('Disable biometric lock'),
+                      ),
+                    ],
                   ),
-                  if (kDebugMode) ...[
-                    const SizedBox(height: 12),
-                    SizedBox(
-                      width: double.infinity,
-                      height: 48,
-                      child: OutlinedButton.icon(
-                        onPressed: () => setState(() => _isUnlocked = true),
-                        icon: const Icon(Icons.bug_report_outlined, size: 18),
-                        label: const Text(
-                          'Bypass Lock (Emulator Fallback)',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w600,
-                            fontSize: 14,
-                          ),
-                        ),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: AppColors.warning,
-                          backgroundColor: AppColors.surfaceHigh,
-                          side: BorderSide(
-                            color: AppColors.warning.withValues(alpha: 0.5),
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 8),
-
-                  TextButton.icon(
-                    onPressed: _disableBiometricLock,
-                    icon: const Icon(Icons.lock_reset_rounded, size: 16),
-                    label: Text(
-                      'Disable Biometric Lock',
-                      style: TextStyle(
-                        color: AppColors.textSecondary,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                ],
+                ),
               ),
             ),
           ),

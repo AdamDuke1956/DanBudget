@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../../core/widgets/save_button.dart';
+import '../../../core/widgets/ledger.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/money.dart';
@@ -28,12 +30,14 @@ class AdjustPlanSheet extends ConsumerStatefulWidget {
     return showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => AdjustPlanSheet(
-        profile: profile,
-        netSalary: netSalary,
-        totalCommitments: totalCommitments,
-      ),
+      builder:
+          (_) => AdjustPlanSheet(
+            profile: profile,
+            netSalary: netSalary,
+            totalCommitments: totalCommitments,
+          ),
     );
   }
 
@@ -75,19 +79,26 @@ class _AdjustPlanSheetState extends ConsumerState<AdjustPlanSheet> {
       final isIntern = widget.profile.employmentType == 'intern';
 
       if (key == 'recommended') {
-        final p = isIntern ? AllocationPreset.intern : AllocationPreset.fullTime;
+        final p =
+            isIntern ? AllocationPreset.intern : AllocationPreset.fullTime;
         _needsPct = (p.needs * 100).roundToDouble();
         _wantsPct = (p.wants * 100).roundToDouble();
         _savingsPct = (p.savings * 100).roundToDouble();
         _givingPct = (p.giving * 100).roundToDouble();
       } else if (key == 'fire_saver') {
-        final p = isIntern ? AllocationPreset.fireIntern : AllocationPreset.fireFullTime;
+        final p =
+            isIntern
+                ? AllocationPreset.fireIntern
+                : AllocationPreset.fireFullTime;
         _needsPct = (p.needs * 100).roundToDouble();
         _wantsPct = (p.wants * 100).roundToDouble();
         _savingsPct = (p.savings * 100).roundToDouble();
         _givingPct = (p.giving * 100).roundToDouble();
       } else if (key == 'lean') {
-        final p = isIntern ? AllocationPreset.leanIntern : AllocationPreset.leanFullTime;
+        final p =
+            isIntern
+                ? AllocationPreset.leanIntern
+                : AllocationPreset.leanFullTime;
         _needsPct = (p.needs * 100).roundToDouble();
         _wantsPct = (p.wants * 100).roundToDouble();
         _savingsPct = (p.savings * 100).roundToDouble();
@@ -106,8 +117,21 @@ class _AdjustPlanSheetState extends ConsumerState<AdjustPlanSheet> {
         _wantsPct += diff;
       } else if (_savingsPct + diff >= 5) {
         _savingsPct += diff;
-      } else {
+      } else if (_needsPct + diff >= 0) {
         _needsPct += diff;
+      } else {
+        // An over-allocation may be larger than any one bucket.
+        var excess = -diff;
+        double reduce(double value) {
+          final reduction = excess.clamp(0.0, value);
+          excess -= reduction;
+          return value - reduction;
+        }
+
+        _wantsPct = reduce(_wantsPct);
+        _savingsPct = reduce(_savingsPct);
+        _needsPct = reduce(_needsPct);
+        _givingPct = reduce(_givingPct);
       }
     });
   }
@@ -116,14 +140,17 @@ class _AdjustPlanSheetState extends ConsumerState<AdjustPlanSheet> {
     if (_totalSum != 100.0) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Allocation total is ${_totalSum.toInt()}%. Please balance to 100%.'),
-          backgroundColor: AppColors.danger,
+          content: Text(
+            'Allocation total is ${_totalSum.toInt()}%. Please balance to 100%.',
+          ),
         ),
       );
       return;
     }
 
-    await ref.read(profileRepositoryProvider).updateBudgetPlan(
+    await ref
+        .read(profileRepositoryProvider)
+        .updateBudgetPlan(
           budgetPreset: _selectedPreset,
           customNeedsRatio: _needsPct / 100.0,
           customWantsRatio: _wantsPct / 100.0,
@@ -156,7 +183,8 @@ class _AdjustPlanSheetState extends ConsumerState<AdjustPlanSheet> {
     final givingRinggit = widget.netSalary.scale(_givingPct / 100.0);
 
     final commitmentsExceedNeeds =
-        widget.totalCommitments.sen > 0 && widget.totalCommitments.sen > needsRinggit.sen;
+        widget.totalCommitments.sen > 0 &&
+        widget.totalCommitments.sen > needsRinggit.sen;
 
     final isBalanced = _totalSum == 100.0;
 
@@ -188,48 +216,23 @@ class _AdjustPlanSheetState extends ConsumerState<AdjustPlanSheet> {
             ),
             const SizedBox(height: 16),
 
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  'Adjust Budget Plan',
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.textPrimary,
-                  ),
+            LedgerHeading(
+              'Adjust plan',
+              action: Text(
+                '${_totalSum.toInt()}% allocated',
+                style: TextStyle(
+                  color: isBalanced ? AppColors.success : AppColors.danger,
                 ),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: isBalanced
-                        ? AppColors.success.withValues(alpha: 0.15)
-                        : AppColors.danger.withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: isBalanced ? AppColors.success : AppColors.danger,
-                    ),
-                  ),
-                  child: Text(
-                    isBalanced ? '100% Balanced' : '${_totalSum.toInt()}% / 100%',
-                    style: TextStyle(
-                      color: isBalanced ? AppColors.success : AppColors.danger,
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-              ],
+              ),
             ),
-            const SizedBox(height: 6),
             Text(
-              'Customize how your ${isIntern ? "RM 900 allowance" : "net take-home pay"} is split across buckets.',
-              style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+              'Split your monthly ${isIntern ? "allowance" : "take-home pay"} of ${widget.netSalary.formatted} across four categories.',
+              style: Theme.of(context).textTheme.bodySmall,
             ),
             const SizedBox(height: 16),
 
             Text(
-              'Plan Strategy Presets',
+              'Presets',
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.bold,
@@ -243,22 +246,22 @@ class _AdjustPlanSheetState extends ConsumerState<AdjustPlanSheet> {
               children: [
                 _buildPresetChip(
                   key: 'recommended',
-                  label: isIntern ? 'Recommended (60/20/15/5)' : 'Recommended (40/30/20/10)',
+                  label: 'Recommended',
                   icon: Icons.recommend_rounded,
                 ),
                 _buildPresetChip(
                   key: 'fire_saver',
-                  label: isIntern ? 'FIRE Saver (50/10/35/5)' : 'FIRE Saver (35/15/45/5)',
+                  label: 'FIRE saver',
                   icon: Icons.savings_rounded,
                 ),
                 _buildPresetChip(
                   key: 'lean',
-                  label: isIntern ? 'Lean / Survival (70/15/10/5)' : 'Lean (55/20/20/5)',
+                  label: 'Lean',
                   icon: Icons.shield_rounded,
                 ),
                 _buildPresetChip(
                   key: 'custom',
-                  label: 'Custom Sliders',
+                  label: 'Custom',
                   icon: Icons.tune_rounded,
                 ),
               ],
@@ -304,16 +307,26 @@ class _AdjustPlanSheetState extends ConsumerState<AdjustPlanSheet> {
                 decoration: BoxDecoration(
                   color: AppColors.warning.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: AppColors.warning.withValues(alpha: 0.3)),
+                  border: Border.all(
+                    color: AppColors.warning.withValues(alpha: 0.3),
+                  ),
                 ),
                 child: Row(
                   children: [
-                    Icon(Icons.info_outline_rounded, color: AppColors.warning, size: 20),
+                    Icon(
+                      Icons.info_outline_rounded,
+                      color: AppColors.warning,
+                      size: 20,
+                    ),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
                         'Fixed loans (${widget.totalCommitments.formatted}) exceed this cap (${needsRinggit.formatted}). Needs will auto-expand.',
-                        style: TextStyle(fontSize: 11, color: AppColors.textPrimary, height: 1.3),
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: AppColors.textPrimary,
+                          height: 1.3,
+                        ),
                       ),
                     ),
                   ],
@@ -321,7 +334,7 @@ class _AdjustPlanSheetState extends ConsumerState<AdjustPlanSheet> {
               ),
 
             _buildSliderRow(
-              name: 'Needs (Bills & Survival)',
+              name: 'Needs',
               pct: _needsPct,
               amount: needsRinggit,
               color: AppColors.needs,
@@ -333,7 +346,7 @@ class _AdjustPlanSheetState extends ConsumerState<AdjustPlanSheet> {
               },
             ),
             _buildSliderRow(
-              name: 'Wants (Lifestyle & Leisure)',
+              name: 'Wants',
               pct: _wantsPct,
               amount: wantsRinggit,
               color: AppColors.wants,
@@ -345,7 +358,7 @@ class _AdjustPlanSheetState extends ConsumerState<AdjustPlanSheet> {
               },
             ),
             _buildSliderRow(
-              name: 'Savings & Emergency Fund',
+              name: 'Savings',
               pct: _savingsPct,
               amount: savingsRinggit,
               color: AppColors.savings,
@@ -357,7 +370,7 @@ class _AdjustPlanSheetState extends ConsumerState<AdjustPlanSheet> {
               },
             ),
             _buildSliderRow(
-              name: 'Charity',
+              name: 'Giving',
               pct: _givingPct,
               amount: givingRinggit,
               color: AppColors.giving,
@@ -378,28 +391,18 @@ class _AdjustPlanSheetState extends ConsumerState<AdjustPlanSheet> {
                 style: OutlinedButton.styleFrom(
                   foregroundColor: AppColors.primary,
                   side: BorderSide(color: AppColors.primary),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
                 ),
               ),
             ],
 
             const SizedBox(height: 20),
 
-            ElevatedButton(
+            SaveButton(
+              label: isBalanced ? 'Save plan' : 'Balance to 100% to save',
               onPressed: isBalanced ? _savePlan : null,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: AppColors.onPrimary,
-                disabledBackgroundColor: AppColors.surfaceHigh,
-                disabledForegroundColor: AppColors.textSecondary,
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-                elevation: 0,
-              ),
-              child: Text(
-                isBalanced ? 'Save Budget Plan' : 'Balance to 100% to Save',
-                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-              ),
             ),
           ],
         ),
@@ -445,36 +448,10 @@ class _AdjustPlanSheetState extends ConsumerState<AdjustPlanSheet> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Row(
-              children: [
-                Container(
-                  width: 10,
-                  height: 10,
-                  decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  name,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-              ],
-            ),
-            Text(
-              '${pct.toInt()}% (${amount.formatted})',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.bold,
-                color: color,
-              ),
-            ),
-          ],
+        LedgerRow(
+          '$name · ${pct.toInt()}%',
+          amount.formatted,
+          icon: Icon(Icons.circle, size: 10, color: color),
         ),
         SliderTheme(
           data: SliderTheme.of(context).copyWith(
@@ -484,6 +461,7 @@ class _AdjustPlanSheetState extends ConsumerState<AdjustPlanSheet> {
             trackHeight: 4,
           ),
           child: Slider(
+            semanticFormatterCallback: (value) => '$name ${value.round()}%',
             value: pct.clamp(0.0, 100.0),
             min: 0,
             max: 100,

@@ -4,7 +4,7 @@ import '../theme/app_colors.dart';
 
 /// Opaque card surface with a 1px outline. No blur, no gradient.
 ///
-/// Radius defaults to 14 so cards read as tighter than the 20+ pill shapes
+/// Radius defaults to 12 so cards read as tighter than the 20+ pill shapes
 /// used elsewhere. Set [raised] for the one card on a screen that should sit
 /// a level above its neighbours (it swaps to the higher surface tone).
 class SurfaceCard extends StatelessWidget {
@@ -14,7 +14,7 @@ class SurfaceCard extends StatelessWidget {
     this.padding = const EdgeInsets.all(16),
     this.color,
     this.borderColor,
-    this.borderRadius = 14.0,
+    this.borderRadius = 12.0,
     this.raised = false,
     this.onTap,
   });
@@ -29,17 +29,16 @@ class SurfaceCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final shadow = AppColors.cardShadow;
+    final colors = AppColors.of(context);
     final radius = BorderRadius.circular(borderRadius);
 
     return Material(
       color: Colors.transparent,
       child: Ink(
         decoration: BoxDecoration(
-          color: color ?? (raised ? AppColors.surfaceHigh : AppColors.surface),
+          color: color ?? (raised ? colors.surfaceHigh : colors.surface),
           borderRadius: radius,
-          border: Border.all(color: borderColor ?? AppColors.cardBorder),
-          boxShadow: shadow != null ? [shadow] : null,
+          border: borderColor == null ? null : Border.all(color: borderColor!),
         ),
         child: InkWell(
           borderRadius: radius,

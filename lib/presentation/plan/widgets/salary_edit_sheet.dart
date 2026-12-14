@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/widgets/save_button.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/money.dart';
@@ -15,6 +16,7 @@ class SalaryEditSheet extends ConsumerStatefulWidget {
     return showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: Colors.transparent,
       builder: (_) => SalaryEditSheet(profile: profile),
     );
@@ -63,23 +65,38 @@ class _SalaryEditSheetState extends ConsumerState<SalaryEditSheet> {
   }
 
   Future<void> _save() async {
-    final grossRinggit = double.tryParse(
-            _grossSalaryController.text.trim().replaceAll(',', '')) ??
-        (_isIntern ? 900 : 3000);
-    final allowanceRinggit =
-        double.tryParse(_allowancesController.text.trim()) ?? 0;
-    final payday =
-        (int.tryParse(_paydayController.text.trim()) ?? 25).clamp(1, 28);
+    final gross = Money.tryParse(_grossSalaryController.text);
+    final allowance =
+        _isIntern || _allowancesController.text.trim().isEmpty
+            ? Money.zero
+            : Money.tryParse(_allowancesController.text);
+    final payday = int.tryParse(_paydayController.text.trim());
+    if (gross == null ||
+        gross.sen <= 0 ||
+        allowance == null ||
+        payday == null ||
+        payday < 1 ||
+        payday > 28) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Enter a positive income, valid allowances and a payday from 1 to 28.',
+          ),
+        ),
+      );
+      return;
+    }
     final name = _nameController.text.trim();
 
-    await ref.read(profileRepositoryProvider).updateSalary(
+    await ref
+        .read(profileRepositoryProvider)
+        .updateSalary(
           name: name.isEmpty ? widget.profile.name : name,
           employmentType: _employmentType,
-          grossSalarySen: Money.fromRinggit(grossRinggit).sen,
+          grossSalarySen: gross.sen,
           // Allowances only apply to salaried staff; an intern's allowance
           // IS the income figure.
-          fixedAllowanceSen:
-              _isIntern ? 0 : Money.fromRinggit(allowanceRinggit).sen,
+          fixedAllowanceSen: _isIntern ? 0 : allowance.sen,
           epfRate: _isIntern ? 0.0 : _epfRate,
           hasSocso: !_isIntern,
           hasEis: !_isIntern,
@@ -127,7 +144,7 @@ class _SalaryEditSheetState extends ConsumerState<SalaryEditSheet> {
             const SizedBox(height: 16),
 
             Text(
-              'Profile & Income Setup',
+              'Profile and income',
               style: TextStyle(
                 fontSize: 20,
                 fontWeight: FontWeight.bold,
@@ -139,8 +156,7 @@ class _SalaryEditSheetState extends ConsumerState<SalaryEditSheet> {
               _isIntern
                   ? 'Intern allowances are take-home: no EPF, SOCSO or EIS deductions.'
                   : 'Malaysian EPF, SOCSO, EIS & PCB are calculated automatically.',
-              style:
-                  TextStyle(fontSize: 12, color: AppColors.textSecondary),
+              style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
             ),
             const SizedBox(height: 16),
 
@@ -149,7 +165,9 @@ class _SalaryEditSheetState extends ConsumerState<SalaryEditSheet> {
               textCapitalization: TextCapitalization.words,
               maxLength: 24,
               style: TextStyle(
-                  color: AppColors.textPrimary, fontWeight: FontWeight.bold),
+                color: AppColors.textPrimary,
+                fontWeight: FontWeight.bold,
+              ),
               decoration: _inputDecoration(
                 label: 'Your Name',
                 icon: Icons.person_rounded,
@@ -160,19 +178,22 @@ class _SalaryEditSheetState extends ConsumerState<SalaryEditSheet> {
             Text(
               'Employment Status',
               style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.textSecondary),
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: AppColors.textSecondary,
+              ),
             ),
             const SizedBox(height: 8),
             Row(
               children: [
                 for (final type in EmploymentType.values) ...[
-                  Expanded(child: _buildChoiceChip(
-                    label: '${type.emoji} ${type.label}',
-                    selected: _employmentType == type,
-                    onSelected: () => setState(() => _employmentType = type),
-                  )),
+                  Expanded(
+                    child: _buildChoiceChip(
+                      label: '${type.emoji} ${type.label}',
+                      selected: _employmentType == type,
+                      onSelected: () => setState(() => _employmentType = type),
+                    ),
+                  ),
                   if (type != EmploymentType.values.last)
                     const SizedBox(width: 8),
                 ],
@@ -182,9 +203,13 @@ class _SalaryEditSheetState extends ConsumerState<SalaryEditSheet> {
 
             TextField(
               controller: _grossSalaryController,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
               style: TextStyle(
-                  color: AppColors.textPrimary, fontWeight: FontWeight.bold),
+                color: AppColors.textPrimary,
+                fontWeight: FontWeight.bold,
+              ),
               decoration: _inputDecoration(
                 label: '${_employmentType.incomeLabel} (RM)',
                 prefixText: 'RM ',
@@ -196,8 +221,9 @@ class _SalaryEditSheetState extends ConsumerState<SalaryEditSheet> {
             if (!_isIntern) ...[
               TextField(
                 controller: _allowancesController,
-                keyboardType:
-                    const TextInputType.numberWithOptions(decimal: true),
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
                 style: TextStyle(color: AppColors.textPrimary),
                 decoration: _inputDecoration(
                   label: 'Fixed Allowances (Transport / Phone)',
@@ -213,7 +239,7 @@ class _SalaryEditSheetState extends ConsumerState<SalaryEditSheet> {
               keyboardType: TextInputType.number,
               style: TextStyle(color: AppColors.textPrimary),
               decoration: _inputDecoration(
-                label: 'Payday of the Month (e.g. 25th)',
+                label: 'Payday (1–28)',
                 icon: Icons.calendar_month_rounded,
               ),
             ),
@@ -223,9 +249,10 @@ class _SalaryEditSheetState extends ConsumerState<SalaryEditSheet> {
               Text(
                 'EPF (KWSP) Employee Contribution Rate',
                 style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.textSecondary),
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textSecondary,
+                ),
               ),
               const SizedBox(height: 8),
               Row(
@@ -251,18 +278,7 @@ class _SalaryEditSheetState extends ConsumerState<SalaryEditSheet> {
             ] else
               const SizedBox(height: 4),
 
-            ElevatedButton(
-              onPressed: _save,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: AppColors.onPrimary,
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(18)),
-              ),
-              child: const Text('Update Settings',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-            ),
+            SaveButton(label: 'Save profile', onPressed: _save),
           ],
         ),
       ),
@@ -284,9 +300,7 @@ class _SalaryEditSheetState extends ConsumerState<SalaryEditSheet> {
         color: selected ? AppColors.primary : AppColors.textSecondary,
         fontWeight: FontWeight.bold,
       ),
-      side: BorderSide(
-        color: selected ? AppColors.primary : AppColors.outline,
-      ),
+      side: BorderSide(color: selected ? AppColors.primary : AppColors.outline),
       onSelected: (_) => onSelected(),
     );
   }
@@ -301,23 +315,24 @@ class _SalaryEditSheetState extends ConsumerState<SalaryEditSheet> {
       labelStyle: TextStyle(color: AppColors.textSecondary, fontSize: 13),
       prefixText: prefixText,
       prefixStyle: TextStyle(
-          color: AppColors.textPrimary, fontWeight: FontWeight.bold),
+        color: AppColors.textPrimary,
+        fontWeight: FontWeight.bold,
+      ),
       prefixIcon: Icon(icon, color: AppColors.primary, size: 20),
       counterText: '',
       filled: true,
       fillColor: AppColors.surfaceHigh,
-      contentPadding:
-          const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(12),
         borderSide: BorderSide(color: AppColors.outline),
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(12),
         borderSide: BorderSide(color: AppColors.outline),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(12),
         borderSide: BorderSide(color: AppColors.primary, width: 2),
       ),
     );

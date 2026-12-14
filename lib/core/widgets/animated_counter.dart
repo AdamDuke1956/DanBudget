@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../utils/money.dart';
 
-/// Smoothly animates a currency figure in sen from 0 or previous to [sen].
+/// Smoothly animates a currency figure in sen when [sen] changes.
 class AnimatedMoneyCounter extends StatelessWidget {
   const AnimatedMoneyCounter({
     super.key,
@@ -19,16 +19,38 @@ class AnimatedMoneyCounter extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return TweenAnimationBuilder<int>(
-      tween: IntTween(begin: 0, end: sen),
-      duration: duration,
-      curve: curve,
-      builder: (context, value, child) {
-        return Text(
-          Money(value).formatted,
-          style: style,
-        );
-      },
+    final amount = Money(sen).formatted;
+    return Semantics(
+      label: amount,
+      excludeSemantics: true,
+      child: TweenAnimationBuilder<int>(
+        tween: IntTween(begin: sen, end: sen),
+        duration:
+            MediaQuery.disableAnimationsOf(context) ? Duration.zero : duration,
+        curve: curve,
+        builder: (context, value, child) {
+          return FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text.rich(
+              TextSpan(
+                style: style,
+                children: [
+                  TextSpan(
+                    text: 'RM\u00a0',
+                    style: TextStyle(
+                      fontSize: (style?.fontSize ?? 20) * .64,
+                      letterSpacing: 0,
+                    ),
+                  ),
+                  TextSpan(text: Money(value).format(withSymbol: false)),
+                ],
+              ),
+              maxLines: 1,
+            ),
+          );
+        },
+      ),
     );
   }
 }
@@ -42,7 +64,7 @@ class AnimatedProgressBar extends StatelessWidget {
     this.backgroundColor,
     this.height = 8,
     this.borderRadius = 8,
-    this.duration = const Duration(milliseconds: 600),
+    this.duration = const Duration(milliseconds: 180),
     this.curve = Curves.easeOutCubic,
   });
 
@@ -66,8 +88,11 @@ class AnimatedProgressBar extends StatelessWidget {
       child: LayoutBuilder(
         builder: (context, constraints) {
           return TweenAnimationBuilder<double>(
-            tween: Tween<double>(begin: 0.0, end: clamped),
-            duration: duration,
+            tween: Tween<double>(begin: clamped, end: clamped),
+            duration:
+                MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : duration,
             curve: curve,
             builder: (context, animatedValue, child) {
               return Align(

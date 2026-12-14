@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/widgets/save_button.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/app_icons.dart';
@@ -18,15 +19,20 @@ class AddCommitmentSheet extends ConsumerStatefulWidget {
     return showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: Colors.transparent,
       builder: (_) => const AddCommitmentSheet(),
     );
   }
 
-  static Future<void> edit(BuildContext context, CommitmentsTableData commitment) {
+  static Future<void> edit(
+    BuildContext context,
+    CommitmentsTableData commitment,
+  ) {
     return showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: Colors.transparent,
       builder: (_) => AddCommitmentSheet(existingCommitment: commitment),
     );
@@ -66,10 +72,13 @@ class _AddCommitmentSheetState extends ConsumerState<AddCommitmentSheet> {
       _titleController.text = c.title;
       _selectedType = c.type;
       _totalAmountController.text = (c.totalAmountSen / 100).toStringAsFixed(2);
-      _remainingAmountController.text = (c.remainingAmountSen / 100).toStringAsFixed(2);
-      _monthlyPaymentController.text = (c.monthlyPaymentSen / 100).toStringAsFixed(2);
+      _remainingAmountController.text = (c.remainingAmountSen / 100)
+          .toStringAsFixed(2);
+      _monthlyPaymentController.text = (c.monthlyPaymentSen / 100)
+          .toStringAsFixed(2);
       _tenureMonthsController.text = c.totalTenureMonths.toString();
-      _remainingTenureMonthsController.text = c.remainingTenureMonths.toString();
+      _remainingTenureMonthsController.text =
+          c.remainingTenureMonths.toString();
       _dueDayController.text = c.dueDayOfMonth.toString();
     }
   }
@@ -95,33 +104,49 @@ class _AddCommitmentSheetState extends ConsumerState<AddCommitmentSheet> {
       return;
     }
 
-    final totalRinggit = double.tryParse(_totalAmountController.text.trim()) ?? 0;
-    final monthlyRinggit = double.tryParse(_monthlyPaymentController.text.trim()) ?? 0;
+    final totalRinggit =
+        double.tryParse(_totalAmountController.text.trim()) ?? 0;
+    final monthlyRinggit =
+        double.tryParse(_monthlyPaymentController.text.trim()) ?? 0;
 
     if (monthlyRinggit <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please enter a valid monthly installment amount')),
+        const SnackBar(
+          content: Text('Please enter a valid monthly installment amount'),
+        ),
       );
       return;
     }
 
-    final totalSen = totalRinggit > 0
-        ? Money.fromRinggit(totalRinggit).sen
-        : Money.fromRinggit(monthlyRinggit * 12).sen;
+    final totalSen =
+        totalRinggit > 0
+            ? Money.fromRinggit(totalRinggit).sen
+            : Money.fromRinggit(monthlyRinggit * 12).sen;
     final monthlySen = Money.fromRinggit(monthlyRinggit).sen;
-    final tenureMonths = int.tryParse(_tenureMonthsController.text.trim()) ?? 12;
-    final remainingTenure = int.tryParse(_remainingTenureMonthsController.text.trim()) ?? tenureMonths;
-    final dueDay = (int.tryParse(_dueDayController.text.trim()) ?? 10).clamp(1, 31);
+    final tenureMonths =
+        int.tryParse(_tenureMonthsController.text.trim()) ?? 12;
+    final remainingTenure =
+        int.tryParse(_remainingTenureMonthsController.text.trim()) ??
+        tenureMonths;
+    final dueDay = (int.tryParse(_dueDayController.text.trim()) ?? 10).clamp(
+      1,
+      31,
+    );
 
-    final remainingRinggit = double.tryParse(_remainingAmountController.text.trim());
-    final remainingSen = (remainingRinggit != null && remainingRinggit >= 0)
-        ? Money.fromRinggit(remainingRinggit).sen
-        : (widget.isEditing
-            ? widget.existingCommitment!.remainingAmountSen
-            : totalSen);
+    final remainingRinggit = double.tryParse(
+      _remainingAmountController.text.trim(),
+    );
+    final remainingSen =
+        (remainingRinggit != null && remainingRinggit >= 0)
+            ? Money.fromRinggit(remainingRinggit).sen
+            : (widget.isEditing
+                ? widget.existingCommitment!.remainingAmountSen
+                : totalSen);
 
     if (widget.isEditing) {
-      await ref.read(commitmentRepositoryProvider).updateCommitment(
+      await ref
+          .read(commitmentRepositoryProvider)
+          .updateCommitment(
             id: widget.existingCommitment!.id,
             title: title,
             type: _selectedType,
@@ -134,7 +159,9 @@ class _AddCommitmentSheetState extends ConsumerState<AddCommitmentSheet> {
             isActive: remainingSen > 0 && remainingTenure > 0,
           );
     } else {
-      await ref.read(commitmentRepositoryProvider).addCommitment(
+      await ref
+          .read(commitmentRepositoryProvider)
+          .addCommitment(
             title: title,
             type: _selectedType,
             totalAmountSen: totalSen,
@@ -220,15 +247,22 @@ class _AddCommitmentSheetState extends ConsumerState<AddCommitmentSheet> {
                     avatar: Icon(
                       typeIcon,
                       size: 15,
-                      color: isSelected ? AppColors.accent : AppColors.textSecondary,
+                      color:
+                          isSelected
+                              ? AppColors.accent
+                              : AppColors.textSecondary,
                     ),
                     label: Text(t['label']!),
                     selected: isSelected,
                     selectedColor: AppColors.accent.withValues(alpha: 0.22),
                     backgroundColor: AppColors.surfaceHigh,
                     labelStyle: TextStyle(
-                      color: isSelected ? AppColors.textPrimary : AppColors.textSecondary,
-                      fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                      color:
+                          isSelected
+                              ? AppColors.textPrimary
+                              : AppColors.textSecondary,
+                      fontWeight:
+                          isSelected ? FontWeight.bold : FontWeight.normal,
                     ),
                     side: BorderSide(
                       color: isSelected ? AppColors.accent : AppColors.outline,
@@ -260,7 +294,11 @@ class _AddCommitmentSheetState extends ConsumerState<AddCommitmentSheet> {
                 ),
                 child: Row(
                   children: [
-                    const Icon(Icons.tips_and_updates_outlined, size: 20, color: Color(0xFFEE4D2D)),
+                    const Icon(
+                      Icons.tips_and_updates_outlined,
+                      size: 20,
+                      color: Color(0xFFEE4D2D),
+                    ),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Column(
@@ -278,7 +316,7 @@ class _AddCommitmentSheetState extends ConsumerState<AddCommitmentSheet> {
                           Text(
                             'Use the SPayLater tracker to calculate months left, Shopee fees & allowance impact.',
                             style: TextStyle(
-                              fontSize: 11,
+                              fontSize: 12,
                               color: AppColors.textSecondary,
                             ),
                           ),
@@ -292,8 +330,13 @@ class _AddCommitmentSheetState extends ConsumerState<AddCommitmentSheet> {
                         AddSpayLaterSheet.show(context);
                       },
                       style: TextButton.styleFrom(
-                        backgroundColor: const Color(0xFFEE4D2D).withValues(alpha: 0.25),
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        backgroundColor: const Color(
+                          0xFFEE4D2D,
+                        ).withValues(alpha: 0.25),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(10),
                         ),
@@ -324,7 +367,9 @@ class _AddCommitmentSheetState extends ConsumerState<AddCommitmentSheet> {
 
             TextField(
               controller: _monthlyPaymentController,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
               style: TextStyle(color: AppColors.textPrimary),
               decoration: _inputDecoration(
                 hint: 'e.g. 250.00',
@@ -337,7 +382,9 @@ class _AddCommitmentSheetState extends ConsumerState<AddCommitmentSheet> {
 
             TextField(
               controller: _totalAmountController,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
               style: TextStyle(color: AppColors.textPrimary),
               decoration: _inputDecoration(
                 hint: 'e.g. 3000.00',
@@ -351,7 +398,9 @@ class _AddCommitmentSheetState extends ConsumerState<AddCommitmentSheet> {
             if (widget.isEditing) ...[
               TextField(
                 controller: _remainingAmountController,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
                 style: TextStyle(color: AppColors.textPrimary),
                 decoration: _inputDecoration(
                   hint: 'e.g. 1500.00',
@@ -421,50 +470,59 @@ class _AddCommitmentSheetState extends ConsumerState<AddCommitmentSheet> {
             ],
             if (_selectedType == 'spaylater') ...[
               const SizedBox(height: 10),
-              Text('Shopee Bill Cycles:', style: TextStyle(fontSize: 11, color: AppColors.textSecondary)),
+              Text(
+                'Shopee Bill Cycles:',
+                style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+              ),
               const SizedBox(height: 4),
               Wrap(
                 spacing: 6,
                 runSpacing: 6,
                 children: [
                   ActionChip(
-                    label: const Text('Bill: 1st ➜ Due: 10th', style: TextStyle(fontSize: 11)),
+                    label: const Text(
+                      'Bill: 1st ➜ Due: 10th',
+                      style: TextStyle(fontSize: 11),
+                    ),
                     backgroundColor: AppColors.surfaceHigh,
-                    onPressed: () => setState(() => _dueDayController.text = '10'),
+                    onPressed:
+                        () => setState(() => _dueDayController.text = '10'),
                   ),
                   ActionChip(
-                    label: const Text('Bill: 11th ➜ Due: 20th', style: TextStyle(fontSize: 11)),
+                    label: const Text(
+                      'Bill: 11th ➜ Due: 20th',
+                      style: TextStyle(fontSize: 11),
+                    ),
                     backgroundColor: AppColors.surfaceHigh,
-                    onPressed: () => setState(() => _dueDayController.text = '20'),
+                    onPressed:
+                        () => setState(() => _dueDayController.text = '20'),
                   ),
                   ActionChip(
-                    label: const Text('Bill: 21st ➜ Due: 1st', style: TextStyle(fontSize: 11)),
+                    label: const Text(
+                      'Bill: 21st ➜ Due: 1st',
+                      style: TextStyle(fontSize: 11),
+                    ),
                     backgroundColor: AppColors.surfaceHigh,
-                    onPressed: () => setState(() => _dueDayController.text = '1'),
+                    onPressed:
+                        () => setState(() => _dueDayController.text = '1'),
                   ),
                   ActionChip(
-                    label: const Text('Bill: 25th ➜ Due: 5th', style: TextStyle(fontSize: 11)),
+                    label: const Text(
+                      'Bill: 25th ➜ Due: 5th',
+                      style: TextStyle(fontSize: 11),
+                    ),
                     backgroundColor: AppColors.surfaceHigh,
-                    onPressed: () => setState(() => _dueDayController.text = '5'),
+                    onPressed:
+                        () => setState(() => _dueDayController.text = '5'),
                   ),
                 ],
               ),
             ],
             const SizedBox(height: 20),
 
-            ElevatedButton(
+            SaveButton(
+              label: widget.isEditing ? 'Save changes' : 'Save commitment',
               onPressed: _saveCommitment,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.accent,
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-                elevation: 0,
-              ),
-              child: Text(
-                widget.isEditing ? 'Save Changes' : 'Save Commitment',
-                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-              ),
             ),
           ],
         ),
@@ -484,21 +542,24 @@ class _AddCommitmentSheetState extends ConsumerState<AddCommitmentSheet> {
       hintText: hint,
       hintStyle: TextStyle(color: AppColors.textSecondary, fontSize: 13),
       prefixText: prefixText,
-      prefixStyle: TextStyle(color: AppColors.textPrimary, fontWeight: FontWeight.bold),
+      prefixStyle: TextStyle(
+        color: AppColors.textPrimary,
+        fontWeight: FontWeight.bold,
+      ),
       prefixIcon: Icon(icon, color: AppColors.accent, size: 20),
       filled: true,
       fillColor: AppColors.surfaceHigh,
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(12),
         borderSide: BorderSide(color: AppColors.outline),
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(12),
         borderSide: BorderSide(color: AppColors.outline),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(12),
         borderSide: BorderSide(color: AppColors.accent, width: 2),
       ),
     );

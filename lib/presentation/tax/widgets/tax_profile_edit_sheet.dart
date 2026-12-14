@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/widgets/save_button.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_colors.dart';
@@ -77,52 +78,67 @@ class _TaxProfileEditSheetState extends ConsumerState<TaxProfileEditSheet> {
     _housingTier = p.housingLoanTier;
 
     _bonusCtrl = TextEditingController(text: _senToInput(p.annualBonusSen));
-    _otherIncomeCtrl =
-        TextEditingController(text: _senToInput(p.annualOtherIncomeSen));
+    _otherIncomeCtrl = TextEditingController(
+      text: _senToInput(p.annualOtherIncomeSen),
+    );
     _pcbOverrideCtrl = TextEditingController(
-      text: p.annualPcbOverrideSen != null
-          ? _senToInput(p.annualPcbOverrideSen!)
-          : _senToInput(widget.defaultAnnualPcb.sen),
+      text:
+          p.annualPcbOverrideSen != null
+              ? _senToInput(p.annualPcbOverrideSen!)
+              : _senToInput(widget.defaultAnnualPcb.sen),
     );
     _zakatCtrl = TextEditingController(text: _senToInput(p.zakatFitrahSen));
 
     _volEpfCtrl = TextEditingController(text: _senToInput(p.voluntaryEpfSen));
     _lifeInsCtrl = TextEditingController(text: _senToInput(p.lifeInsuranceSen));
-    _medInsCtrl =
-        TextEditingController(text: _senToInput(p.medicalInsuranceSen));
+    _medInsCtrl = TextEditingController(
+      text: _senToInput(p.medicalInsuranceSen),
+    );
     _prsCtrl = TextEditingController(text: _senToInput(p.prsAnnuitySen));
     _sspnCtrl = TextEditingController(text: _senToInput(p.sspnNetSavingsSen));
 
-    _higherEdCtrl =
-        TextEditingController(text: _senToInput(p.higherEducationSen));
+    _higherEdCtrl = TextEditingController(
+      text: _senToInput(p.higherEducationSen),
+    );
     _upskillingCtrl = TextEditingController(text: _senToInput(p.upskillingSen));
-    _housingInterestCtrl =
-        TextEditingController(text: _senToInput(p.housingLoanInterestSen));
+    _housingInterestCtrl = TextEditingController(
+      text: _senToInput(p.housingLoanInterestSen),
+    );
 
     _aiCtrl = TextEditingController(text: _senToInput(p.lifestyleAiSen));
-    _internetCtrl =
-        TextEditingController(text: _senToInput(p.lifestyleInternetSen));
+    _internetCtrl = TextEditingController(
+      text: _senToInput(p.lifestyleInternetSen),
+    );
     _booksCtrl = TextEditingController(text: _senToInput(p.lifestyleBooksSen));
-    _devicesCtrl =
-        TextEditingController(text: _senToInput(p.lifestyleDevicesSen));
-    _coursesCtrl =
-        TextEditingController(text: _senToInput(p.lifestyleCoursesSen));
+    _devicesCtrl = TextEditingController(
+      text: _senToInput(p.lifestyleDevicesSen),
+    );
+    _coursesCtrl = TextEditingController(
+      text: _senToInput(p.lifestyleCoursesSen),
+    );
 
-    _sportsEqCtrl =
-        TextEditingController(text: _senToInput(p.sportsEquipmentSen));
-    _sportsGymCtrl =
-        TextEditingController(text: _senToInput(p.sportsGymFacilitySen));
-    _sportsCompCtrl =
-        TextEditingController(text: _senToInput(p.sportsCompetitionSen));
+    _sportsEqCtrl = TextEditingController(
+      text: _senToInput(p.sportsEquipmentSen),
+    );
+    _sportsGymCtrl = TextEditingController(
+      text: _senToInput(p.sportsGymFacilitySen),
+    );
+    _sportsCompCtrl = TextEditingController(
+      text: _senToInput(p.sportsCompetitionSen),
+    );
 
-    _medSeriousCtrl =
-        TextEditingController(text: _senToInput(p.medicalSeriousFertilitySen));
-    _medCheckupCtrl =
-        TextEditingController(text: _senToInput(p.medicalCheckupMentalSen));
-    _medDentalCtrl =
-        TextEditingController(text: _senToInput(p.medicalDentalSen));
-    _medVaccineCtrl =
-        TextEditingController(text: _senToInput(p.medicalVaccinationSen));
+    _medSeriousCtrl = TextEditingController(
+      text: _senToInput(p.medicalSeriousFertilitySen),
+    );
+    _medCheckupCtrl = TextEditingController(
+      text: _senToInput(p.medicalCheckupMentalSen),
+    );
+    _medDentalCtrl = TextEditingController(
+      text: _senToInput(p.medicalDentalSen),
+    );
+    _medVaccineCtrl = TextEditingController(
+      text: _senToInput(p.medicalVaccinationSen),
+    );
   }
 
   @override
@@ -174,9 +190,10 @@ class _TaxProfileEditSheetState extends ConsumerState<TaxProfileEditSheet> {
       higherEducationSen: _inputToSen(_higherEdCtrl.text),
       upskillingSen: _inputToSen(_upskillingCtrl.text),
       housingLoanTier: _housingTier,
-      housingLoanInterestSen: _housingTier == HousingLoanTier.none
-          ? 0
-          : _inputToSen(_housingInterestCtrl.text),
+      housingLoanInterestSen:
+          _housingTier == HousingLoanTier.none
+              ? 0
+              : _inputToSen(_housingInterestCtrl.text),
       lifestyleAiSen: _inputToSen(_aiCtrl.text),
       lifestyleInternetSen: _inputToSen(_internetCtrl.text),
       lifestyleBooksSen: _inputToSen(_booksCtrl.text),
@@ -212,7 +229,7 @@ class _TaxProfileEditSheetState extends ConsumerState<TaxProfileEditSheet> {
         return Container(
           decoration: BoxDecoration(
             color: colors.bgSecondary,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
           ),
           padding: EdgeInsets.fromLTRB(20, 12, 20, 20 + bottomInset),
           child: Column(
@@ -313,7 +330,8 @@ class _TaxProfileEditSheetState extends ConsumerState<TaxProfileEditSheet> {
                     ),
                     _MoneyField(
                       label: 'Life Insurance / Family Takaful Premiums (RM)',
-                      hint: 'Up to RM3,000 (+ unutilized EPF up to RM7,000 total)',
+                      hint:
+                          'Up to RM3,000 (+ unutilized EPF up to RM7,000 total)',
                       controller: _lifeInsCtrl,
                       colors: colors,
                     ),
@@ -331,7 +349,8 @@ class _TaxProfileEditSheetState extends ConsumerState<TaxProfileEditSheet> {
                       colors: colors,
                     ),
                     _MoneyField(
-                      label: 'SSPN Net Savings (Deposits minus Withdrawals) (RM)',
+                      label:
+                          'SSPN Net Savings (Deposits minus Withdrawals) (RM)',
                       hint: 'Capped at RM8,000',
                       controller: _sspnCtrl,
                       colors: colors,
@@ -344,14 +363,16 @@ class _TaxProfileEditSheetState extends ConsumerState<TaxProfileEditSheet> {
                       colors: colors,
                     ),
                     _MoneyField(
-                      label: 'Higher Education / Professional Qualifications (RM)',
+                      label:
+                          'Higher Education / Professional Qualifications (RM)',
                       hint: 'Masters, PhD, or approved courses (up to RM7,000)',
                       controller: _higherEdCtrl,
                       colors: colors,
                     ),
                     _MoneyField(
                       label: 'Upskilling & Self-Enhancement Courses (RM)',
-                      hint: 'Sub-capped at RM2,000 within RM7,000 Education pot',
+                      hint:
+                          'Sub-capped at RM2,000 within RM7,000 Education pot',
                       controller: _upskillingCtrl,
                       colors: colors,
                     ),
@@ -382,17 +403,18 @@ class _TaxProfileEditSheetState extends ConsumerState<TaxProfileEditSheet> {
                           borderSide: BorderSide(color: colors.borderSubtle),
                         ),
                       ),
-                      items: HousingLoanTier.values
-                          .map(
-                            (t) => DropdownMenuItem(
-                              value: t,
-                              child: Text(
-                                t.label,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          )
-                          .toList(),
+                      items:
+                          HousingLoanTier.values
+                              .map(
+                                (t) => DropdownMenuItem(
+                                  value: t,
+                                  child: Text(
+                                    t.label,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              )
+                              .toList(),
                       onChanged: (val) {
                         if (val != null) {
                           setState(() => _housingTier = val);
@@ -471,7 +493,8 @@ class _TaxProfileEditSheetState extends ConsumerState<TaxProfileEditSheet> {
                       colors: colors,
                     ),
                     _MoneyField(
-                      label: 'Medical: Full Checkup / Mental Health / COVID (RM)',
+                      label:
+                          'Medical: Full Checkup / Mental Health / COVID (RM)',
                       hint: 'Sub-capped at RM1,000',
                       controller: _medCheckupCtrl,
                       colors: colors,
@@ -495,19 +518,7 @@ class _TaxProfileEditSheetState extends ConsumerState<TaxProfileEditSheet> {
               const SizedBox(height: 10),
               SizedBox(
                 width: double.infinity,
-                child: ElevatedButton.icon(
-                  onPressed: _save,
-                  icon: const Icon(Icons.check_circle_outline, size: 18),
-                  label: const Text('Save Tax Configuration'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: colors.accentPrimary,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                ),
+                child: SaveButton(label: 'Save tax profile', onPressed: _save),
               ),
             ],
           ),

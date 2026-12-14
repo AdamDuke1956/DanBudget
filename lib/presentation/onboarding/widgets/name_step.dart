@@ -25,8 +25,7 @@ class NameStep extends StatelessWidget {
         const OnboardingStepHeader(
           icon: Icons.person_rounded,
           title: 'What should we call you?',
-          subtitle:
-              "Let's personalise your financial companion. Pick any name or nickname you like.",
+          subtitle: "Use a name or nickname for your profile.",
         ),
         const SizedBox(height: 28),
         TextField(
@@ -53,7 +52,7 @@ class NameStep extends StatelessWidget {
         const OnboardingInfoPill(
           icon: Icons.lock_rounded,
           text:
-              '100% offline & private. Your name and finances are stored only on this device.',
+              'DanBudget stores your profile and financial records on this device.',
         ),
       ],
     );

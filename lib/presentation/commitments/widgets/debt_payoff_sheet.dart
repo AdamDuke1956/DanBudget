@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/money.dart';
-import '../../../core/widgets/surface_card.dart';
+import '../../../core/widgets/ledger.dart';
 import '../../../data/local/app_database.dart';
 import '../../../domain/engine/debt_planner.dart';
 
@@ -10,11 +10,14 @@ class DebtPayoffSheet extends StatefulWidget {
 
   final List<CommitmentsTableData> commitments;
 
-  static void show(BuildContext context, List<CommitmentsTableData> commitments) {
+  static void show(
+    BuildContext context,
+    List<CommitmentsTableData> commitments,
+  ) {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.transparent,
+      useSafeArea: true,
       builder: (_) => DebtPayoffSheet(commitments: commitments),
     );
   }
@@ -29,338 +32,62 @@ class _DebtPayoffSheetState extends State<DebtPayoffSheet> {
   @override
   Widget build(BuildContext context) {
     final items = widget.commitments.map(_toCommitmentItem).toList();
-    final plan = _useSnowball
-        ? DebtPlanner.calculateSnowball(items)
-        : DebtPlanner.calculateAvalanche(items);
+    final plan =
+        _useSnowball
+            ? DebtPlanner.calculateSnowball(items)
+            : DebtPlanner.calculateAvalanche(items);
 
-    return Container(
-      padding: EdgeInsets.only(
-        top: 20,
-        left: 20,
-        right: 20,
-        bottom: MediaQuery.of(context).viewInsets.bottom + 24,
-      ),
-      constraints: BoxConstraints(
-        maxHeight: MediaQuery.of(context).size.height * 0.85,
-      ),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Center(
-            child: Container(
-              width: 44,
-              height: 4,
-              margin: const EdgeInsets.only(bottom: 16),
-              decoration: BoxDecoration(
-                color: AppColors.surfaceHigh,
-                borderRadius: BorderRadius.circular(2),
+    return SafeArea(
+      top: false,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            LedgerHeading(
+              'Payoff plan',
+              action: IconButton(
+                tooltip: 'Close',
+                icon: const Icon(Icons.close),
+                onPressed: () => Navigator.pop(context),
               ),
             ),
-          ),
-
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Row(
-                children: [
-                  Icon(Icons.trending_down_rounded, color: AppColors.accent, size: 24),
-                  SizedBox(width: 10),
-                  Text(
-                    'Debt Payoff Strategy',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
-                ],
-              ),
-              IconButton(
-                icon: Icon(Icons.close_rounded, color: AppColors.textSecondary),
-                onPressed: () => Navigator.of(context).pop(),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-
-          Container(
-            padding: const EdgeInsets.all(4),
-            decoration: BoxDecoration(
-              color: AppColors.surfaceHigh,
-              borderRadius: BorderRadius.circular(14),
+            LedgerFilters(
+              options: const {true: 'Snowball', false: 'Avalanche'},
+              selected: _useSnowball,
+              onChanged: (value) => setState(() => _useSnowball = value),
             ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: GestureDetector(
-                    onTap: () => setState(() => _useSnowball = true),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(vertical: 10),
-                      decoration: BoxDecoration(
-                        color: _useSnowball ? AppColors.accent : Colors.transparent,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Center(
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              Icons.ac_unit_rounded,
-                              size: 15,
-                              color: _useSnowball ? Colors.white : AppColors.textSecondary,
-                            ),
-                            const SizedBox(width: 6),
-                            Text(
-                              'Snowball (Quick Wins)',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.bold,
-                                color: _useSnowball ? Colors.white : AppColors.textSecondary,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                Expanded(
-                  child: GestureDetector(
-                    onTap: () => setState(() => _useSnowball = false),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(vertical: 10),
-                      decoration: BoxDecoration(
-                        color: !_useSnowball ? AppColors.accent : Colors.transparent,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(
-                            Icons.bolt_rounded,
-                            size: 16,
-                            color: !_useSnowball ? Colors.white : AppColors.textSecondary,
-                          ),
-                          const SizedBox(width: 6),
-                          Text(
-                            'Avalanche (Save Fees)',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.bold,
-                              color: !_useSnowball ? Colors.white : AppColors.textSecondary,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
-
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: AppColors.accent.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: AppColors.accent.withValues(alpha: 0.3)),
-            ),
-            child: Text(
+            const SizedBox(height: 12),
+            Text(
               _useSnowball
-                  ? 'Snowball: Pay smallest balances first for quick wins and fewer monthly bills.'
-                  : 'Avalanche: Pay highest interest/fee balances first to save the most money.',
-              style: TextStyle(
-                fontSize: 12,
-                color: AppColors.textPrimary,
-                height: 1.4,
-              ),
+                  ? 'Pay smaller balances first.'
+                  : 'Prioritize higher interest rates and fees.',
+              style: Theme.of(context).textTheme.bodySmall,
             ),
-          ),
-          const SizedBox(height: 14),
-
-          Row(
-            children: [
-              Expanded(
-                child: SurfaceCard(
-                  padding: const EdgeInsets.all(12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Total Balance',
-                        style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        plan.totalRemainingDebt.formatted,
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+            const SizedBox(height: 12),
+            LedgerRow('Outstanding', plan.totalRemainingDebt.formatted),
+            const Divider(),
+            LedgerRow(
+              'Estimated payoff',
+              '${plan.estimatedMonthsToDebtFree} months',
+            ),
+            const SizedBox(height: 16),
+            if (items.isEmpty)
+              const Text('No active commitments')
+            else
+              const LedgerHeading('Payment order'),
+            for (final (index, item) in plan.orderedCommitments.indexed) ...[
+              LedgerRow(
+                '${index + 1}. ${item.name}',
+                item.remainingBalance.formatted,
+                color: index == 0 ? AppColors.of(context).primary : null,
+                detail:
+                    '${item.type.displayName} · ${item.monthlyAmount.formatted}/mo · ${item.remainingMonths} months left',
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: SurfaceCard(
-                  padding: const EdgeInsets.all(12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Debt-Free In',
-                        style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        '~${plan.estimatedMonthsToDebtFree} Months',
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.primary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
+              const Divider(),
             ],
-          ),
-          const SizedBox(height: 14),
-
-          Text(
-            'Recommended Payoff Order:',
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.bold,
-              color: AppColors.textPrimary,
-            ),
-          ),
-          const SizedBox(height: 8),
-
-          Flexible(
-            child: ListView.builder(
-              shrinkWrap: true,
-              itemCount: plan.orderedCommitments.length,
-              itemBuilder: (context, index) {
-                final item = plan.orderedCommitments[index];
-                final isTopPriority = index == 0;
-
-                return Container(
-                  margin: const EdgeInsets.only(bottom: 8),
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: isTopPriority
-                        ? AppColors.primary.withValues(alpha: 0.12)
-                        : AppColors.surfaceHigh,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: isTopPriority
-                          ? AppColors.primary.withValues(alpha: 0.5)
-                          : AppColors.outline.withValues(alpha: 0.5),
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 28,
-                        height: 28,
-                        decoration: BoxDecoration(
-                          color: isTopPriority ? AppColors.primary : AppColors.surface,
-                          shape: BoxShape.circle,
-                        ),
-                        child: Center(
-                          child: Text(
-                            '${index + 1}',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.bold,
-                              color: isTopPriority
-                                  ? AppColors.onPrimary
-                                  : AppColors.textPrimary,
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Text(
-                                  item.name,
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 13,
-                                    color: AppColors.textPrimary,
-                                  ),
-                                ),
-                                const SizedBox(width: 6),
-                                if (isTopPriority)
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                        horizontal: 6, vertical: 2),
-                                    decoration: BoxDecoration(
-                                      color: AppColors.primary.withValues(alpha: 0.2),
-                                      borderRadius: BorderRadius.circular(6),
-                                    ),
-                                    child: Text(
-                                      'Target 1st',
-                                      style: TextStyle(
-                                        fontSize: 9,
-                                        fontWeight: FontWeight.bold,
-                                        color: AppColors.primary,
-                                      ),
-                                    ),
-                                  ),
-                              ],
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              '${item.type.displayName} • ${item.remainingMonths} mos remaining',
-                              style: TextStyle(
-                                  fontSize: 11, color: AppColors.textSecondary),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          Text(
-                            item.remainingBalance.formatted,
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 14,
-                              color: AppColors.textPrimary,
-                            ),
-                          ),
-                          Text(
-                            '${item.monthlyAmount.formatted} / mo',
-                            style: TextStyle(
-                                fontSize: 10, color: AppColors.textSecondary),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                );
-              },
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
