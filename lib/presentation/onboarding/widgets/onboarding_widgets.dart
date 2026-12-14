@@ -22,7 +22,10 @@ class OnboardingProgressBar extends StatelessWidget {
           child: Padding(
             padding: EdgeInsets.only(right: i == totalSteps - 1 ? 0 : 6),
             child: AnimatedContainer(
-              duration: const Duration(milliseconds: 350),
+              duration:
+                  MediaQuery.disableAnimationsOf(context)
+                      ? Duration.zero
+                      : const Duration(milliseconds: 180),
               curve: Curves.easeOutCubic,
               height: 5,
               decoration: BoxDecoration(
@@ -37,18 +40,16 @@ class OnboardingProgressBar extends StatelessWidget {
   }
 }
 
-/// Icon badge + title + subtitle shown at the top of every step.
+/// A single question and its supporting context.
 class OnboardingStepHeader extends StatelessWidget {
   const OnboardingStepHeader({
     super.key,
     this.icon,
-    this.emoji,
     required this.title,
     required this.subtitle,
   });
 
   final IconData? icon;
-  final String? emoji;
   final String title;
   final String subtitle;
 
@@ -57,20 +58,10 @@ class OnboardingStepHeader extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Container(
-          width: 56,
-          height: 56,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: AppColors.primary.withValues(alpha: 0.14),
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: AppColors.primary.withValues(alpha: 0.3)),
-          ),
-          child: icon != null
-              ? Icon(icon, size: 28, color: AppColors.primary)
-              : Text(emoji ?? '', style: const TextStyle(fontSize: 28)),
-        ),
-        const SizedBox(height: 20),
+        if (icon != null) ...[
+          Icon(icon, color: AppColors.of(context).primary, size: 28),
+          const SizedBox(height: 16),
+        ],
         Text(
           title,
           style: TextStyle(
@@ -114,13 +105,13 @@ class OnboardingInfoPill extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
         color: effectiveColor.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(10),
         border: Border.all(color: effectiveColor.withValues(alpha: 0.28)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, size: 18, color: color),
+          Icon(icon, size: 18, color: effectiveColor),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
@@ -153,30 +144,11 @@ class OnboardingChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-        decoration: BoxDecoration(
-          color: selected
-              ? AppColors.primary.withValues(alpha: 0.2)
-              : AppColors.surfaceHigh,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: selected ? AppColors.primary : AppColors.outline,
-            width: selected ? 1.5 : 1,
-          ),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w700,
-            color: selected ? AppColors.primary : AppColors.textSecondary,
-          ),
-        ),
-      ),
+    return ChoiceChip(
+      label: Text(label),
+      selected: selected,
+      onSelected: (_) => onTap(),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
     );
   }
 }
@@ -188,33 +160,11 @@ InputDecoration onboardingInputDecoration({
   String? prefixText,
   IconData? icon,
 }) {
-  OutlineInputBorder border(Color color, [double width = 1]) =>
-      OutlineInputBorder(
-        borderRadius: BorderRadius.circular(18),
-        borderSide: BorderSide(color: color, width: width),
-      );
-
   return InputDecoration(
     labelText: label,
     hintText: hint,
-    labelStyle: TextStyle(color: AppColors.textSecondary, fontSize: 13),
-    hintStyle: TextStyle(
-      color: AppColors.textSecondary.withValues(alpha: 0.6),
-    ),
     prefixText: prefixText,
-    prefixStyle: TextStyle(
-      color: AppColors.textPrimary,
-      fontWeight: FontWeight.bold,
-      fontSize: 18,
-    ),
-    prefixIcon:
-        icon == null ? null : Icon(icon, color: AppColors.primary, size: 22),
+    prefixIcon: icon == null ? null : Icon(icon, size: 20),
     counterText: '',
-    filled: true,
-    fillColor: AppColors.surfaceHigh,
-    contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 18),
-    border: border(AppColors.outline),
-    enabledBorder: border(AppColors.outline),
-    focusedBorder: border(AppColors.primary, 2),
   );
 }

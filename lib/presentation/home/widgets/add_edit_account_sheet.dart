@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/widgets/save_button.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/money.dart';
@@ -20,27 +21,132 @@ class MalaysianAccountPreset {
 }
 
 const List<MalaysianAccountPreset> kMalaysianPresets = [
-  MalaysianAccountPreset(name: 'Maybank', type: 'bank', icon: '🟡', colorHex: 0xFFFFC107),
-  MalaysianAccountPreset(name: 'Bank Islam (BIMB)', type: 'bank', icon: '🕌', colorHex: 0xFFC00000),
-  MalaysianAccountPreset(name: 'CIMB Bank', type: 'bank', icon: '🐙', colorHex: 0xFFED1C24),
-  MalaysianAccountPreset(name: 'BSN (Bank Simpanan)', type: 'bank', icon: '🏦', colorHex: 0xFF0072CE),
-  MalaysianAccountPreset(name: 'Public Bank', type: 'bank', icon: '🏛️', colorHex: 0xFFDC143C),
-  MalaysianAccountPreset(name: 'RHB Bank', type: 'bank', icon: '🏦', colorHex: 0xFF005696),
-  MalaysianAccountPreset(name: 'Hong Leong Bank', type: 'bank', icon: '🏦', colorHex: 0xFFB22222),
-  MalaysianAccountPreset(name: 'AmBank', type: 'bank', icon: '🏦', colorHex: 0xFFED1B24),
-  MalaysianAccountPreset(name: 'Bank Rakyat', type: 'bank', icon: '🏦', colorHex: 0xFFFF6600),
-  MalaysianAccountPreset(name: 'Bank Muamalat', type: 'bank', icon: '🕌', colorHex: 0xFF008080),
-  MalaysianAccountPreset(name: 'GXBank', type: 'bank', icon: '⚡', colorHex: 0xFF6C5CE7),
-  MalaysianAccountPreset(name: 'Boost Bank', type: 'bank', icon: '🚀', colorHex: 0xFFFF4757),
-  MalaysianAccountPreset(name: 'AEON Bank', type: 'bank', icon: '🏦', colorHex: 0xFF8E44AD),
-  MalaysianAccountPreset(name: 'Touch \'n Go eWallet', type: 'ewallet', icon: '📱', colorHex: 0xFF0070BA),
-  MalaysianAccountPreset(name: 'GrabPay', type: 'ewallet', icon: '🛵', colorHex: 0xFF00B14F),
-  MalaysianAccountPreset(name: 'ShopeePay', type: 'ewallet', icon: '🛍️', colorHex: 0xFFEE4D2D),
-  MalaysianAccountPreset(name: 'Boost eWallet', type: 'ewallet', icon: '⚡', colorHex: 0xFFEE2737),
-  MalaysianAccountPreset(name: 'BigPay', type: 'ewallet', icon: '💳', colorHex: 0xFF00A3E0),
-  MalaysianAccountPreset(name: 'MAE by Maybank', type: 'ewallet', icon: '🟡', colorHex: 0xFFFFBB00),
-  MalaysianAccountPreset(name: 'Cash in Wallet', type: 'cash', icon: '💵', colorHex: 0xFF2ECC71),
-  MalaysianAccountPreset(name: 'ASB / Tabung Haji', type: 'savings', icon: '💰', colorHex: 0xFF28C76F),
+  MalaysianAccountPreset(
+    name: 'Maybank',
+    type: 'bank',
+    icon: '🟡',
+    colorHex: 0xFFFFC107,
+  ),
+  MalaysianAccountPreset(
+    name: 'Bank Islam (BIMB)',
+    type: 'bank',
+    icon: '🕌',
+    colorHex: 0xFFC00000,
+  ),
+  MalaysianAccountPreset(
+    name: 'CIMB Bank',
+    type: 'bank',
+    icon: '🐙',
+    colorHex: 0xFFED1C24,
+  ),
+  MalaysianAccountPreset(
+    name: 'BSN (Bank Simpanan)',
+    type: 'bank',
+    icon: '🏦',
+    colorHex: 0xFF0072CE,
+  ),
+  MalaysianAccountPreset(
+    name: 'Public Bank',
+    type: 'bank',
+    icon: '🏛️',
+    colorHex: 0xFFDC143C,
+  ),
+  MalaysianAccountPreset(
+    name: 'RHB Bank',
+    type: 'bank',
+    icon: '🏦',
+    colorHex: 0xFF005696,
+  ),
+  MalaysianAccountPreset(
+    name: 'Hong Leong Bank',
+    type: 'bank',
+    icon: '🏦',
+    colorHex: 0xFFB22222,
+  ),
+  MalaysianAccountPreset(
+    name: 'AmBank',
+    type: 'bank',
+    icon: '🏦',
+    colorHex: 0xFFED1B24,
+  ),
+  MalaysianAccountPreset(
+    name: 'Bank Rakyat',
+    type: 'bank',
+    icon: '🏦',
+    colorHex: 0xFFFF6600,
+  ),
+  MalaysianAccountPreset(
+    name: 'Bank Muamalat',
+    type: 'bank',
+    icon: '🕌',
+    colorHex: 0xFF008080,
+  ),
+  MalaysianAccountPreset(
+    name: 'GXBank',
+    type: 'bank',
+    icon: '⚡',
+    colorHex: 0xFF6C5CE7,
+  ),
+  MalaysianAccountPreset(
+    name: 'Boost Bank',
+    type: 'bank',
+    icon: '🚀',
+    colorHex: 0xFFFF4757,
+  ),
+  MalaysianAccountPreset(
+    name: 'AEON Bank',
+    type: 'bank',
+    icon: '🏦',
+    colorHex: 0xFF8E44AD,
+  ),
+  MalaysianAccountPreset(
+    name: 'Touch \'n Go eWallet',
+    type: 'ewallet',
+    icon: '📱',
+    colorHex: 0xFF0070BA,
+  ),
+  MalaysianAccountPreset(
+    name: 'GrabPay',
+    type: 'ewallet',
+    icon: '🛵',
+    colorHex: 0xFF00B14F,
+  ),
+  MalaysianAccountPreset(
+    name: 'ShopeePay',
+    type: 'ewallet',
+    icon: '🛍️',
+    colorHex: 0xFFEE4D2D,
+  ),
+  MalaysianAccountPreset(
+    name: 'Boost eWallet',
+    type: 'ewallet',
+    icon: '⚡',
+    colorHex: 0xFFEE2737,
+  ),
+  MalaysianAccountPreset(
+    name: 'BigPay',
+    type: 'ewallet',
+    icon: '💳',
+    colorHex: 0xFF00A3E0,
+  ),
+  MalaysianAccountPreset(
+    name: 'MAE by Maybank',
+    type: 'ewallet',
+    icon: '🟡',
+    colorHex: 0xFFFFBB00,
+  ),
+  MalaysianAccountPreset(
+    name: 'Cash in Wallet',
+    type: 'cash',
+    icon: '💵',
+    colorHex: 0xFF2ECC71,
+  ),
+  MalaysianAccountPreset(
+    name: 'ASB / Tabung Haji',
+    type: 'savings',
+    icon: '💰',
+    colorHex: 0xFF28C76F,
+  ),
 ];
 
 class AddEditAccountSheet extends ConsumerStatefulWidget {
@@ -52,13 +158,15 @@ class AddEditAccountSheet extends ConsumerStatefulWidget {
     return showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: Colors.transparent,
       builder: (_) => AddEditAccountSheet(existingAccount: account),
     );
   }
 
   @override
-  ConsumerState<AddEditAccountSheet> createState() => _AddEditAccountSheetState();
+  ConsumerState<AddEditAccountSheet> createState() =>
+      _AddEditAccountSheetState();
 }
 
 class _AddEditAccountSheetState extends ConsumerState<AddEditAccountSheet> {
@@ -114,7 +222,14 @@ class _AddEditAccountSheetState extends ConsumerState<AddEditAccountSheet> {
       return;
     }
 
-    final ringgit = double.tryParse(_balanceController.text.trim()) ?? 0.0;
+    final balanceText = _balanceController.text.trim().replaceAll(',', '');
+    final ringgit = balanceText.isEmpty ? 0.0 : double.tryParse(balanceText);
+    if (ringgit == null || !(ringgit * 100).isFinite) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Enter a valid balance.')));
+      return;
+    }
     final balanceSen = Money.fromRinggit(ringgit).sen;
 
     final repo = ref.read(accountRepositoryProvider);
@@ -162,29 +277,38 @@ class _AddEditAccountSheetState extends ConsumerState<AddEditAccountSheet> {
   Future<void> _deleteAccount() async {
     final confirm = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.surface,
-        title: Text('Delete Account', style: TextStyle(color: AppColors.textPrimary)),
-        content: Text(
-          'Are you sure you want to delete "${widget.existingAccount!.name}"? This will not delete historical expenses associated with it.',
-          style: TextStyle(color: AppColors.textSecondary),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Cancel'),
+      builder:
+          (ctx) => AlertDialog(
+            scrollable: true,
+            backgroundColor: AppColors.surface,
+            title: Text(
+              'Delete Account',
+              style: TextStyle(color: AppColors.textPrimary),
+            ),
+            content: Text(
+              'Are you sure you want to delete "${widget.existingAccount!.name}"? This will not delete historical expenses associated with it.',
+              style: TextStyle(color: AppColors.textSecondary),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(false),
+                child: const Text('Cancel'),
+              ),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.danger,
+                ),
+                onPressed: () => Navigator.of(ctx).pop(true),
+                child: const Text('Delete'),
+              ),
+            ],
           ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.danger),
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
     );
 
     if (confirm == true && mounted) {
-      await ref.read(accountRepositoryProvider).deleteAccount(widget.existingAccount!.id);
+      await ref
+          .read(accountRepositoryProvider)
+          .deleteAccount(widget.existingAccount!.id);
       if (mounted) {
         Navigator.of(context).pop();
         ScaffoldMessenger.of(context).showSnackBar(
@@ -210,7 +334,7 @@ class _AddEditAccountSheetState extends ConsumerState<AddEditAccountSheet> {
       ),
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       child: SingleChildScrollView(
         child: Column(
@@ -228,13 +352,14 @@ class _AddEditAccountSheetState extends ConsumerState<AddEditAccountSheet> {
             ),
             const SizedBox(height: 16),
 
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Text(
                   widget.existingAccount != null
-                      ? 'Edit Account'
-                      : 'Add Bank / E-Wallet',
+                      ? 'Edit account'
+                      : 'Add account',
                   style: TextStyle(
                     fontSize: 20,
                     fontWeight: FontWeight.bold,
@@ -243,7 +368,10 @@ class _AddEditAccountSheetState extends ConsumerState<AddEditAccountSheet> {
                 ),
                 if (widget.existingAccount != null)
                   IconButton(
-                    icon: Icon(Icons.delete_outline_rounded, color: AppColors.danger),
+                    icon: Icon(
+                      Icons.delete_outline_rounded,
+                      color: AppColors.danger,
+                    ),
                     onPressed: _deleteAccount,
                     tooltip: 'Delete Account',
                   ),
@@ -257,7 +385,7 @@ class _AddEditAccountSheetState extends ConsumerState<AddEditAccountSheet> {
             const SizedBox(height: 16),
 
             Text(
-              'Select Bank or E-Wallet Preset',
+              'Choose a bank or e-wallet',
               style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
@@ -267,7 +395,7 @@ class _AddEditAccountSheetState extends ConsumerState<AddEditAccountSheet> {
             const SizedBox(height: 8),
 
             SizedBox(
-              height: 48,
+              height: 24 + MediaQuery.textScalerOf(context).scale(24),
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
                 itemCount: kMalaysianPresets.length + 1,
@@ -283,27 +411,44 @@ class _AddEditAccountSheetState extends ConsumerState<AddEditAccountSheet> {
                         });
                       },
                       child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 8,
+                        ),
                         decoration: BoxDecoration(
-                          color: isSelected
-                              ? AppColors.primary.withValues(alpha: 0.2)
-                              : AppColors.surfaceHigh,
+                          color:
+                              isSelected
+                                  ? AppColors.primary.withValues(alpha: 0.2)
+                                  : AppColors.surfaceHigh,
                           borderRadius: BorderRadius.circular(14),
                           border: Border.all(
-                            color: isSelected ? AppColors.primary : AppColors.outline,
+                            color:
+                                isSelected
+                                    ? AppColors.primary
+                                    : AppColors.outline,
                             width: isSelected ? 1.5 : 1.0,
                           ),
                         ),
                         child: Row(
                           children: [
-                            Icon(Icons.edit_note_rounded, size: 16, color: AppColors.primary),
+                            Icon(
+                              Icons.edit_note_rounded,
+                              size: 16,
+                              color: AppColors.primary,
+                            ),
                             const SizedBox(width: 6),
                             Text(
                               'Other / Custom',
                               style: TextStyle(
                                 fontSize: 12,
-                                fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                                color: isSelected ? AppColors.primary : AppColors.textPrimary,
+                                fontWeight:
+                                    isSelected
+                                        ? FontWeight.bold
+                                        : FontWeight.w500,
+                                color:
+                                    isSelected
+                                        ? AppColors.primary
+                                        : AppColors.textPrimary,
                               ),
                             ),
                           ],
@@ -313,32 +458,49 @@ class _AddEditAccountSheetState extends ConsumerState<AddEditAccountSheet> {
                   }
 
                   final preset = kMalaysianPresets[i];
-                  final isSelected = !_isCustomInput && _nameController.text == preset.name;
+                  final isSelected =
+                      !_isCustomInput && _nameController.text == preset.name;
 
                   return GestureDetector(
                     onTap: () => _selectPreset(preset),
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
                       decoration: BoxDecoration(
-                        color: isSelected
-                            ? Color(preset.colorHex).withValues(alpha: 0.2)
-                            : AppColors.surfaceHigh,
+                        color:
+                            isSelected
+                                ? Color(preset.colorHex).withValues(alpha: 0.2)
+                                : AppColors.surfaceHigh,
                         borderRadius: BorderRadius.circular(14),
                         border: Border.all(
-                          color: isSelected ? Color(preset.colorHex) : AppColors.outline,
+                          color:
+                              isSelected
+                                  ? Color(preset.colorHex)
+                                  : AppColors.outline,
                           width: isSelected ? 1.5 : 1.0,
                         ),
                       ),
                       child: Row(
                         children: [
-                          Text(preset.icon, style: const TextStyle(fontSize: 14)),
+                          Text(
+                            preset.icon,
+                            style: const TextStyle(fontSize: 14),
+                          ),
                           const SizedBox(width: 6),
                           Text(
                             preset.name,
                             style: TextStyle(
                               fontSize: 12,
-                              fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                              color: isSelected ? AppColors.textPrimary : AppColors.textSecondary,
+                              fontWeight:
+                                  isSelected
+                                      ? FontWeight.bold
+                                      : FontWeight.w500,
+                              color:
+                                  isSelected
+                                      ? AppColors.textPrimary
+                                      : AppColors.textSecondary,
                             ),
                           ),
                         ],
@@ -357,15 +519,22 @@ class _AddEditAccountSheetState extends ConsumerState<AddEditAccountSheet> {
                 labelText: 'Account / Wallet Name',
                 labelStyle: TextStyle(color: AppColors.textSecondary),
                 hintText: 'e.g. Maybank M2U, CIMB Clicks, BIMB, TnG',
-                hintStyle: TextStyle(color: AppColors.textSecondary.withValues(alpha: 0.5)),
+                hintStyle: TextStyle(
+                  color: AppColors.textSecondary.withValues(alpha: 0.5),
+                ),
                 prefixIcon: Container(
                   width: 40,
                   alignment: Alignment.center,
-                  child: Text(_selectedIcon, style: const TextStyle(fontSize: 18)),
+                  child: Text(
+                    _selectedIcon,
+                    style: const TextStyle(fontSize: 18),
+                  ),
                 ),
                 filled: true,
                 fillColor: AppColors.surfaceHigh,
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
               ),
               onChanged: (_) {
                 if (!_isCustomInput) {
@@ -379,7 +548,11 @@ class _AddEditAccountSheetState extends ConsumerState<AddEditAccountSheet> {
               children: [
                 Text(
                   'Type: ',
-                  style: TextStyle(fontSize: 13, color: AppColors.textSecondary, fontWeight: FontWeight.w600),
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: AppColors.textSecondary,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
@@ -399,17 +572,28 @@ class _AddEditAccountSheetState extends ConsumerState<AddEditAccountSheet> {
 
             TextField(
               controller: _balanceController,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              style: TextStyle(color: AppColors.textPrimary, fontSize: 18, fontWeight: FontWeight.bold),
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              style: TextStyle(
+                color: AppColors.textPrimary,
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+              ),
               decoration: InputDecoration(
                 labelText: 'Current Balance',
                 labelStyle: TextStyle(color: AppColors.textSecondary),
                 hintText: '0.00',
                 prefixText: 'RM ',
-                prefixStyle: TextStyle(color: AppColors.primary, fontWeight: FontWeight.bold),
+                prefixStyle: TextStyle(
+                  color: AppColors.primary,
+                  fontWeight: FontWeight.bold,
+                ),
                 filled: true,
                 fillColor: AppColors.surfaceHigh,
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
               ),
             ),
             const SizedBox(height: 16),
@@ -418,11 +602,15 @@ class _AddEditAccountSheetState extends ConsumerState<AddEditAccountSheet> {
               contentPadding: EdgeInsets.zero,
               title: Text(
                 'Include in Total Money on Hand',
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textPrimary),
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textPrimary,
+                ),
               ),
               subtitle: Text(
                 'Keep turned ON for liquid cash. Turn OFF for locked savings (e.g. ASB/FD).',
-                style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
+                style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
               ),
               value: _isLiquidOnHand,
               activeColor: AppColors.primary,
@@ -433,11 +621,15 @@ class _AddEditAccountSheetState extends ConsumerState<AddEditAccountSheet> {
               contentPadding: EdgeInsets.zero,
               title: Text(
                 'Set as Default Account',
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textPrimary),
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textPrimary,
+                ),
               ),
               subtitle: Text(
                 'Default account selected when logging new expenses.',
-                style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
+                style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
               ),
               value: _isDefault,
               activeColor: AppColors.primary,
@@ -445,18 +637,12 @@ class _AddEditAccountSheetState extends ConsumerState<AddEditAccountSheet> {
             ),
             const SizedBox(height: 20),
 
-            ElevatedButton(
+            SaveButton(
+              label:
+                  widget.existingAccount != null
+                      ? 'Save changes'
+                      : 'Add account',
               onPressed: _saveAccount,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: const Color(0xFF04291F),
-                padding: const EdgeInsets.symmetric(vertical: 14),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-              ),
-              child: Text(
-                widget.existingAccount != null ? 'Save Changes' : 'Add Account',
-                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
-              ),
             ),
           ],
         ),
@@ -472,11 +658,13 @@ class _AddEditAccountSheetState extends ConsumerState<AddEditAccountSheet> {
       selectedColor: AppColors.primary.withValues(alpha: 0.2),
       backgroundColor: AppColors.surfaceHigh,
       labelStyle: TextStyle(
-        fontSize: 11,
+        fontSize: 12,
         color: isSelected ? AppColors.primary : AppColors.textSecondary,
         fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
       ),
-      side: BorderSide(color: isSelected ? AppColors.primary : AppColors.outline),
+      side: BorderSide(
+        color: isSelected ? AppColors.primary : AppColors.outline,
+      ),
       onSelected: (_) {
         setState(() {
           _selectedType = type;

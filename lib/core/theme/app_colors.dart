@@ -6,7 +6,7 @@ enum AppThemeMode {
 
   bool get isDark => this == AppThemeMode.darkGreen;
   String get displayName =>
-      this == AppThemeMode.darkGreen ? 'Dark / Emerald' : 'White / Crimson';
+      this == AppThemeMode.darkGreen ? 'Dark · Emerald' : 'Light · Crimson';
 }
 
 /// Palette tokens for a specific theme mode.
@@ -16,6 +16,7 @@ class AppPalette {
   final Color surface;
   final Color surfaceHigh;
   final Color outline;
+  final Color controlOutline;
 
   final Color primary;
   final Color primaryDark;
@@ -55,6 +56,7 @@ class AppPalette {
     required this.surface,
     required this.surfaceHigh,
     required this.outline,
+    required this.controlOutline,
     required this.primary,
     required this.primaryDark,
     required this.onPrimary,
@@ -71,54 +73,48 @@ class AppPalette {
     this.cardShadow,
   });
 
-  /// Obsidian Emerald: deep oceanic canvas, tiered blue-gray surfaces, emerald accent.
   static const dark = AppPalette(
     mode: AppThemeMode.darkGreen,
-    background: Color(0xFF0A0F1D),
-    surface: Color(0xFF131B2E),
-    surfaceHigh: Color(0xFF1A253D),
-    outline: Color(0xFF2A3A57),
-    primary: Color(0xFF10B981), // emerald
-    primaryDark: Color(0xFF059669),
-    onPrimary: Color(0xFF03150F), // near-black on emerald (>7:1)
-    accent: Color(0xFF818CF8), // soft indigo
-    textPrimary: Color(0xFFF8FAFC),
-    textSecondary: Color(0xFF94A3B8),
-    success: Color(0xFF34D399),
-    warning: Color(0xFFFBBF24),
-    danger: Color(0xFFF87171),
-    needs: Color(0xFF3B82F6),
-    wants: Color(0xFFA855F7),
-    savings: Color(0xFF10B981),
-    giving: Color(0xFFF59E0B),
-    cardShadow: null,
+    background: Color(0xFF101514),
+    surface: Color(0xFF181E1B),
+    surfaceHigh: Color(0xFF212925),
+    outline: Color(0xFF34413A),
+    controlOutline: Color(0xFF62766B),
+    primary: Color(0xFF75E2B1),
+    primaryDark: Color(0xFF49BD8A),
+    onPrimary: Color(0xFF10241B),
+    accent: Color(0xFF8BBBF4),
+    textPrimary: Color(0xFFF1F6F2),
+    textSecondary: Color(0xFFA9B8AE),
+    success: Color(0xFF8ADAA9),
+    warning: Color(0xFFF3CC76),
+    danger: Color(0xFFFFA19A),
+    needs: Color(0xFF8BBBF4),
+    wants: Color(0xFFC5AEF3),
+    savings: Color(0xFF83D5A1),
+    giving: Color(0xFFE9BE77),
   );
 
-  /// Malaysian ringgit crimson: Crisp white surfaces with bold crimson red accent.
   static const light = AppPalette(
     mode: AppThemeMode.whiteRed,
-    background: Color(0xFFF8FAFC),
+    background: Color(0xFFF5F5F0),
     surface: Color(0xFFFFFFFF),
-    surfaceHigh: Color(0xFFF1F5F9),
-    outline: Color(0xFFE2E8F0),
-    primary: Color(0xFFE11D48), // crimson red
-    primaryDark: Color(0xFFBE123C),
-    onPrimary: Colors.white, // crisp white on crimson
-    accent: Color(0xFF4F46E5), // deep indigo
-    textPrimary: Color(0xFF0F172A), // WCAG AAA slate
-    textSecondary: Color(0xFF64748B), // WCAG AA slate
-    success: Color(0xFF059669),
-    warning: Color(0xFFD97706),
-    danger: Color(0xFFE11D48),
-    needs: Color(0xFF2563EB),
-    wants: Color(0xFF9333EA),
-    savings: Color(0xFF059669),
-    giving: Color(0xFFEA580C),
-    cardShadow: BoxShadow(
-      color: Color(0x0F0F172A),
-      blurRadius: 4,
-      offset: Offset(0, 1),
-    ),
+    surfaceHigh: Color(0xFFECEFE9),
+    outline: Color(0xFFD8DED6),
+    controlOutline: Color(0xFF718076),
+    primary: Color(0xFF9F2D46),
+    primaryDark: Color(0xFF792138),
+    onPrimary: Color(0xFFFFFFFF),
+    accent: Color(0xFF285A96),
+    textPrimary: Color(0xFF18221D),
+    textSecondary: Color(0xFF506157),
+    success: Color(0xFF216445),
+    warning: Color(0xFF79520E),
+    danger: Color(0xFFA52A27),
+    needs: Color(0xFF285A96),
+    wants: Color(0xFF684B9E),
+    savings: Color(0xFF27694B),
+    giving: Color(0xFF805412),
   );
 }
 
@@ -158,13 +154,15 @@ abstract final class AppColors {
   static Color get giving => current.giving;
 
   // Modern border and elevation tokens
-  static Color get cardBorder => isDark
-      ? current.outline.withValues(alpha: 0.45)
-      : current.outline.withValues(alpha: 0.7);
+  static Color get cardBorder =>
+      isDark
+          ? current.outline.withValues(alpha: 0.45)
+          : current.outline.withValues(alpha: 0.7);
 
-  static Color get subtleBorder => isDark
-      ? current.outline.withValues(alpha: 0.25)
-      : current.outline.withValues(alpha: 0.4);
+  static Color get subtleBorder =>
+      isDark
+          ? current.outline.withValues(alpha: 0.25)
+          : current.outline.withValues(alpha: 0.4);
 
   static Color get surfaceElevated => current.surfaceHigh;
 

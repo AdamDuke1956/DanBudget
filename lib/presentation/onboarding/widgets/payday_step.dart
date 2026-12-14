@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/money.dart';
 import '../../../core/widgets/surface_card.dart';
+import '../../../core/widgets/ledger.dart';
 import '../../../data/repositories/profile_repository.dart';
 import '../../../domain/engine/allocation_engine.dart';
 import '../../../domain/engine/employment_type.dart';
@@ -30,10 +31,10 @@ class StarterOption {
   final int dueDay;
 
   StarterCommitment toCommitment() => StarterCommitment(
-        title: title,
-        monthlyPaymentSen: monthlySen,
-        dueDayOfMonth: dueDay,
-      );
+    title: title,
+    monthlyPaymentSen: monthlySen,
+    dueDayOfMonth: dueDay,
+  );
 }
 
 /// Offered starter commitments (My50 is pre-selected for interns).
@@ -79,10 +80,12 @@ class PaydayStep extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final selected =
-        kStarterOptions.where((o) => selectedStarterIds.contains(o.id));
-    final commitments =
-        Money(selected.fold<int>(0, (sum, o) => sum + o.monthlySen));
+    final selected = kStarterOptions.where(
+      (o) => selectedStarterIds.contains(o.id),
+    );
+    final commitments = Money(
+      selected.fold<int>(0, (sum, o) => sum + o.monthlySen),
+    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -94,8 +97,8 @@ class PaydayStep extends StatelessWidget {
               'Tell us when money lands so we can pace your daily budget. Starter costs are optional.',
         ),
         const SizedBox(height: 24),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
           children: [
             Text(
               'Payday of the month',
@@ -213,9 +216,10 @@ class _StarterTile extends StatelessWidget {
         duration: const Duration(milliseconds: 200),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         decoration: BoxDecoration(
-          color: selected
-              ? AppColors.primary.withValues(alpha: 0.12)
-              : AppColors.surface,
+          color:
+              selected
+                  ? AppColors.primary.withValues(alpha: 0.12)
+                  : AppColors.surface,
           borderRadius: BorderRadius.circular(18),
           border: Border.all(
             color: selected ? AppColors.primary : AppColors.outline,
@@ -229,9 +233,10 @@ class _StarterTile extends StatelessWidget {
               height: 40,
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: selected
-                    ? AppColors.primary.withValues(alpha: 0.18)
-                    : AppColors.surfaceHigh,
+                color:
+                    selected
+                        ? AppColors.primary.withValues(alpha: 0.18)
+                        : AppColors.surfaceHigh,
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Icon(
@@ -294,82 +299,17 @@ class _PlanPreview extends StatelessWidget {
       totalCommitments: commitments,
       employmentType: employmentType,
     );
-    final preset = AllocationPreset.forType(employmentType);
-
     return SurfaceCard(
-      raised: true,
-      padding: const EdgeInsets.all(18),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                'Your monthly plan',
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w800,
-                  color: AppColors.textPrimary,
-                ),
-              ),
-              Text(
-                preset.label,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.textSecondary,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
+          const LedgerHeading('Your monthly plan'),
           Text(
-            'Take-home ${netIncome.formatted}',
-            style: TextStyle(
-              fontSize: 22,
-              fontWeight: FontWeight.w800,
-              color: AppColors.textPrimary,
-            ),
+            'Take-home pay · ${netIncome.formatted}',
+            style: Theme.of(context).textTheme.titleMedium,
           ),
-          const SizedBox(height: 14),
-          _row('Needs', alloc.needs.targetAmount, AppColors.needs),
-          _row('Wants', alloc.wants.targetAmount, AppColors.wants),
-          _row('Savings', alloc.savings.targetAmount, AppColors.savings),
-          _row('Charity', alloc.giving.targetAmount, AppColors.giving),
-        ],
-      ),
-    );
-  }
-
-  Widget _row(String label, Money amount, Color color) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        children: [
-          Container(
-            width: 10,
-            height: 10,
-            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              label,
-              style: TextStyle(
-                fontSize: 13,
-                color: AppColors.textSecondary,
-              ),
-            ),
-          ),
-          Text(
-            amount.formatted,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-              color: AppColors.textPrimary,
-            ),
-          ),
+          const SizedBox(height: 16),
+          AllocationBreakdown(alloc),
         ],
       ),
     );

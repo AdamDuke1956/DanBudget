@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/widgets/save_button.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_colors.dart';
@@ -38,9 +39,10 @@ class _LogTaxReceiptSheetState extends ConsumerState<LogTaxReceiptSheet> {
     _manualBucket = widget.initialBucket;
     _titleCtrl = TextEditingController(text: widget.initialTitle ?? '');
     _amountCtrl = TextEditingController(
-      text: widget.initialAmount != null && widget.initialAmount!.sen > 0
-          ? (widget.initialAmount!.sen / 100.0).toStringAsFixed(2)
-          : '',
+      text:
+          widget.initialAmount != null && widget.initialAmount!.sen > 0
+              ? (widget.initialAmount!.sen / 100.0).toStringAsFixed(2)
+              : '',
     );
     _refCtrl = TextEditingController();
   }
@@ -60,12 +62,15 @@ class _LogTaxReceiptSheetState extends ConsumerState<LogTaxReceiptSheet> {
     final title = _titleCtrl.text.trim();
     if (title.isEmpty || amount.sen <= 0) return;
 
-    final bucket = _manualBucket ??
+    final bucket =
+        _manualBucket ??
         impact.classification.bucket ??
         LhdnReliefBucket.lifestyle;
     final subBucketId = impact.classification.subBucketId;
 
-    await ref.read(taxRepositoryProvider).addReceiptClaim(
+    await ref
+        .read(taxRepositoryProvider)
+        .addReceiptClaim(
           assessmentYear: widget.assessmentYear,
           title: title,
           amountSen: amount.sen,
@@ -88,18 +93,22 @@ class _LogTaxReceiptSheetState extends ConsumerState<LogTaxReceiptSheet> {
     final titleText = _titleCtrl.text.trim();
     final amount = Money.tryParse(_amountCtrl.text) ?? Money.zero;
     final previewAmount =
-        amount.sen > 0 ? amount : Money.fromRinggit(100); // default RM100 preview
+        amount.sen > 0
+            ? amount
+            : Money.fromRinggit(100); // default RM100 preview
 
     final impact = LhdnTaxEngine.simulateExpenseImpact(
       currentInput: widget.currentInput,
-      description: titleText.isEmpty ? 'ChatGPT Plus AI Subscription' : titleText,
+      description:
+          titleText.isEmpty ? 'ChatGPT Plus AI Subscription' : titleText,
       amount: previewAmount,
       overrideBucket: _manualBucket,
     );
 
-    final claimableBuckets = LhdnReliefBucket.values
-        .where((b) => b != LhdnReliefBucket.individualAndDependent)
-        .toList();
+    final claimableBuckets =
+        LhdnReliefBucket.values
+            .where((b) => b != LhdnReliefBucket.individualAndDependent)
+            .toList();
 
     return Padding(
       padding: EdgeInsets.only(bottom: bottomInset),
@@ -107,7 +116,7 @@ class _LogTaxReceiptSheetState extends ConsumerState<LogTaxReceiptSheet> {
         child: Container(
           decoration: BoxDecoration(
             color: colors.bgSecondary,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
           ),
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
           child: Column(
@@ -149,9 +158,8 @@ class _LogTaxReceiptSheetState extends ConsumerState<LogTaxReceiptSheet> {
                 onChanged: (_) => setState(() {}),
                 style: TextStyle(color: colors.textPrimary, fontSize: 14),
                 decoration: InputDecoration(
-                  labelText: 'Receipt / Expense Description',
-                  hintText:
-                      'e.g. ChatGPT Plus, Claude Pro, Unifi Fibre, Dental Scaling',
+                  labelText: 'Receipt description',
+                  hintText: 'e.g. Broadband or dental treatment',
                   labelStyle: TextStyle(color: colors.textSecondary),
                   hintStyle: TextStyle(color: colors.textMuted, fontSize: 12),
                   filled: true,
@@ -169,8 +177,9 @@ class _LogTaxReceiptSheetState extends ConsumerState<LogTaxReceiptSheet> {
                     child: TextField(
                       controller: _amountCtrl,
                       onChanged: (_) => setState(() {}),
-                      keyboardType:
-                          const TextInputType.numberWithOptions(decimal: true),
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
                       style: TextStyle(color: colors.textPrimary, fontSize: 14),
                       decoration: InputDecoration(
                         labelText: 'Amount (RM)',
@@ -213,7 +222,7 @@ class _LogTaxReceiptSheetState extends ConsumerState<LogTaxReceiptSheet> {
                 dropdownColor: colors.bgElevated,
                 style: TextStyle(color: colors.textPrimary, fontSize: 13),
                 decoration: InputDecoration(
-                  labelText: 'LHDN Relief Bucket (Auto-Detect or Override)',
+                  labelText: 'Relief category',
                   labelStyle: TextStyle(color: colors.textSecondary),
                   filled: true,
                   fillColor: colors.bgPrimary,
@@ -251,14 +260,16 @@ class _LogTaxReceiptSheetState extends ConsumerState<LogTaxReceiptSheet> {
                 width: double.infinity,
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: impact.classification.isExcludedWarn
-                      ? colors.accentDanger.withValues(alpha: 0.1)
-                      : colors.accentPrimary.withValues(alpha: 0.1),
+                  color:
+                      impact.classification.isExcludedWarn
+                          ? colors.accentDanger.withValues(alpha: 0.1)
+                          : colors.accentPrimary.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
-                    color: impact.classification.isExcludedWarn
-                        ? colors.accentDanger.withValues(alpha: 0.4)
-                        : colors.accentPrimary.withValues(alpha: 0.35),
+                    color:
+                        impact.classification.isExcludedWarn
+                            ? colors.accentDanger.withValues(alpha: 0.4)
+                            : colors.accentPrimary.withValues(alpha: 0.35),
                   ),
                 ),
                 child: Column(
@@ -271,9 +282,10 @@ class _LogTaxReceiptSheetState extends ConsumerState<LogTaxReceiptSheet> {
                               ? Icons.warning_amber_rounded
                               : Icons.calculate_outlined,
                           size: 16,
-                          color: impact.classification.isExcludedWarn
-                              ? colors.accentDanger
-                              : colors.accentPrimary,
+                          color:
+                              impact.classification.isExcludedWarn
+                                  ? colors.accentDanger
+                                  : colors.accentPrimary,
                         ),
                         const SizedBox(width: 6),
                         Expanded(
@@ -325,22 +337,14 @@ class _LogTaxReceiptSheetState extends ConsumerState<LogTaxReceiptSheet> {
               const SizedBox(height: 14),
               SizedBox(
                 width: double.infinity,
-                child: ElevatedButton.icon(
-                  onPressed: titleText.isNotEmpty &&
-                          amount.sen > 0 &&
-                          !impact.classification.isExcludedWarn
-                      ? () => _saveReceipt(impact, amount)
-                      : null,
-                  icon: const Icon(Icons.receipt_long_rounded, size: 18),
-                  label: const Text('Save Receipt to 7-Year LHDN Vault'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: colors.accentPrimary,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
+                child: SaveButton(
+                  label: 'Save receipt',
+                  onPressed:
+                      titleText.isNotEmpty &&
+                              amount.sen > 0 &&
+                              !impact.classification.isExcludedWarn
+                          ? () => _saveReceipt(impact, amount)
+                          : null,
                 ),
               ),
             ],

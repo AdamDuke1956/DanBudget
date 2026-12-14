@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/widgets/save_button.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/money.dart';
@@ -23,11 +24,13 @@ class TransferFundsSheet extends ConsumerStatefulWidget {
     return showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => TransferFundsSheet(
-        initialFromAccountId: fromAccountId,
-        initialToAccountId: toAccountId,
-      ),
+      builder:
+          (_) => TransferFundsSheet(
+            initialFromAccountId: fromAccountId,
+            initialToAccountId: toAccountId,
+          ),
     );
   }
 
@@ -69,16 +72,24 @@ class _TransferFundsSheetState extends ConsumerState<TransferFundsSheet> {
 
     return accountsAsync.when(
       loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, _) => Center(child: Text('Error: $e')),
+      error:
+          (_, __) => Center(
+            child: TextButton(
+              onPressed: () => ref.invalidate(accountsStreamProvider),
+              child: const Text('Reload accounts'),
+            ),
+          ),
       data: (accounts) {
         if (accounts.length < 2) {
           return Container(
             padding: const EdgeInsets.all(24),
             decoration: BoxDecoration(
               color: AppColors.surface,
-              borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+              borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
             ),
-            child: const Text('You need at least 2 accounts to make a transfer.'),
+            child: const Text(
+              'You need at least 2 accounts to make a transfer.',
+            ),
           );
         }
 
@@ -89,8 +100,7 @@ class _TransferFundsSheetState extends ConsumerState<TransferFundsSheet> {
         final fromAccount = accounts.firstWhere((a) => a.id == _fromAccountId);
         final toAccount = accounts.firstWhere((a) => a.id == _toAccountId);
 
-        final parsedAmount = double.tryParse(_amountController.text.trim()) ?? 0;
-        final transferSen = Money.fromRinggit(parsedAmount).sen;
+        final transferSen = Money.tryParse(_amountController.text)?.sen ?? 0;
 
         return Container(
           padding: EdgeInsets.only(
@@ -101,7 +111,7 @@ class _TransferFundsSheetState extends ConsumerState<TransferFundsSheet> {
           ),
           decoration: BoxDecoration(
             color: AppColors.surface,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+            borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
           ),
           child: SingleChildScrollView(
             child: Column(
@@ -125,7 +135,7 @@ class _TransferFundsSheetState extends ConsumerState<TransferFundsSheet> {
                   children: [
                     Expanded(
                       child: Text(
-                        'Transfer Between Accounts',
+                        'Transfer',
                         style: TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.bold,
@@ -150,189 +160,81 @@ class _TransferFundsSheetState extends ConsumerState<TransferFundsSheet> {
                 const SizedBox(height: 4),
                 Text(
                   'Move money between bank accounts, e-wallets, or cash without recording an expense.',
-                  style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: AppColors.textSecondary,
+                  ),
                 ),
                 const SizedBox(height: 16),
 
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: AppColors.surfaceHigh,
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: AppColors.outline),
-                  ),
-                  child: Column(
-                    children: [
-                      Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(8),
-                            decoration: BoxDecoration(
-                              color: Color(fromAccount.colorHex).withValues(alpha: 0.2),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Text(fromAccount.icon, style: const TextStyle(fontSize: 20)),
+                for (final source in [true, false]) ...[
+                  DropdownButtonFormField<int>(
+                    isExpanded: true,
+                    itemHeight: null,
+                    value: source ? fromAccount.id : toAccount.id,
+                    decoration: InputDecoration(
+                      labelText: source ? 'From' : 'To',
+                    ),
+                    items: [
+                      for (final account in accounts)
+                        DropdownMenuItem(
+                          value: account.id,
+                          child: Text(
+                            '${account.name} · ${Money(account.balanceSen).formatted}',
                           ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'From Account',
-                                  style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
-                                ),
-                                DropdownButtonHideUnderline(
-                                  child: DropdownButton<int>(
-                                    value: _fromAccountId,
-                                    dropdownColor: AppColors.surfaceHigh,
-                                    isDense: true,
-                                    items: accounts.map((a) {
-                                      return DropdownMenuItem(
-                                        value: a.id,
-                                        child: Text(
-                                          '${a.name} (${Money(a.balanceSen).formatted})',
-                                          style: TextStyle(
-                                            color: AppColors.textPrimary,
-                                            fontWeight: FontWeight.w600,
-                                            fontSize: 14,
-                                          ),
-                                        ),
-                                      );
-                                    }).toList(),
-                                    onChanged: (val) {
-                                      if (val != null) {
-                                        setState(() {
-                                          _fromAccountId = val;
-                                          if (_toAccountId == val) {
-                                            _toAccountId = accounts.firstWhere((a) => a.id != val).id;
-                                          }
-                                        });
-                                      }
-                                    },
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                      Padding(
-                        padding: EdgeInsets.symmetric(vertical: 8),
-                        child: Divider(color: AppColors.outline, height: 1),
-                      ),
-                      Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(8),
-                            decoration: BoxDecoration(
-                              color: Color(toAccount.colorHex).withValues(alpha: 0.2),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Text(toAccount.icon, style: const TextStyle(fontSize: 20)),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'To Account',
-                                  style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
-                                ),
-                                DropdownButtonHideUnderline(
-                                  child: DropdownButton<int>(
-                                    value: _toAccountId,
-                                    dropdownColor: AppColors.surfaceHigh,
-                                    isDense: true,
-                                    items: accounts.map((a) {
-                                      return DropdownMenuItem(
-                                        value: a.id,
-                                        child: Text(
-                                          '${a.name} (${Money(a.balanceSen).formatted})',
-                                          style: TextStyle(
-                                            color: AppColors.textPrimary,
-                                            fontWeight: FontWeight.w600,
-                                            fontSize: 14,
-                                          ),
-                                        ),
-                                      );
-                                    }).toList(),
-                                    onChanged: (val) {
-                                      if (val != null) {
-                                        setState(() {
-                                          _toAccountId = val;
-                                          if (_fromAccountId == val) {
-                                            _fromAccountId = accounts.firstWhere((a) => a.id != val).id;
-                                          }
-                                        });
-                                      }
-                                    },
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
+                        ),
                     ],
+                    onChanged: (value) {
+                      if (value == null) return;
+                      setState(() {
+                        if (source) {
+                          if (value == _toAccountId) {
+                            _toAccountId = _fromAccountId;
+                          }
+                          _fromAccountId = value;
+                        } else {
+                          if (value == _fromAccountId) {
+                            _fromAccountId = _toAccountId;
+                          }
+                          _toAccountId = value;
+                        }
+                      });
+                    },
+                  ),
+                  const SizedBox(height: 16),
+                ],
+                TextField(
+                  controller: _amountController,
+                  onChanged: (_) => setState(() {}),
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  decoration: const InputDecoration(
+                    labelText: 'Amount',
+                    prefixText: 'RM ',
+                    hintText: '0.00',
                   ),
                 ),
-                const SizedBox(height: 16),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: AppColors.background,
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: AppColors.outline),
-                  ),
-                  child: Row(
-                    children: [
-                      Text(
-                        'RM ',
-                        style: TextStyle(
-                          fontSize: 32,
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.primary,
-                        ),
-                      ),
-                      Expanded(
-                        child: TextField(
-                          controller: _amountController,
-                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                          style: TextStyle(
-                            fontSize: 32,
-                            fontWeight: FontWeight.bold,
-                            color: AppColors.textPrimary,
-                          ),
-                          decoration: InputDecoration(
-                            hintText: '0.00',
-                            hintStyle: TextStyle(color: AppColors.textSecondary),
-                            border: InputBorder.none,
-                          ),
-                          onChanged: (_) => setState(() {}),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 12),
                 Wrap(
                   spacing: 8,
-                  children: _quickAmounts.map((amt) {
-                    return ActionChip(
-                      label: Text('RM $amt'),
-                      labelStyle: TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 12,
-                        color: AppColors.textPrimary,
-                      ),
-                      backgroundColor: AppColors.surfaceHigh,
-                      side: BorderSide(color: AppColors.outline),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                      onPressed: () => _onQuickAmountTap(amt),
-                    );
-                  }).toList(),
+                  children:
+                      _quickAmounts.map((amt) {
+                        return ActionChip(
+                          label: Text('RM $amt'),
+                          labelStyle: TextStyle(
+                            fontWeight: FontWeight.w600,
+                            fontSize: 12,
+                            color: AppColors.textPrimary,
+                          ),
+                          backgroundColor: AppColors.surfaceHigh,
+                          side: BorderSide(color: AppColors.outline),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          onPressed: () => _onQuickAmountTap(amt),
+                        );
+                      }).toList(),
                 ),
                 const SizedBox(height: 14),
                 TextField(
@@ -340,45 +242,67 @@ class _TransferFundsSheetState extends ConsumerState<TransferFundsSheet> {
                   style: TextStyle(color: AppColors.textPrimary),
                   decoration: InputDecoration(
                     hintText: 'Note (e.g. DuitNow QR topup, ATM withdrawal)',
-                    hintStyle: TextStyle(color: AppColors.textSecondary, fontSize: 13),
-                    prefixIcon: Icon(Icons.sync_alt_rounded, color: AppColors.textSecondary),
+                    hintStyle: TextStyle(
+                      color: AppColors.textSecondary,
+                      fontSize: 13,
+                    ),
+                    prefixIcon: Icon(
+                      Icons.sync_alt_rounded,
+                      color: AppColors.textSecondary,
+                    ),
                     filled: true,
                     fillColor: AppColors.surfaceHigh,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 12,
+                    ),
                     border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(16),
+                      borderRadius: BorderRadius.circular(12),
                       borderSide: BorderSide(color: AppColors.outline),
                     ),
                     enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(16),
+                      borderRadius: BorderRadius.circular(12),
                       borderSide: BorderSide(color: AppColors.outline),
                     ),
                   ),
                 ),
                 const SizedBox(height: 20),
-                ElevatedButton(
+                SaveButton(
+                  label: 'Transfer ${Money(transferSen).formatted}',
                   onPressed: () async {
                     if (transferSen <= 0) {
                       ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Please enter an amount to transfer')),
+                        const SnackBar(
+                          content: Text('Please enter an amount to transfer'),
+                        ),
                       );
                       return;
                     }
                     if (_fromAccountId == _toAccountId) {
                       ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Source and destination must be different')),
+                        const SnackBar(
+                          content: Text(
+                            'Source and destination must be different',
+                          ),
+                        ),
                       );
                       return;
                     }
 
-                    await ref.read(accountRepositoryProvider).transferFunds(
+                    await ref
+                        .read(accountRepositoryProvider)
+                        .transferFunds(
                           fromAccountId: _fromAccountId!,
                           toAccountId: _toAccountId!,
                           amountSen: transferSen,
-                          note: _noteController.text.trim().isEmpty ? null : _noteController.text.trim(),
+                          note:
+                              _noteController.text.trim().isEmpty
+                                  ? null
+                                  : _noteController.text.trim(),
                         );
 
                     if (context.mounted) {
+                      final parent = Navigator.of(context).context;
                       Navigator.of(context).pop();
                       final noteText = _noteController.text.trim();
                       ScaffoldMessenger.of(context).showSnackBar(
@@ -386,12 +310,17 @@ class _TransferFundsSheetState extends ConsumerState<TransferFundsSheet> {
                           backgroundColor: AppColors.surfaceHigh,
                           content: Row(
                             children: [
-                              Icon(Icons.check_circle_rounded, color: AppColors.primary),
+                              Icon(
+                                Icons.check_circle_rounded,
+                                color: AppColors.primary,
+                              ),
                               const SizedBox(width: 12),
                               Expanded(
                                 child: Text(
                                   'Transferred ${Money(transferSen).formatted} to ${toAccount.name}${noteText.isNotEmpty ? " • \"$noteText\"" : ""}',
-                                  style: TextStyle(color: AppColors.textPrimary),
+                                  style: TextStyle(
+                                    color: AppColors.textPrimary,
+                                  ),
                                 ),
                               ),
                             ],
@@ -399,23 +328,13 @@ class _TransferFundsSheetState extends ConsumerState<TransferFundsSheet> {
                           action: SnackBarAction(
                             label: 'History',
                             textColor: AppColors.accent,
-                            onPressed: () => AccountDetailsHistorySheet.show(context),
+                            onPressed:
+                                () => AccountDetailsHistorySheet.show(parent),
                           ),
                         ),
                       );
                     }
                   },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.accent,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-                    elevation: 0,
-                  ),
-                  child: Text(
-                    'Transfer ${Money(transferSen).formatted}',
-                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                  ),
                 ),
               ],
             ),
