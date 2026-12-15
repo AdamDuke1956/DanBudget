@@ -85,7 +85,7 @@ class _TaxOptimizerScreenState extends ConsumerState<TaxOptimizerScreen>
     final buffer =
         StringBuffer()
           ..writeln(
-            '=== LHDN FORM BE SUMMARY (YA ${data.assessmentYear}) — DANBUDGET v1.7.0 ===',
+            '=== LHDN FORM BE SUMMARY (YA ${data.assessmentYear}) — DANBUDGET v1.7.1 ===',
           )
           ..writeln(
             '1. Total Annual Gross Income: ${r.totalGrossIncome.formatted}',
