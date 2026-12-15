@@ -314,7 +314,7 @@ class MoreScreen extends ConsumerWidget {
                         ],
                       ),
                       const SizedBox(height: 24),
-                      Text('DanBudget 1.7.0', style: text.bodySmall),
+                      Text('DanBudget 1.7.1', style: text.bodySmall),
                     ],
                   ),
                 );

@@ -68,7 +68,7 @@ abstract final class BackupService {
 
     final data = <String, dynamic>{
       'exportedAt': DateTime.now().toIso8601String(),
-      'version': '1.7.0',
+      'version': '1.7.1',
       'schemaVersion': db.schemaVersion,
       'appName': 'DanBudget',
       if (profile != null)
