@@ -4,7 +4,11 @@ import 'package:intl/intl.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/money.dart';
 import '../../../core/widgets/ledger.dart';
+import '../../../core/widgets/transaction_chips.dart';
 import '../../../data/models/expense_with_category.dart';
+import '../../../data/providers/automation_providers.dart';
+import '../../../data/repositories/pending_transaction_repository.dart';
+import '../../../domain/engine/notification_transaction_parser.dart';
 import '../../../data/providers/database_providers.dart';
 import '../../../data/providers/tax_provider.dart';
 import '../../../domain/engine/lhdn_tax_engine.dart';
@@ -45,6 +49,7 @@ class _AddExpenseSheetState extends ConsumerState<AddExpenseSheet> {
   int? _selectedAccountId;
   DateTime _selectedDate = DateTime.now();
   bool _autoClaimTaxRelief = true;
+  bool _categoryManuallyPicked = false;
 
   static const _quickAmounts = [5, 10, 15, 25, 50, 100];
 
@@ -75,6 +80,32 @@ class _AddExpenseSheetState extends ConsumerState<AddExpenseSheet> {
       _amountController.text = newRinggit.toStringAsFixed(
         newRinggit.truncateToDouble() == newRinggit ? 0 : 2,
       );
+    });
+  }
+
+  void _onNoteChanged(String note) {
+    setState(() {
+      if (widget.isEditing || _categoryManuallyPicked) return;
+      final suggestion = NotificationTransactionParser.suggestCategoryId(note);
+      if (suggestion.confidence >= 0.75) {
+        _selectedCategoryId = suggestion.categoryId;
+      }
+    });
+  }
+
+  void _usePreset(FrequentExpensePreset preset) {
+    final accounts = ref.read(accountsStreamProvider).value ?? [];
+    setState(() {
+      _amountController.text = Money(
+        preset.amountSen,
+      ).ringgit.toStringAsFixed(2);
+      _noteController.text = preset.note;
+      _selectedCategoryId = preset.categoryId;
+      _categoryManuallyPicked = true;
+      if (accounts.any((account) => account.id == preset.accountId)) {
+        _selectedAccountId = preset.accountId;
+      }
+      _error = null;
     });
   }
 
@@ -173,6 +204,11 @@ class _AddExpenseSheetState extends ConsumerState<AddExpenseSheet> {
   @override
   Widget build(BuildContext context) {
     final categories = ref.watch(categoriesStreamProvider);
+    final presets =
+        widget.isEditing
+            ? const <FrequentExpensePreset>[]
+            : ref.watch(frequentExpensePresetsStreamProvider).value ?? [];
+    final categoryMap = {for (final cat in categories.value ?? []) cat.id: cat};
     final accountsAsync = ref.watch(accountsStreamProvider);
     final accounts = accountsAsync.value ?? [];
     if (!widget.isEditing &&
@@ -193,135 +229,146 @@ class _AddExpenseSheetState extends ConsumerState<AddExpenseSheet> {
           padding: EdgeInsets.only(bottom: inset),
           child: AbsorbPointer(
             absorbing: _saving,
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  LedgerHeading(
-                    widget.isEditing ? 'Edit expense' : 'Log expense',
-                    action: IconButton(
-                      tooltip: 'Close',
-                      onPressed: () => Navigator.pop(context),
-                      icon: const Icon(Icons.close),
-                    ),
-                  ),
-                  TextField(
-                    controller: _amountController,
-                    autofocus: true,
-                    onChanged: (_) => setState(() => _error = null),
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    style: Theme.of(context).textTheme.headlineSmall,
-                    decoration: const InputDecoration(
-                      labelText: 'Amount',
-                      prefixText: 'RM ',
-                      hintText: '0.00',
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 4,
-                    children: [
-                      for (final value in _quickAmounts)
-                        TextButton(
-                          onPressed: () => _onQuickAmountTap(value),
-                          child: Text('+$value'),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  categories.when(
-                    loading: () => const LinearProgressIndicator(),
-                    error:
-                        (_, __) => TextButton(
-                          onPressed:
-                              () => ref.invalidate(categoriesStreamProvider),
-                          child: const Text('Reload categories'),
-                        ),
-                    data:
-                        (list) => DropdownButtonFormField<String>(
-                          value:
-                              list.any((c) => c.id == _selectedCategoryId)
-                                  ? _selectedCategoryId
-                                  : null,
-                          isExpanded: true,
-                          itemHeight: null,
-                          decoration: const InputDecoration(
-                            labelText: 'Category',
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Flexible(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        LedgerHeading(
+                          widget.isEditing ? 'Edit expense' : 'Log expense',
+                          action: IconButton(
+                            tooltip: 'Close',
+                            onPressed: () => Navigator.pop(context),
+                            icon: const Icon(Icons.close),
                           ),
-                          items: [
-                            for (final cat in list)
-                              DropdownMenuItem(
-                                value: cat.id,
-                                child: Text('${cat.icon}  ${cat.name}'),
+                        ),
+                        TextField(
+                          controller: _amountController,
+                          autofocus: false,
+                          onChanged: (_) => setState(() => _error = null),
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                          style: Theme.of(context).textTheme.headlineSmall,
+                          decoration: const InputDecoration(
+                            labelText: 'Amount',
+                            prefixText: 'RM ',
+                            hintText: '0.00',
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 4,
+                          children: [
+                            for (final value in _quickAmounts)
+                              TextButton(
+                                onPressed: () => _onQuickAmountTap(value),
+                                child: Text('+$value'),
                               ),
                           ],
-                          onChanged:
-                              (id) => setState(
-                                () =>
-                                    _selectedCategoryId =
-                                        id ?? _selectedCategoryId,
+                        ),
+                        const SizedBox(height: 12),
+                        if (presets.isNotEmpty)
+                          SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            child: Row(
+                              children: [
+                                for (final preset in presets)
+                                  if (categoryMap[preset.categoryId]
+                                      case final category?)
+                                    Padding(
+                                      padding: const EdgeInsets.only(
+                                        right: 8,
+                                        bottom: 12,
+                                      ),
+                                      child: ActionChip(
+                                        onPressed: () => _usePreset(preset),
+                                        label: Text(
+                                          '${category.icon} ${preset.note.isEmpty ? category.name : preset.note} · ${Money(preset.amountSen).formattedCompact}',
+                                        ),
+                                      ),
+                                    ),
+                              ],
+                            ),
+                          ),
+                        categories.when(
+                          loading: () => const LinearProgressIndicator(),
+                          error:
+                              (_, __) => TextButton(
+                                onPressed:
+                                    () => ref.invalidate(
+                                      categoriesStreamProvider,
+                                    ),
+                                child: const Text('Reload categories'),
+                              ),
+                          data:
+                              (list) => CategoryChips(
+                                categories: list,
+                                selected: _selectedCategoryId,
+                                onChanged:
+                                    (id) => setState(() {
+                                      _categoryManuallyPicked = true;
+                                      _selectedCategoryId = id;
+                                    }),
                               ),
                         ),
-                  ),
-                  if (accounts.isNotEmpty) ...[
-                    const SizedBox(height: 16),
-                    DropdownButtonFormField<int>(
-                      value:
-                          accounts.any((a) => a.id == _selectedAccountId)
-                              ? _selectedAccountId
-                              : null,
-                      isExpanded: true,
-                      itemHeight: null,
-                      decoration: const InputDecoration(labelText: 'Paid from'),
-                      items: [
-                        if (widget.isEditing &&
-                            widget.existingExpense!.expense.accountId == null)
-                          const DropdownMenuItem<int>(
-                            value: null,
-                            child: Text('No linked account'),
+                        if (accounts.isNotEmpty) ...[
+                          const SizedBox(height: 16),
+                          AccountChips(
+                            label: 'Paid from',
+                            accounts: accounts,
+                            selected: _selectedAccountId,
+                            allowUnlinked:
+                                widget.isEditing &&
+                                widget.existingExpense!.expense.accountId ==
+                                    null,
+                            onChanged:
+                                (id) => setState(() => _selectedAccountId = id),
                           ),
-                        for (final account in accounts)
-                          DropdownMenuItem(
-                            value: account.id,
-                            child: Text('${account.icon}  ${account.name}'),
+                        ],
+                        if (accountsAsync.hasError)
+                          TextButton(
+                            onPressed:
+                                () => ref.invalidate(accountsStreamProvider),
+                            child: const Text('Reload accounts'),
                           ),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: TextButton.icon(
+                            onPressed: _pickDate,
+                            icon: const Icon(
+                              Icons.calendar_today_outlined,
+                              size: 18,
+                            ),
+                            label: Text(
+                              DateFormat('d MMM yyyy').format(_selectedDate),
+                            ),
+                          ),
+                        ),
+                        TextField(
+                          controller: _noteController,
+                          onChanged: _onNoteChanged,
+                          decoration: const InputDecoration(
+                            labelText: 'Note (optional)',
+                            hintText: 'Lunch, toll or groceries',
+                          ),
+                        ),
+                        _buildLhdnTaxPreviewBanner(),
+                        if (_error != null)
+                          Text(_error!, style: TextStyle(color: colors.danger)),
                       ],
-                      onChanged:
-                          (id) => setState(() => _selectedAccountId = id),
-                    ),
-                  ],
-                  if (accountsAsync.hasError)
-                    TextButton(
-                      onPressed: () => ref.invalidate(accountsStreamProvider),
-                      child: const Text('Reload accounts'),
-                    ),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton.icon(
-                      onPressed: _pickDate,
-                      icon: const Icon(Icons.calendar_today_outlined, size: 18),
-                      label: Text(
-                        DateFormat('d MMM yyyy').format(_selectedDate),
-                      ),
                     ),
                   ),
-                  TextField(
-                    controller: _noteController,
-                    onChanged: (_) => setState(() {}),
-                    decoration: const InputDecoration(
-                      labelText: 'Note (optional)',
-                      hintText: 'Lunch, toll or groceries',
-                    ),
-                  ),
-                  _buildLhdnTaxPreviewBanner(),
-                  if (_error != null)
-                    Text(_error!, style: TextStyle(color: colors.danger)),
-                  const SizedBox(height: 20),
-                  FilledButton(
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+                  child: FilledButton(
                     onPressed:
                         _saving ||
                                 !categories.hasValue ||
@@ -336,8 +383,8 @@ class _AddExpenseSheetState extends ConsumerState<AddExpenseSheet> {
                           : 'Save expense',
                     ),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),

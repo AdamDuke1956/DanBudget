@@ -27,7 +27,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? e]) : super(e ?? _openConnection());
 
   @override
-  int get schemaVersion => 7;
+  int get schemaVersion => 8;
 
   static QueryExecutor _openConnection() {
     return driftDatabase(name: 'danbudget_db');
@@ -83,12 +83,65 @@ class AppDatabase extends _$AppDatabase {
     ''');
   }
 
+  Future<void> ensureAutomationTables() async {
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS pending_transactions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        dedup_key TEXT NOT NULL UNIQUE,
+        source_package TEXT NOT NULL,
+        source_app_name TEXT NOT NULL,
+        raw_title TEXT NOT NULL DEFAULT '',
+        raw_text TEXT NOT NULL,
+        merchant TEXT NOT NULL DEFAULT '',
+        amount_sen INTEGER NOT NULL,
+        direction TEXT NOT NULL DEFAULT 'expense',
+        suggested_category_id TEXT NOT NULL DEFAULT 'other',
+        suggested_account_id INTEGER,
+        suggested_to_account_id INTEGER,
+        confidence REAL NOT NULL DEFAULT 0.5,
+        status TEXT NOT NULL DEFAULT 'pending',
+        detected_at INTEGER NOT NULL,
+        resolved_at INTEGER
+      )
+    ''');
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS merchant_rules (
+        merchant_key TEXT PRIMARY KEY NOT NULL,
+        display_label TEXT NOT NULL,
+        category_id TEXT NOT NULL,
+        preferred_account_id INTEGER,
+        direction TEXT NOT NULL DEFAULT 'expense',
+        usage_count INTEGER NOT NULL DEFAULT 1,
+        updated_at INTEGER NOT NULL
+      )
+    ''');
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS account_package_links (
+        account_id INTEGER PRIMARY KEY NOT NULL,
+        package_name TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+      )
+    ''');
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS account_inflows (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        amount_sen INTEGER NOT NULL,
+        account_id INTEGER NOT NULL,
+        source_type TEXT NOT NULL DEFAULT 'refund',
+        note TEXT,
+        date INTEGER NOT NULL,
+        created_at INTEGER NOT NULL
+      )
+    ''');
+  }
+
   @override
   MigrationStrategy get migration {
     return MigrationStrategy(
       onCreate: (Migrator m) async {
         await m.createAll();
         await ensureTaxTables();
+        await ensureAutomationTables();
         // Seed default categories, checklist and initial profile
         await batch((b) {
           b.insertAll(expenseCategoriesTable, DefaultSeeds.defaultCategories);
@@ -154,9 +207,13 @@ class AppDatabase extends _$AppDatabase {
           // v6 -> v7: LHDN Form BE Personal Income Tax Optimization Engine tables
           await ensureTaxTables();
         }
+        if (from < 8) {
+          await ensureAutomationTables();
+        }
       },
       beforeOpen: (details) async {
         await ensureTaxTables();
+        await ensureAutomationTables();
         // Ensure legacy category names are synchronized to Charity
         await (update(expenseCategoriesTable)
               ..where((tbl) =>

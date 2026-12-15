@@ -80,6 +80,15 @@ final recentExpensesStreamProvider = StreamProvider<List<ExpenseWithCategory>>((
   return ref.watch(expenseRepositoryProvider).watchRecentExpenses();
 });
 
+final allExpensesStreamProvider = StreamProvider<List<ExpenseWithCategory>>((ref) {
+  return ref.watch(expenseRepositoryProvider).watchAllExpenses();
+});
+
+final cycleExpensesStreamProvider =
+    StreamProvider.family<List<ExpenseWithCategory>, DateTime>((ref, cycleStart) {
+  return ref.watch(expenseRepositoryProvider).watchExpensesSince(cycleStart);
+});
+
 final cycleSpentStreamProvider = StreamProvider.family<int, DateTime>((ref, cycleStart) {
   return ref.watch(expenseRepositoryProvider).watchTotalSpentSince(cycleStart);
 });

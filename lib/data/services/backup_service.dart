@@ -3,6 +3,8 @@ import 'package:drift/drift.dart';
 import '../../domain/engine/employment_type.dart';
 import '../local/app_database.dart';
 import '../repositories/expense_repository.dart';
+import '../repositories/pending_transaction_repository.dart';
+import '../../domain/engine/notification_transaction_parser.dart';
 import '../repositories/tax_repository.dart';
 
 /// Result metadata returned by [BackupService.exportToBackupPayload].
@@ -59,6 +61,10 @@ abstract final class BackupService {
     final effectiveTaxRepo = taxRepo ?? TaxRepository(db);
     final taxProfiles = await effectiveTaxRepo.getAllProfiles();
     final taxClaims = await effectiveTaxRepo.getAllReceiptClaims();
+    final automation = PendingTransactionRepository(db);
+    final rules = await automation.getAllMerchantRules();
+    final links = await automation.getAllAccountPackageLinks();
+    final inflows = await automation.getAllInflows();
 
     final data = <String, dynamic>{
       'exportedAt': DateTime.now().toIso8601String(),
@@ -188,6 +194,12 @@ abstract final class BackupService {
               .toList(),
       'taxProfiles': taxProfiles.map((p) => p.toJson()).toList(),
       'taxReceiptClaims': taxClaims.map((c) => c.toJson()).toList(),
+      'merchantRules': rules.map((rule) => rule.toJson()).toList(),
+      'accountPackageLinks': [
+        for (final link in links.entries)
+          {'accountId': link.key, 'packageName': link.value},
+      ],
+      'accountInflows': inflows.map((item) => item.toJson()).toList(),
     };
 
     return BackupExportPayload(
@@ -236,6 +248,9 @@ abstract final class BackupService {
       'dailySpendingPlans',
       'taxProfiles',
       'taxReceiptClaims',
+      'merchantRules',
+      'accountPackageLinks',
+      'accountInflows',
     ]) {
       if (decoded.containsKey(section) && decoded[section] is! List) {
         throw FormatException('Invalid $section in backup.');
@@ -243,6 +258,7 @@ abstract final class BackupService {
     }
 
     await db.ensureTaxTables();
+    await db.ensureAutomationTables();
     final effectiveTaxRepo = taxRepo ?? TaxRepository(db);
 
     await db.transaction(() async {
@@ -425,6 +441,8 @@ abstract final class BackupService {
 
       final validAccountIds =
           (await db.select(db.accountsTable).get()).map((a) => a.id).toSet();
+
+      await _restoreAutomation(db, decoded, accountIdMap, validAccountIds);
 
       // 3. Account Transfers
       if (hasTransfers) {
@@ -750,6 +768,93 @@ abstract final class BackupService {
     });
 
     effectiveTaxRepo.notifyChanged();
+  }
+
+  static Future<void> _restoreAutomation(
+    AppDatabase db,
+    Map<String, dynamic> decoded,
+    Map<int, int> accountIdMap,
+    Set<int> validIds,
+  ) async {
+    int mapped(int id) => accountIdMap[id] ?? id;
+    int millis(Object? value) =>
+        DateTime.parse(value as String).millisecondsSinceEpoch;
+
+    if (decoded['merchantRules'] is List) {
+      await db.customStatement('DELETE FROM merchant_rules');
+      for (final row
+          in (decoded['merchantRules'] as List).cast<Map<String, dynamic>>()) {
+        final preferred = row['preferredAccountId'] as int?;
+        final account = preferred == null ? null : mapped(preferred);
+        final direction = DetectedDirection.values.byName(
+          row['direction'] as String,
+        );
+        await db.customStatement(
+          '''
+          INSERT INTO merchant_rules (
+            merchant_key, display_label, category_id, preferred_account_id,
+            direction, usage_count, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?)
+        ''',
+          [
+            row['merchantKey'] as String,
+            row['displayLabel'] as String,
+            row['categoryId'] as String,
+            validIds.contains(account) ? account : null,
+            direction.name,
+            row['usageCount'] as int,
+            millis(row['updatedAt']),
+          ],
+        );
+      }
+      db.notifyUpdates({const TableUpdate('merchant_rules')});
+    }
+    if (decoded['accountPackageLinks'] is List) {
+      await db.customStatement('DELETE FROM account_package_links');
+      final repository = PendingTransactionRepository(db);
+      for (final row
+          in (decoded['accountPackageLinks'] as List)
+              .cast<Map<String, dynamic>>()) {
+        final id = mapped(row['accountId'] as int);
+        if (!validIds.contains(id)) {
+          throw const FormatException('App link references a missing account.');
+        }
+        await repository.setAccountPackageLink(
+          id,
+          row['packageName'] as String,
+        );
+      }
+      db.notifyUpdates({const TableUpdate('account_package_links')});
+    }
+    if (decoded['accountInflows'] is List) {
+      // Account balances already include these amounts. Restore history only.
+      await db.customStatement('DELETE FROM account_inflows');
+      for (final row
+          in (decoded['accountInflows'] as List).cast<Map<String, dynamic>>()) {
+        final type = row['sourceType'] as String;
+        final amount = row['amountSen'] as int;
+        if (amount <= 0 || (type != 'refund' && type != 'income')) {
+          throw const FormatException('Invalid money-in entry.');
+        }
+        await db.customStatement(
+          '''
+          INSERT INTO account_inflows (
+            id, amount_sen, account_id, source_type, note, date, created_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?)
+        ''',
+          [
+            row['id'] as int,
+            amount,
+            mapped(row['accountId'] as int),
+            type,
+            row['note'] as String?,
+            millis(row['date']),
+            millis(row['createdAt']),
+          ],
+        );
+      }
+      db.notifyUpdates({const TableUpdate('account_inflows')});
+    }
   }
 
   static DateTime? _parseOptionalDate(String? date) =>

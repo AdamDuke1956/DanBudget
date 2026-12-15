@@ -12,10 +12,12 @@ import '../../data/providers/dashboard_provider.dart';
 import '../../data/providers/database_providers.dart';
 import '../../data/services/backup_file_service.dart';
 import '../../data/services/backup_service.dart';
+import '../home/widgets/pending_triage_sheet.dart';
 import '../plan/widgets/salary_edit_sheet.dart';
 import '../tax/tax_optimizer_screen.dart';
 import 'widgets/checklist_section.dart';
 import 'widgets/health_score_card.dart';
+import 'widgets/notification_settings.dart';
 
 class MoreScreen extends ConsumerWidget {
   const MoreScreen({super.key});
@@ -39,259 +41,282 @@ class MoreScreen extends ConsumerWidget {
                   ),
               data: (state) {
                 final profile = state.profile;
-                return ListView(
+                return SingleChildScrollView(
                   padding: EdgeInsets.fromLTRB(gutter, 16, gutter, 24),
-                  children: [
-                    const LedgerHeading('More', page: true),
-                    SurfaceCard(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          LedgerHeading(
-                            profile.name.isEmpty ? 'Profile' : profile.name,
-                            action: TextButton.icon(
-                              onPressed:
-                                  () => SalaryEditSheet.show(context, profile),
-                              icon: const Icon(Icons.edit_outlined, size: 18),
-                              label: const Text('Edit profile'),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const LedgerHeading('More', page: true),
+                      SurfaceCard(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            LedgerHeading(
+                              profile.name.isEmpty ? 'Profile' : profile.name,
+                              action: TextButton.icon(
+                                onPressed:
+                                    () =>
+                                        SalaryEditSheet.show(context, profile),
+                                icon: const Icon(Icons.edit_outlined, size: 18),
+                                label: const Text('Edit profile'),
+                              ),
                             ),
-                          ),
-                          Text(
-                            '${state.employmentType.label} · Payday on day ${profile.paydayDayOfMonth}',
-                            style: text.bodySmall,
-                          ),
-                          Text(
-                            'Gross income · ${state.netSalary.grossSalary.formatted}',
-                            style: text.bodySmall,
-                          ),
-                        ],
+                            Text(
+                              '${state.employmentType.label} · Payday on day ${profile.paydayDayOfMonth}',
+                              style: text.bodySmall,
+                            ),
+                            Text(
+                              'Gross income · ${state.netSalary.grossSalary.formatted}',
+                              style: text.bodySmall,
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 24),
-                    const LedgerHeading('Appearance and security'),
-                    SurfaceCard(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          for (final choice in AppThemeMode.values)
-                            RadioListTile<AppThemeMode>(
-                              value: choice,
-                              groupValue: mode,
+                      const SizedBox(height: 24),
+                      const LedgerHeading('Appearance and security'),
+                      SurfaceCard(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            for (final choice in AppThemeMode.values)
+                              RadioListTile<AppThemeMode>(
+                                value: choice,
+                                groupValue: mode,
+                                contentPadding: EdgeInsets.zero,
+                                title: Text(choice.displayName),
+                                secondary: Icon(
+                                  choice.isDark
+                                      ? Icons.dark_mode_outlined
+                                      : Icons.light_mode_outlined,
+                                ),
+                                onChanged:
+                                    (_) => ref
+                                        .read(themeModeProvider.notifier)
+                                        .setTheme(choice),
+                              ),
+                            const Divider(),
+                            SwitchListTile(
                               contentPadding: EdgeInsets.zero,
-                              title: Text(choice.displayName),
-                              secondary: Icon(
-                                choice.isDark
-                                    ? Icons.dark_mode_outlined
-                                    : Icons.light_mode_outlined,
+                              title: Text(
+                                'Biometric lock',
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.textPrimary,
+                                ),
                               ),
-                              onChanged:
-                                  (_) => ref
-                                      .read(themeModeProvider.notifier)
-                                      .setTheme(choice),
-                            ),
-                          const Divider(),
-                          SwitchListTile(
-                            contentPadding: EdgeInsets.zero,
-                            title: Text(
-                              'Biometric lock',
-                              style: TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.textPrimary,
+                              subtitle: Text(
+                                'Authenticate when opening DanBudget',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: AppColors.textSecondary,
+                                ),
                               ),
-                            ),
-                            subtitle: Text(
-                              'Authenticate when opening DanBudget',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: AppColors.textSecondary,
-                              ),
-                            ),
-                            activeColor: AppColors.primary,
-                            value: profile.biometricLockEnabled,
-                            onChanged: (val) async {
-                              if (val) {
-                                try {
-                                  final auth = LocalAuthentication();
-                                  final canCheck =
-                                      await auth.canCheckBiometrics;
-                                  final isSupported =
-                                      await auth.isDeviceSupported();
+                              activeColor: AppColors.primary,
+                              value: profile.biometricLockEnabled,
+                              onChanged: (val) async {
+                                if (val) {
+                                  try {
+                                    final auth = LocalAuthentication();
+                                    final canCheck =
+                                        await auth.canCheckBiometrics;
+                                    final isSupported =
+                                        await auth.isDeviceSupported();
 
-                                  if (!canCheck && !isSupported) {
-                                    if (context.mounted) {
-                                      ScaffoldMessenger.of(
-                                        context,
-                                      ).showSnackBar(
-                                        SnackBar(
-                                          backgroundColor:
-                                              AppColors.surfaceHigh,
-                                          content: Text(
-                                            'Biometrics not enrolled or unavailable on this device.',
-                                            style: TextStyle(
-                                              color: AppColors.warning,
+                                    if (!canCheck && !isSupported) {
+                                      if (context.mounted) {
+                                        ScaffoldMessenger.of(
+                                          context,
+                                        ).showSnackBar(
+                                          SnackBar(
+                                            backgroundColor:
+                                                AppColors.surfaceHigh,
+                                            content: Text(
+                                              'Biometrics not enrolled or unavailable on this device.',
+                                              style: TextStyle(
+                                                color: AppColors.warning,
+                                              ),
                                             ),
                                           ),
-                                        ),
-                                      );
+                                        );
+                                      }
+                                      return;
                                     }
-                                    return;
-                                  }
 
-                                  final didAuth = await auth.authenticate(
-                                    localizedReason:
-                                        'Scan fingerprint or Face ID to confirm biometric lock',
-                                    options: const AuthenticationOptions(
-                                      stickyAuth: true,
-                                      biometricOnly: false,
-                                    ),
-                                  );
-                                  if (!didAuth) {
-                                    if (context.mounted) {
-                                      ScaffoldMessenger.of(
-                                        context,
-                                      ).showSnackBar(
-                                        SnackBar(
-                                          backgroundColor:
-                                              AppColors.surfaceHigh,
-                                          content: Text(
-                                            'Biometric confirmation cancelled.',
-                                            style: TextStyle(
-                                              color: AppColors.textSecondary,
-                                            ),
-                                          ),
-                                        ),
-                                      );
-                                    }
-                                    return;
-                                  }
-                                } catch (e) {
-                                  if (context.mounted) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        backgroundColor: AppColors.surfaceHigh,
-                                        content: Text(
-                                          'Couldn’t verify your identity. Check your screen lock settings.',
-                                          style: TextStyle(
-                                            color: AppColors.danger,
-                                          ),
-                                        ),
+                                    final didAuth = await auth.authenticate(
+                                      localizedReason:
+                                          'Scan fingerprint or Face ID to confirm biometric lock',
+                                      options: const AuthenticationOptions(
+                                        stickyAuth: true,
+                                        biometricOnly: false,
                                       ),
                                     );
+                                    if (!didAuth) {
+                                      if (context.mounted) {
+                                        ScaffoldMessenger.of(
+                                          context,
+                                        ).showSnackBar(
+                                          SnackBar(
+                                            backgroundColor:
+                                                AppColors.surfaceHigh,
+                                            content: Text(
+                                              'Biometric confirmation cancelled.',
+                                              style: TextStyle(
+                                                color: AppColors.textSecondary,
+                                              ),
+                                            ),
+                                          ),
+                                        );
+                                      }
+                                      return;
+                                    }
+                                  } catch (e) {
+                                    if (context.mounted) {
+                                      ScaffoldMessenger.of(
+                                        context,
+                                      ).showSnackBar(
+                                        SnackBar(
+                                          backgroundColor:
+                                              AppColors.surfaceHigh,
+                                          content: Text(
+                                            'Couldn’t verify your identity. Check your screen lock settings.',
+                                            style: TextStyle(
+                                              color: AppColors.danger,
+                                            ),
+                                          ),
+                                        ),
+                                      );
+                                    }
+                                    return;
                                   }
-                                  return;
                                 }
-                              }
 
-                              if (!context.mounted) return;
-                              await ref
-                                  .read(profileRepositoryProvider)
-                                  .updateProfile(
-                                    UserProfileTableCompanion(
-                                      biometricLockEnabled: drift.Value(val),
-                                    ),
-                                  );
-                            },
-                          ),
-                          Divider(
-                            color: AppColors.outline.withValues(alpha: 0.5),
-                            height: 16,
-                          ),
+                                if (!context.mounted) return;
+                                await ref
+                                    .read(profileRepositoryProvider)
+                                    .updateProfile(
+                                      UserProfileTableCompanion(
+                                        biometricLockEnabled: drift.Value(val),
+                                      ),
+                                    );
+                              },
+                            ),
+                            Divider(
+                              color: AppColors.outline.withValues(alpha: 0.5),
+                              height: 16,
+                            ),
 
-                          SwitchListTile(
-                            contentPadding: EdgeInsets.zero,
-                            title: Text(
-                              'Cashflow advice',
-                              style: TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.textPrimary,
+                            SwitchListTile(
+                              contentPadding: EdgeInsets.zero,
+                              title: Text(
+                                'Cashflow advice',
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.textPrimary,
+                                ),
                               ),
-                            ),
-                            subtitle: Text(
-                              'Show budget advice on the Plan tab',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: AppColors.textSecondary,
+                              subtitle: Text(
+                                'Show budget advice on the Plan tab',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: AppColors.textSecondary,
+                                ),
                               ),
+                              activeColor: AppColors.primary,
+                              value: profile.aiAdviceEnabled,
+                              onChanged: (val) {
+                                ref
+                                    .read(profileRepositoryProvider)
+                                    .updateProfile(
+                                      UserProfileTableCompanion(
+                                        aiAdviceEnabled: drift.Value(val),
+                                      ),
+                                    );
+                              },
                             ),
-                            activeColor: AppColors.primary,
-                            value: profile.aiAdviceEnabled,
-                            onChanged: (val) {
-                              ref
-                                  .read(profileRepositoryProvider)
-                                  .updateProfile(
-                                    UserProfileTableCompanion(
-                                      aiAdviceEnabled: drift.Value(val),
-                                    ),
-                                  );
-                            },
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 24),
-                    const LedgerHeading('Financial tools'),
-                    SurfaceCard(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: Column(
-                        children: [
-                          if (!state.employmentType.isIntern) ...[
+                      const SizedBox(height: 24),
+                      const LedgerHeading('Auto-detect transactions'),
+                      const NotificationSettings(),
+                      const SizedBox(height: 24),
+                      const LedgerHeading('Financial tools'),
+                      SurfaceCard(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        child: Column(
+                          children: [
+                            if (!state.employmentType.isIntern) ...[
+                              ListTile(
+                                contentPadding: EdgeInsets.zero,
+                                title: const Text('Income tax (Form BE)'),
+                                subtitle: const Text(
+                                  'Reliefs, receipts and tax estimate',
+                                ),
+                                trailing: const Icon(Icons.chevron_right),
+                                onTap:
+                                    () => Navigator.of(context).push(
+                                      MaterialPageRoute(
+                                        builder:
+                                            (_) => const TaxOptimizerScreen(),
+                                      ),
+                                    ),
+                              ),
+                              const Divider(),
+                            ],
                             ListTile(
                               contentPadding: EdgeInsets.zero,
-                              title: const Text('Income tax (Form BE)'),
+                              title: const Text('Money in'),
                               subtitle: const Text(
-                                'Reliefs, receipts and tax estimate',
+                                'Record a refund, payback or extra income',
                               ),
-                              trailing: const Icon(Icons.chevron_right),
+                              trailing: const Icon(Icons.add),
                               onTap:
-                                  () => Navigator.of(context).push(
-                                    MaterialPageRoute(
-                                      builder:
-                                          (_) => const TaxOptimizerScreen(),
-                                    ),
+                                  () => PendingTriageSheet.showManualInflow(
+                                    context,
                                   ),
                             ),
                             const Divider(),
+                            HealthScoreCard(health: state.healthScore),
+                            const Divider(),
+                            const ExpansionTile(
+                              tilePadding: EdgeInsets.zero,
+                              shape: Border(),
+                              collapsedShape: Border(),
+                              title: Text('First salary checklist'),
+                              children: [ChecklistSection()],
+                            ),
                           ],
-                          HealthScoreCard(health: state.healthScore),
-                          const Divider(),
-                          const ExpansionTile(
-                            tilePadding: EdgeInsets.zero,
-                            shape: Border(),
-                            collapsedShape: Border(),
-                            title: Text('First salary checklist'),
-                            children: [ChecklistSection()],
+                        ),
+                      ),
+                      const SizedBox(height: 24),
+                      const LedgerHeading('Backup'),
+                      Text(
+                        'Save a copy of your local data before changing devices or uninstalling DanBudget.',
+                        style: text.bodySmall,
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          OutlinedButton.icon(
+                            onPressed: () => _exportDataAsJson(context, ref),
+                            icon: const Icon(Icons.download_outlined, size: 18),
+                            label: const Text('Export backup'),
+                          ),
+                          TextButton.icon(
+                            onPressed: () => _showRestoreDialog(context, ref),
+                            icon: const Icon(Icons.restore, size: 18),
+                            label: const Text('Restore backup'),
                           ),
                         ],
                       ),
-                    ),
-                    const SizedBox(height: 24),
-                    const LedgerHeading('Backup'),
-                    Text(
-                      'Save a copy of your local data before changing devices or uninstalling DanBudget.',
-                      style: text.bodySmall,
-                    ),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        OutlinedButton.icon(
-                          onPressed: () => _exportDataAsJson(context, ref),
-                          icon: const Icon(Icons.download_outlined, size: 18),
-                          label: const Text('Export backup'),
-                        ),
-                        TextButton.icon(
-                          onPressed: () => _showRestoreDialog(context, ref),
-                          icon: const Icon(Icons.restore, size: 18),
-                          label: const Text('Restore backup'),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 24),
-                    Text('DanBudget 1.7.0', style: text.bodySmall),
-                  ],
+                      const SizedBox(height: 24),
+                      Text('DanBudget 1.7.0', style: text.bodySmall),
+                    ],
+                  ),
                 );
               },
             ),

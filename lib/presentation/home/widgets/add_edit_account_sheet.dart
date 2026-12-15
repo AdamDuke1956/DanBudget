@@ -4,7 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/money.dart';
 import '../../../data/local/app_database.dart';
+import '../../../data/providers/automation_providers.dart';
 import '../../../data/providers/database_providers.dart';
+import '../../../domain/engine/malaysian_bank_apps.dart';
 
 class MalaysianAccountPreset {
   final String name;
@@ -179,6 +181,8 @@ class _AddEditAccountSheetState extends ConsumerState<AddEditAccountSheet> {
   bool _isLiquidOnHand = true;
   bool _isDefault = false;
   bool _isCustomInput = false;
+  String? _linkedPackageName;
+  bool _linkSelected = false;
 
   @override
   void initState() {
@@ -207,6 +211,10 @@ class _AddEditAccountSheetState extends ConsumerState<AddEditAccountSheet> {
     setState(() {
       _nameController.text = preset.name;
       _selectedType = preset.type;
+      _linkedPackageName = MalaysianBankApps.defaultPackageForPresetName(
+        preset.name,
+      );
+      _linkSelected = true;
       _selectedIcon = preset.icon;
       _selectedColorHex = preset.colorHex;
       _isCustomInput = false;
@@ -234,30 +242,39 @@ class _AddEditAccountSheetState extends ConsumerState<AddEditAccountSheet> {
 
     final repo = ref.read(accountRepositoryProvider);
 
-    if (widget.existingAccount != null) {
-      await repo.updateAccount(
-        id: widget.existingAccount!.id,
-        name: name,
-        type: _selectedType,
-        icon: _selectedIcon,
-        colorHex: _selectedColorHex,
-        isDefault: _isDefault,
-        isLiquidOnHand: _isLiquidOnHand,
-      );
-      if (widget.existingAccount!.balanceSen != balanceSen) {
-        await repo.setAccountBalance(widget.existingAccount!.id, balanceSen);
+    final automation = ref.read(pendingTransactionRepositoryProvider);
+    final existing = widget.existingAccount;
+    final packageName = _linkedPackageName;
+    await ref.read(databaseProvider).transaction(() async {
+      final int accountId;
+      if (existing != null) {
+        accountId = existing.id;
+        final updated = await repo.updateAccount(
+          id: accountId,
+          name: name,
+          type: _selectedType,
+          icon: _selectedIcon,
+          colorHex: _selectedColorHex,
+          isDefault: _isDefault,
+          isLiquidOnHand: _isLiquidOnHand,
+        );
+        if (!updated) throw StateError('Account missing');
+        if (existing.balanceSen != balanceSen) {
+          await repo.setAccountBalance(accountId, balanceSen);
+        }
+      } else {
+        accountId = await repo.addAccount(
+          name: name,
+          type: _selectedType,
+          initialBalanceSen: balanceSen,
+          icon: _selectedIcon,
+          colorHex: _selectedColorHex,
+          isDefault: _isDefault,
+          isLiquidOnHand: _isLiquidOnHand,
+        );
       }
-    } else {
-      await repo.addAccount(
-        name: name,
-        type: _selectedType,
-        initialBalanceSen: balanceSen,
-        icon: _selectedIcon,
-        colorHex: _selectedColorHex,
-        isDefault: _isDefault,
-        isLiquidOnHand: _isLiquidOnHand,
-      );
-    }
+      await automation.setAccountPackageLink(accountId, packageName);
+    });
 
     if (mounted) {
       Navigator.of(context).pop();
@@ -306,9 +323,13 @@ class _AddEditAccountSheetState extends ConsumerState<AddEditAccountSheet> {
     );
 
     if (confirm == true && mounted) {
-      await ref
-          .read(accountRepositoryProvider)
-          .deleteAccount(widget.existingAccount!.id);
+      final id = widget.existingAccount!.id;
+      final accounts = ref.read(accountRepositoryProvider);
+      final automation = ref.read(pendingTransactionRepositoryProvider);
+      await ref.read(databaseProvider).transaction(() async {
+        await automation.setAccountPackageLink(id, null);
+        await accounts.deleteAccount(id);
+      });
       if (mounted) {
         Navigator.of(context).pop();
         ScaffoldMessenger.of(context).showSnackBar(
@@ -321,6 +342,16 @@ class _AddEditAccountSheetState extends ConsumerState<AddEditAccountSheet> {
   @override
   Widget build(BuildContext context) {
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    final existing = widget.existingAccount;
+    final links = ref.watch(accountPackageLinksStreamProvider);
+    final linkReady = existing == null || _linkSelected || links.hasValue;
+    if (existing != null && !_linkSelected && links.hasValue) {
+      _linkedPackageName = links.requireValue[existing.id];
+    }
+    final showApp =
+        ref.watch(notificationCaptureServiceProvider).isSupportedPlatform ||
+        (existing != null &&
+            (_selectedType == 'bank' || _selectedType == 'ewallet'));
 
     return Container(
       constraints: BoxConstraints(
@@ -408,6 +439,8 @@ class _AddEditAccountSheetState extends ConsumerState<AddEditAccountSheet> {
                         setState(() {
                           _isCustomInput = true;
                           _nameController.clear();
+                          _linkedPackageName = null;
+                          _linkSelected = true;
                         });
                       },
                       child: Container(
@@ -570,6 +603,41 @@ class _AddEditAccountSheetState extends ConsumerState<AddEditAccountSheet> {
             ),
             const SizedBox(height: 16),
 
+            if (!linkReady && links.hasError)
+              TextButton(
+                onPressed:
+                    () => ref.invalidate(accountPackageLinksStreamProvider),
+                child: const Text('Reload app links'),
+              )
+            else if (showApp && linkReady) ...[
+              DropdownButtonFormField<String>(
+                key: ValueKey(_linkedPackageName),
+                value: _linkedPackageName ?? '',
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Auto-detect app'),
+                items: [
+                  const DropdownMenuItem(value: '', child: Text('None')),
+                  for (final app in MalaysianBankApps.all)
+                    DropdownMenuItem(
+                      value: app.packageName,
+                      child: Text(app.shortName),
+                    ),
+                  if (_linkedPackageName != null &&
+                      MalaysianBankApps.byPackage(_linkedPackageName!) == null)
+                    DropdownMenuItem(
+                      value: _linkedPackageName,
+                      child: Text(_linkedPackageName!),
+                    ),
+                ],
+                onChanged:
+                    (value) => setState(() {
+                      _linkedPackageName = value == '' ? null : value;
+                      _linkSelected = true;
+                    }),
+              ),
+              const SizedBox(height: 16),
+            ],
+
             TextField(
               controller: _balanceController,
               keyboardType: const TextInputType.numberWithOptions(
@@ -642,7 +710,7 @@ class _AddEditAccountSheetState extends ConsumerState<AddEditAccountSheet> {
                   widget.existingAccount != null
                       ? 'Save changes'
                       : 'Add account',
-              onPressed: _saveAccount,
+              onPressed: linkReady ? _saveAccount : null,
             ),
           ],
         ),
@@ -668,6 +736,10 @@ class _AddEditAccountSheetState extends ConsumerState<AddEditAccountSheet> {
       onSelected: (_) {
         setState(() {
           _selectedType = type;
+          if (type == 'cash' || type == 'savings') {
+            _linkedPackageName = null;
+            _linkSelected = true;
+          }
           if (type == 'bank') _selectedIcon = '🏦';
           if (type == 'ewallet') _selectedIcon = '📱';
           if (type == 'cash') _selectedIcon = '💵';
