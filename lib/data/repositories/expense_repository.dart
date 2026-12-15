@@ -57,11 +57,19 @@ class ExpenseRepository {
     });
   }
 
+  Stream<List<ExpenseWithCategory>> watchAllExpenses() => _watchRange();
+
+  Stream<List<ExpenseWithCategory>> watchExpensesSince(DateTime start) =>
+      _watchRange(start: start);
+
   /// Watch expenses for a specific month.
   Stream<List<ExpenseWithCategory>> watchExpensesForMonth(DateTime month) {
     final startOfMonth = DateTime(month.year, month.month, 1);
     final endOfMonth = DateTime(month.year, month.month + 1, 0, 23, 59, 59);
+    return _watchRange(start: startOfMonth, end: endOfMonth);
+  }
 
+  Stream<List<ExpenseWithCategory>> _watchRange({DateTime? start, DateTime? end}) {
     final query = _db.select(_db.expensesTable).join([
       innerJoin(
         _db.expenseCategoriesTable,
@@ -72,9 +80,9 @@ class ExpenseRepository {
         _db.accountsTable.id.equalsExp(_db.expensesTable.accountId),
       ),
     ])
-      ..where(_db.expensesTable.date.isBiggerOrEqualValue(startOfMonth))
-      ..where(_db.expensesTable.date.isSmallerOrEqualValue(endOfMonth))
       ..orderBy([OrderingTerm.desc(_db.expensesTable.date)]);
+    if (start != null) query.where(_db.expensesTable.date.isBiggerOrEqualValue(start));
+    if (end != null) query.where(_db.expensesTable.date.isSmallerOrEqualValue(end));
 
     return query.watch().map((rows) {
       return rows.map((row) {

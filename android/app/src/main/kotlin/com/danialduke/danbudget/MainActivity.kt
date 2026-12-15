@@ -1,15 +1,19 @@
 package com.danialduke.danbudget
 
 import android.app.Activity
+import android.content.ComponentName
 import android.content.ContentValues
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.os.PowerManager
+import android.provider.Settings
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.BufferedReader
 import java.io.InputStreamReader
@@ -28,6 +32,10 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "com.danialduke.danbudget/notification_capture"
+        ).setMethodCallHandler(::handleCapture)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL).setMethodCallHandler { call, result ->
             when (call.method) {
                 "saveToDownloadsFolder" -> {
@@ -46,6 +54,51 @@ class MainActivity : FlutterFragmentActivity() {
                 }
                 else -> result.notImplemented()
             }
+        }
+    }
+
+    private fun openSettings(intent: Intent): Boolean = try {
+        startActivity(intent)
+        true
+    } catch (_: Exception) {
+        false
+    }
+
+    private fun handleCapture(call: MethodCall, result: MethodChannel.Result) {
+        val store = PendingNotificationStore
+        val context = applicationContext
+        try {
+            val value: Any = when (call.method) {
+                "isListenerPermissionGranted" -> {
+                    val enabled = Settings.Secure.getString(contentResolver, "enabled_notification_listeners")
+                    val listener = ComponentName(this, BankNotificationListenerService::class.java)
+                    enabled.orEmpty().split(':').any { ComponentName.unflattenFromString(it) == listener }
+                }
+                "openListenerSettings" -> openSettings(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                "isBatteryOptimizationIgnored" ->
+                    Build.VERSION.SDK_INT < Build.VERSION_CODES.M ||
+                        (getSystemService(POWER_SERVICE) as PowerManager).isIgnoringBatteryOptimizations(packageName)
+                "openBatteryOptimizationSettings" ->
+                    openSettings(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) ||
+                        openSettings(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+                "isCaptureEnabled" -> store.isCaptureEnabled(context)
+                "setCaptureEnabled" -> store.setCaptureEnabled(context, call.argument<Boolean>("enabled") == true)
+                "drainCapturedNotifications" -> store.drainAll(context)
+                "acknowledgeCapturedNotifications" -> store.acknowledge(context)
+                "getCapturedCount" -> store.count(context)
+                "injectSampleNotification" -> store.enqueue(
+                    context,
+                    call.argument<String>("packageName").orEmpty(),
+                    call.argument<String>("title").orEmpty(),
+                    call.argument<String>("text").orEmpty(),
+                    call.argument<Number>("timestampMs")?.toLong() ?: System.currentTimeMillis(),
+                    sample = true
+                )
+                else -> return result.notImplemented()
+            }
+            result.success(value)
+        } catch (_: Exception) {
+            result.error("CAPTURE_FAILED", "Unable to access notification capture", null)
         }
     }
 

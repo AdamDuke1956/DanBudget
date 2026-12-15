@@ -7,10 +7,13 @@ import '../../core/utils/app_icons.dart';
 import '../../core/utils/money.dart';
 import '../../core/widgets/ledger.dart';
 import '../../core/widgets/surface_card.dart';
+import '../../data/providers/automation_providers.dart';
 import '../../data/providers/dashboard_provider.dart';
+import '../../data/repositories/pending_transaction_repository.dart';
 import '../expenses/widgets/add_expense_sheet.dart';
 import 'widgets/daily_spending_calendar_sheet.dart';
 import 'widgets/money_on_hand_hero.dart';
+import 'widgets/pending_transactions_banner.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key, this.onNavigateToTab});
@@ -31,6 +34,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final colors = AppColors.of(context);
     final text = Theme.of(context).textTheme;
     final gutter = pageGutter(context);
+    final pending = ref.watch(pendingTransactionsStreamProvider).value ?? [];
+    final inflows = ref.watch(recentInflowsStreamProvider).value ?? [];
     return Scaffold(
       bottomNavigationBar: LedgerAction(
         'Log expense',
@@ -49,7 +54,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   ),
               data: (state) {
                 final name = state.profile.name.trim();
-                final items = _activity(state);
+                final items = _activity(state, inflows);
                 return ListView(
                   padding: EdgeInsets.fromLTRB(gutter, 8, gutter, 16),
                   children: [
@@ -91,6 +96,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       ],
                     ),
                     const SizedBox(height: 20),
+                    if (pending.isNotEmpty) ...[
+                      PendingTransactionsBanner(items: pending),
+                      const SizedBox(height: 16),
+                    ],
                     LayoutBuilder(
                       builder: (context, constraints) {
                         final width = constraints.maxWidth;
@@ -170,9 +179,29 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     );
   }
 
-  List<({DateTime date, Widget row})> _activity(DashboardState state) {
+  List<({DateTime date, Widget row})> _activity(
+    DashboardState state,
+    List<AccountInflowData> inflows,
+  ) {
     final date = DateFormat('d MMM');
+    final accountNames = {for (final a in state.accounts) a.id: a.name};
     final entries = [
+      if (_filter == _Activity.all)
+        for (final item in inflows)
+          (
+            date: item.date,
+            row: LedgerRow(
+              (item.note?.isNotEmpty ?? false) ? item.note! : 'Money received',
+              '+${Money(item.amountSen).formatted}',
+              color: AppColors.of(context).success,
+              detail: [
+                item.sourceType == 'refund' ? 'Refund' : 'Money in',
+                accountNames[item.accountId] ?? 'Account',
+                date.format(item.date),
+              ].join(' · '),
+              icon: const Icon(Icons.south_west, size: 20),
+            ),
+          ),
       if (_filter != _Activity.transfers)
         for (final item in state.recentExpenses)
           (

@@ -88,13 +88,13 @@ class _ExpensesScreenState extends ConsumerState<ExpensesScreen> {
       body: SafeArea(
         bottom: false,
         child: ref
-            .watch(recentExpensesStreamProvider)
+            .watch(allExpensesStreamProvider)
             .when(
               loading: () => const Center(child: CircularProgressIndicator()),
               error:
                   (_, __) => LoadFailure(
                     'Couldn’t load expenses.',
-                    retry: () => ref.invalidate(recentExpensesStreamProvider),
+                    retry: () => ref.invalidate(allExpensesStreamProvider),
                   ),
               data: (all) {
                 final query = _search.text.trim().toLowerCase();
@@ -164,7 +164,7 @@ class _ExpensesScreenState extends ConsumerState<ExpensesScreen> {
                     ),
                     const SizedBox(height: 12),
                     Text(
-                      '${filtering ? "Matching expenses" : "Recent expenses"} · ${items.length} ${items.length == 1 ? "entry" : "entries"}',
+                      '${filtering ? "Matching expenses" : "All expenses"} · ${items.length} ${items.length == 1 ? "entry" : "entries"}',
                       style: text.bodySmall,
                     ),
                     LedgerAmount(total, primary: true),
