@@ -20,6 +20,7 @@ class ExpensesScreen extends ConsumerStatefulWidget {
 
 class _ExpensesScreenState extends ConsumerState<ExpensesScreen> {
   bool _byCategory = false;
+  String _period = 'all';
   String _category = 'all';
   final _search = TextEditingController();
 
@@ -30,12 +31,23 @@ class _ExpensesScreenState extends ConsumerState<ExpensesScreen> {
   }
 
   Future<void> _delete(ExpenseWithCategory item) async {
+    if (item.expense.isCommitmentPayment) {
+      return AddExpenseSheet.edit(context, item);
+    }
+    final linked = await ref
+        .read(expenseRepositoryProvider)
+        .hasLinkedClaim(item.expense.id);
+    if (!mounted) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder:
           (context) => AlertDialog(
             scrollable: true,
-            title: const Text('Delete expense?'),
+            title: Text(
+              linked
+                  ? 'Delete expense and keep receipt in Income tax?'
+                  : 'Delete expense?',
+            ),
             content: Text(
               '${item.expense.note ?? item.category.name} · ${Money(item.expense.amountSen).formatted}',
             ),
@@ -97,12 +109,21 @@ class _ExpensesScreenState extends ConsumerState<ExpensesScreen> {
                     retry: () => ref.invalidate(allExpensesStreamProvider),
                   ),
               data: (all) {
+                final cycle = dashboard?.cycle;
+                final range =
+                    all.where((row) {
+                      if (cycle == null || _period == 'all') return true;
+                      final d = row.expense.date;
+                      return _period == 'this'
+                          ? cycle.contains(d) && !d.isAfter(DateTime.now())
+                          : !d.isBefore(cycle.previous) &&
+                              d.isBefore(cycle.start);
+                    }).toList();
                 final query = _search.text.trim().toLowerCase();
-                final filtering =
-                    !_byCategory && (_category != 'all' || query.isNotEmpty);
+                final filtering = (_category != 'all' || query.isNotEmpty);
                 final items =
                     filtering
-                        ? all
+                        ? range
                             .where(
                               (item) =>
                                   (_category == 'all' ||
@@ -118,7 +139,7 @@ class _ExpensesScreenState extends ConsumerState<ExpensesScreen> {
                                   ),
                             )
                             .toList()
-                        : all;
+                        : range;
                 final total = items.fold<int>(
                   0,
                   (sum, item) => sum + item.expense.amountSen,
@@ -131,7 +152,7 @@ class _ExpensesScreenState extends ConsumerState<ExpensesScreen> {
                 }
                 final totals = <String, int>{};
                 final counts = <String, int>{};
-                for (final item in all) {
+                for (final item in items) {
                   final id = item.category.id;
                   totals[id] = (totals[id] ?? 0) + item.expense.amountSen;
                   counts[id] = (counts[id] ?? 0) + 1;
@@ -164,11 +185,20 @@ class _ExpensesScreenState extends ConsumerState<ExpensesScreen> {
                     ),
                     const SizedBox(height: 12),
                     Text(
-                      '${filtering ? "Matching expenses" : "All expenses"} · ${items.length} ${items.length == 1 ? "entry" : "entries"}',
+                      '${filtering ? "Matching expenses" : "Expenses in range"} · ${items.length} ${items.length == 1 ? "entry" : "entries"}',
                       style: text.bodySmall,
                     ),
                     LedgerAmount(total, primary: true),
-                    if (dashboard != null)
+                    LedgerFilters(
+                      options: const {
+                        'this': 'This cycle',
+                        'last': 'Last cycle',
+                        'all': 'All time',
+                      },
+                      selected: _period,
+                      onChanged: (v) => setState(() => _period = v),
+                    ),
+                    if (dashboard != null && _period != 'last')
                       Text(
                         'This cycle · ${dashboard.safeToSpend.safeDailyAmount.formatted}/day safe pace',
                         style: text.bodySmall,
@@ -180,7 +210,7 @@ class _ExpensesScreenState extends ConsumerState<ExpensesScreen> {
                       onChanged: (value) => setState(() => _byCategory = value),
                     ),
                     const SizedBox(height: 12),
-                    if (!_byCategory) ...[
+                    if (!_byCategory || filtering) ...[
                       TextField(
                         controller: _search,
                         onChanged: (_) => setState(() {}),
@@ -265,7 +295,6 @@ class _ExpensesScreenState extends ConsumerState<ExpensesScreen> {
                               '${counts[cat.id] ?? 0} entries · ${total == 0 ? "0" : ((totals[cat.id] ?? 0) * 100 / total).toStringAsFixed(1)}%',
                           onTap:
                               () => setState(() {
-                                _search.clear();
                                 _category = cat.id;
                                 _byCategory = false;
                               }),
@@ -352,10 +381,18 @@ class _ExpensesScreenState extends ConsumerState<ExpensesScreen> {
               }
             },
             itemBuilder:
-                (_) => const [
-                  PopupMenuItem(value: 'edit', child: Text('Edit')),
-                  PopupMenuItem(value: 'delete', child: Text('Delete')),
-                ],
+                (_) =>
+                    item.expense.isCommitmentPayment
+                        ? const [
+                          PopupMenuItem(
+                            value: 'edit',
+                            child: Text('View payment'),
+                          ),
+                        ]
+                        : const [
+                          PopupMenuItem(value: 'edit', child: Text('Edit')),
+                          PopupMenuItem(value: 'delete', child: Text('Delete')),
+                        ],
           ),
         ],
       ),

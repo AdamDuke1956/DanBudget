@@ -303,7 +303,7 @@ class _AddEditAccountSheetState extends ConsumerState<AddEditAccountSheet> {
               style: TextStyle(color: AppColors.textPrimary),
             ),
             content: Text(
-              'Are you sure you want to delete "${widget.existingAccount!.name}"? This will not delete historical expenses associated with it.',
+              'Are you sure you want to delete "${widget.existingAccount!.name}"? Only accounts without transactions can be deleted.',
               style: TextStyle(color: AppColors.textSecondary),
             ),
             actions: [
@@ -326,10 +326,23 @@ class _AddEditAccountSheetState extends ConsumerState<AddEditAccountSheet> {
       final id = widget.existingAccount!.id;
       final accounts = ref.read(accountRepositoryProvider);
       final automation = ref.read(pendingTransactionRepositoryProvider);
-      await ref.read(databaseProvider).transaction(() async {
-        await automation.setAccountPackageLink(id, null);
-        await accounts.deleteAccount(id);
-      });
+      try {
+        await ref.read(databaseProvider).transaction(() async {
+          await automation.setAccountPackageLink(id, null);
+          await accounts.deleteAccount(id);
+        });
+      } on StateError {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Keep accounts with transaction history. You can exclude this account from cash on hand.',
+              ),
+            ),
+          );
+        }
+        return;
+      }
       if (mounted) {
         Navigator.of(context).pop();
         ScaffoldMessenger.of(context).showSnackBar(

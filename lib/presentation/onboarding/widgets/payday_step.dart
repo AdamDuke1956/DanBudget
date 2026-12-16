@@ -37,7 +37,7 @@ class StarterOption {
   );
 }
 
-/// Offered starter commitments (My50 is pre-selected for interns).
+/// Offered starter commitments.
 const List<StarterOption> kStarterOptions = [
   StarterOption(
     id: 'my50',
@@ -59,7 +59,9 @@ const List<StarterOption> kStarterOptions = [
 
 /// Step 4 - payday, optional starter commitments and a live plan preview.
 class PaydayStep extends StatelessWidget {
+  final TextEditingController opening;
   const PaydayStep({
+    required this.opening,
     super.key,
     required this.employmentType,
     required this.netIncome,
@@ -76,7 +78,7 @@ class PaydayStep extends StatelessWidget {
   final Set<String> selectedStarterIds;
   final ValueChanged<String> onStarterToggled;
 
-  static const List<int> quickPaydays = [1, 15, 25, 28];
+  static const List<int> quickPaydays = [1, 15, 25, 28, 31];
 
   @override
   Widget build(BuildContext context) {
@@ -129,8 +131,8 @@ class PaydayStep extends StatelessWidget {
           child: Slider(
             key: const Key('onboarding_payday_slider'),
             min: 1,
-            max: 28,
-            divisions: 27,
+            max: 31,
+            divisions: 30,
             value: payday.toDouble(),
             onChanged: (v) => onPaydayChanged(v.round()),
           ),
@@ -151,8 +153,20 @@ class PaydayStep extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 26),
+        TextField(
+          controller: opening,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: const InputDecoration(
+            labelText: 'Main bank balance',
+            prefixText: 'RM ',
+            helperText:
+                'Enter what is available now, including zero. Leave blank to set it later.',
+            helperMaxLines: 6,
+          ),
+        ),
+        const SizedBox(height: 20),
         Text(
-          'Starter commitments (optional)',
+          'Recurring bills (optional)',
           style: TextStyle(
             fontSize: 13,
             fontWeight: FontWeight.w700,
@@ -182,6 +196,7 @@ class PaydayStep extends StatelessWidget {
   }
 
   static String _ordinal(int n) {
+    if (n == 31) return 'Last day';
     if (n % 100 >= 11 && n % 100 <= 13) return '${n}th';
     switch (n % 10) {
       case 1:
@@ -297,6 +312,7 @@ class _PlanPreview extends StatelessWidget {
     final alloc = AllocationEngine.calculate(
       netSalary: netIncome,
       totalCommitments: commitments,
+      debtPayments: Money.zero,
       employmentType: employmentType,
     );
     return SurfaceCard(

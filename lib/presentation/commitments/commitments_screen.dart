@@ -1,3 +1,5 @@
+import '../../data/models/cycle_budget.dart';
+import 'package:intl/intl.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/app_colors.dart';
@@ -75,6 +77,9 @@ class _CommitmentsScreenState extends ConsumerState<CommitmentsScreen> {
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
     final text = Theme.of(context).textTheme;
+    final paused = (ref.watch(commitmentsProvider).value ?? []).where(
+      (c) => c.type == 'bill' && !c.isActive,
+    );
     final gutter = pageGutter(context);
     return Scaffold(
       bottomNavigationBar: LedgerAction(
@@ -93,7 +98,13 @@ class _CommitmentsScreenState extends ConsumerState<CommitmentsScreen> {
                     retry: () => ref.invalidate(dashboardStateProvider),
                   ),
               data: (state) {
-                final commitments = state.activeCommitments;
+                final commitments =
+                    state.activeCommitments
+                        .where((c) => c.type != 'bill')
+                        .toList();
+                final bills = state.activeCommitments.where(
+                  (c) => c.type == 'bill',
+                );
                 final spay =
                     commitments
                         .where((c) => c.type.toLowerCase() == 'spaylater')
@@ -120,7 +131,7 @@ class _CommitmentsScreenState extends ConsumerState<CommitmentsScreen> {
                   children: [
                     const LedgerHeading('Commitments', page: true),
                     const SizedBox(height: 8),
-                    Text('Monthly payments', style: text.bodySmall),
+                    Text('Planned this cycle', style: text.bodySmall),
                     LedgerAmount(
                       state.allocation.totalCommitments.sen,
                       primary: true,
@@ -209,7 +220,26 @@ class _CommitmentsScreenState extends ConsumerState<CommitmentsScreen> {
                       selected: _filterTab,
                       onChanged: (value) => setState(() => _filterTab = value),
                     ),
-                    if (commitments.isEmpty ||
+                    if (_filterTab == 'all' &&
+                        (bills.isNotEmpty || paused.isNotEmpty)) ...[
+                      const LedgerHeading('Recurring bills'),
+                      for (final c in bills) _payment(c, false, state.budget),
+                      for (final c in paused)
+                        ListTile(
+                          title: Text(c.title),
+                          subtitle: const Text('Paused'),
+                          trailing: TextButton(
+                            onPressed:
+                                () => ref
+                                    .read(commitmentRepositoryProvider)
+                                    .setBillActive(c.id, true),
+                            child: const Text('Resume'),
+                          ),
+                        ),
+                    ],
+                    if ((commitments.isEmpty &&
+                            bills.isEmpty &&
+                            paused.isEmpty) ||
                         (_filterTab == 'loans' && loans.isEmpty) ||
                         (_filterTab == 'spaylater' && spay.isEmpty))
                       Padding(
@@ -227,12 +257,14 @@ class _CommitmentsScreenState extends ConsumerState<CommitmentsScreen> {
                         state.netSalary.netSalary,
                         state.employmentType.isIntern,
                       ),
-                      for (final item in spay) _payment(item, true),
+                      for (final item in spay)
+                        _payment(item, true, state.budget),
                     ],
                     if (_filterTab != 'spaylater' && loans.isNotEmpty) ...[
                       const SizedBox(height: 16),
-                      Text('Loans and other payments', style: text.bodySmall),
-                      for (final item in loans) _payment(item, false),
+                      Text('Loans & instalments', style: text.bodySmall),
+                      for (final item in loans)
+                        _payment(item, false, state.budget),
                     ],
                   ],
                 );
@@ -268,155 +300,225 @@ class _CommitmentsScreenState extends ConsumerState<CommitmentsScreen> {
     );
   }
 
-  Widget _payment(CommitmentsTableData item, bool spay) {
-    final colors = AppColors.of(context);
+  Widget _payment(CommitmentsTableData item, bool spay, CycleBudget budget) {
+    final bill = item.type == 'bill';
+    final dues = budget.due.where((d) => d.item.id == item.id);
+    final actions = [
+      if (!bill) 'Settle early',
+      if (dues.any((d) => d.left > 0)) 'Record payment',
+      if (bill) 'Pause',
+    ];
     final busy = _busy.contains(item.id);
-    final paid = (item.totalTenureMonths - item.remainingTenureMonths).clamp(
-      0,
-      999,
-    );
-    return Dismissible(
-      key: ValueKey(item.id),
-      direction: busy ? DismissDirection.none : DismissDirection.endToStart,
-      background: Align(
-        alignment: Alignment.centerRight,
-        child: Icon(Icons.delete_outline, color: colors.danger),
-      ),
-      confirmDismiss: (_) async {
-        await _confirm(item, 'Delete');
-        return false;
-      },
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: LedgerRow(
-                  item.title,
-                  '${Money(item.monthlyPaymentSen).formatted}/mo',
-                  icon: Icon(
-                    AppIcons.getCommitmentIcon(item.type),
-                    color: colors.textSecondary,
-                    size: 20,
-                  ),
-                  detail:
-                      'Due day ${item.dueDayOfMonth} · ${item.remainingTenureMonths} months left',
-                ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: LedgerRow(
+                item.title,
+                '${Money(item.monthlyPaymentSen).formatted}/mo',
+                icon: Icon(AppIcons.getCommitmentIcon(item.type)),
+                detail:
+                    dues.isEmpty
+                        ? 'No payment due this cycle'
+                        : dues
+                            .map(
+                              (d) =>
+                                  '${d.status} · ${d.date.isBefore(ref.read(dashboardStateProvider).requireValue.cycle.start) ? 'Carried forward' : DateFormat('d MMM').format(d.date)} · ${Money(d.left).formatted} left',
+                            )
+                            .join('\n'),
               ),
-              PopupMenuButton<String>(
-                enabled: !busy,
-                tooltip: 'Payment actions',
-                onSelected: (action) {
-                  if (action == 'Edit') {
-                    spay
-                        ? AddSpayLaterSheet.edit(context, item)
-                        : AddCommitmentSheet.edit(context, item);
-                  } else {
-                    _confirm(item, action);
-                  }
-                },
-                itemBuilder:
-                    (_) => [
-                      for (final label in [
-                        'Edit',
-                        if (_isCompactView) ...[
-                          'Record payment',
-                          'Settle early',
-                        ],
-                        'Delete',
-                      ])
-                        PopupMenuItem(value: label, child: Text(label)),
-                    ],
-              ),
-            ],
-          ),
-          Text(
-            '${Money(item.remainingAmountSen).formatted} remaining${_isCompactView ? "" : " of ${Money(item.totalAmountSen).formatted}"}',
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-          if (!_isCompactView) ...[
-            const SizedBox(height: 8),
-            LinearProgressIndicator(
-              value:
-                  item.totalTenureMonths == 0
-                      ? 0
-                      : (paid / item.totalTenureMonths).clamp(0.0, 1.0),
-              semanticsLabel: '$paid of ${item.totalTenureMonths} months paid',
             ),
-            Wrap(
-              alignment: WrapAlignment.end,
-              children: [
-                for (final label in ['Settle early', 'Record payment'])
-                  TextButton(
-                    onPressed: busy ? null : () => _confirm(item, label),
-                    child: Text(label),
-                  ),
-              ],
+            PopupMenuButton<String>(
+              enabled: !busy,
+              tooltip: 'Payment actions',
+              onSelected: (action) {
+                if (action == 'Edit') {
+                  spay
+                      ? AddSpayLaterSheet.edit(context, item)
+                      : AddCommitmentSheet.edit(context, item);
+                } else {
+                  _confirm(item, action);
+                }
+              },
+              itemBuilder:
+                  (_) => [
+                    for (final action in [
+                      'Edit',
+                      if (_isCompactView) ...actions,
+                      if (!bill) 'Delete',
+                    ])
+                      PopupMenuItem(value: action, child: Text(action)),
+                  ],
             ),
           ],
-          const SizedBox(height: 8),
-          const Divider(),
+        ),
+        if (!bill) ...[
+          Text(
+            '${Money(item.remainingAmountSen).formatted} remaining · ${item.remainingTenureMonths} months left',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+          if (!_isCompactView && item.totalAmountSen > 0)
+            LinearProgressIndicator(
+              value: (1 - item.remainingAmountSen / item.totalAmountSen).clamp(
+                0.0,
+                1.0,
+              ),
+            ),
         ],
-      ),
+        if (!_isCompactView)
+          Wrap(
+            alignment: WrapAlignment.end,
+            children: [
+              for (final a in actions)
+                TextButton(
+                  onPressed: busy ? null : () => _confirm(item, a),
+                  child: Text(a),
+                ),
+            ],
+          ),
+        const Divider(),
+      ],
     );
   }
 
   Future<void> _confirm(CommitmentsTableData item, String action) async {
     if (_busy.contains(item.id)) return;
-    final message = switch (action) {
-      'Delete' => 'Remove this commitment from your plan?',
-      'Settle early' =>
-        'Record the full remaining ${Money(item.remainingAmountSen).formatted} and complete this commitment?',
-      _ =>
-        'Record one instalment of ${Money(item.monthlyPaymentSen).formatted} and log it as an expense?',
-    };
+    final state = ref.read(dashboardStateProvider).requireValue;
+    final accounts = state.accounts.where((a) => a.isLiquidOnHand).toList();
+    int? accountId =
+        accounts.where((a) => a.isDefault).firstOrNull?.id ??
+        accounts.firstOrNull?.id;
+    final settling = action == 'Settle early';
+    final paying = settling || action == 'Record payment';
+    final due =
+        state.budget.due
+            .where((d) => d.item.id == item.id && d.left > 0)
+            .firstOrNull;
+    final limit = settling ? item.remainingAmountSen : due?.left ?? 0;
+    var amount = limit;
+    final extra = limit - state.budget.outstanding(item.id);
     final confirmed = await showDialog<bool>(
       context: context,
       builder:
-          (context) => AlertDialog(
-            scrollable: true,
-            title: Text(item.title),
-            content: Text(message),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Cancel'),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(context, true),
-                child: Text(action),
-              ),
-            ],
+          (context) => StatefulBuilder(
+            builder:
+                (context, refresh) => AlertDialog(
+                  scrollable: true,
+                  title: Text(item.title),
+                  content: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (!paying)
+                        Text(
+                          action == 'Pause'
+                              ? 'Pause this bill until you resume it?'
+                              : 'Remove from your plan? Past payments will be kept.',
+                        ),
+                      if (paying && accounts.isEmpty)
+                        const Text(
+                          'Add an available cash account on Home first.',
+                        ),
+                      if (paying && accounts.isNotEmpty) ...[
+                        if (settling)
+                          Text(
+                            'Pay ${Money(limit).formatted} in full. ${Money(extra).formatted} comes from flexible spending.',
+                          ),
+                        if (!settling && due != null)
+                          Text(
+                            '${due.date.isBefore(state.cycle.start) ? 'Carried forward' : 'Due ${DateFormat('d MMM').format(due.date)}'} · ${Money(limit).formatted} remaining',
+                          ),
+                        DropdownButtonFormField<int>(
+                          isExpanded: true,
+                          value: accountId,
+                          decoration: const InputDecoration(
+                            labelText: 'Paid from',
+                          ),
+                          items: [
+                            for (final a in accounts)
+                              DropdownMenuItem(
+                                value: a.id,
+                                child: Text(
+                                  a.name,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                          ],
+                          onChanged: (v) => refresh(() => accountId = v),
+                        ),
+                        if (!settling)
+                          TextFormField(
+                            initialValue: (amount / 100).toStringAsFixed(2),
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
+                            ),
+                            decoration: InputDecoration(
+                              labelText: 'Amount (RM)',
+                              errorText:
+                                  amount <= 0 || amount > limit
+                                      ? 'Enter up to ${Money(limit).formatted}'
+                                      : null,
+                            ),
+                            onChanged:
+                                (v) => refresh(
+                                  () => amount = Money.tryParse(v)?.sen ?? 0,
+                                ),
+                          ),
+                        if (accountId != null)
+                          Text(
+                            'Balance after payment · ${Money(accounts.firstWhere((a) => a.id == accountId).balanceSen - amount).formatted}',
+                          ),
+                      ],
+                    ],
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: const Text('Cancel'),
+                    ),
+                    FilledButton(
+                      onPressed:
+                          paying &&
+                                  (amount <= 0 ||
+                                      amount > limit ||
+                                      accountId == null)
+                              ? null
+                              : () => Navigator.pop(context, true),
+                      child: Text(action),
+                    ),
+                  ],
+                ),
           ),
     );
     if (!mounted || confirmed != true || _busy.contains(item.id)) return;
     setState(() => _busy.add(item.id));
     final repo = ref.read(commitmentRepositoryProvider);
     try {
-      switch (action) {
-        case 'Delete':
-          await repo.deleteCommitment(item.id);
-        case 'Settle early':
-          await repo.settleCommitment(
-            commitmentId: item.id,
-            date: DateTime.now(),
-          );
-        case 'Record payment':
-          await repo.recordPayment(
-            commitmentId: item.id,
-            paymentAmountSen: item.monthlyPaymentSen,
-            date: DateTime.now(),
-          );
+      if (paying) {
+        await repo.recordPayment(
+          commitmentId: item.id,
+          accountId: accountId!,
+          paymentAmountSen: amount,
+          date: DateTime.now(),
+          settle: settling,
+        );
+      } else if (action == 'Pause') {
+        await repo.setBillActive(item.id, false);
+      } else {
+        await repo.deleteCommitment(item.id);
       }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(switch (action) {
-              'Delete' => 'Commitment deleted',
-              'Settle early' => 'Commitment settled',
-              _ => 'Payment recorded',
-            }),
+            content: Text(
+              paying
+                  ? 'Payment recorded'
+                  : action == 'Pause'
+                  ? 'Bill paused'
+                  : 'Commitment removed',
+            ),
           ),
         );
       }

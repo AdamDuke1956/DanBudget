@@ -10,15 +10,13 @@ class AccountRepository {
   /// Watch all accounts ordered by id.
   Stream<List<AccountsTableData>> watchAccounts() {
     return (_db.select(_db.accountsTable)
-          ..orderBy([(t) => OrderingTerm.asc(t.id)]))
-        .watch();
+      ..orderBy([(t) => OrderingTerm.asc(t.id)])).watch();
   }
 
   /// Get all accounts.
   Future<List<AccountsTableData>> getAccounts() {
     return (_db.select(_db.accountsTable)
-          ..orderBy([(t) => OrderingTerm.asc(t.id)]))
-        .get();
+      ..orderBy([(t) => OrderingTerm.asc(t.id)])).get();
   }
 
   /// Watch only liquid accounts (that count towards Total Money on Hand).
@@ -38,16 +36,17 @@ class AccountRepository {
 
   /// Get single account by ID.
   Future<AccountsTableData?> getAccount(int id) {
-    return (_db.select(_db.accountsTable)..where((t) => t.id.equals(id)))
-        .getSingleOrNull();
+    return (_db.select(_db.accountsTable)
+      ..where((t) => t.id.equals(id))).getSingleOrNull();
   }
 
   /// Get default account (e.g. Main Bank or TnG).
   Future<AccountsTableData?> getDefaultAccount() async {
-    final defaultAcc = await (_db.select(_db.accountsTable)
-          ..where((t) => t.isDefault.equals(true))
-          ..limit(1))
-        .getSingleOrNull();
+    final defaultAcc =
+        await (_db.select(_db.accountsTable)
+              ..where((t) => t.isDefault.equals(true))
+              ..limit(1))
+            .getSingleOrNull();
     if (defaultAcc != null) return defaultAcc;
     // Fallback to first account
     return (_db.select(_db.accountsTable)..limit(1)).getSingleOrNull();
@@ -66,20 +65,25 @@ class AccountRepository {
     return _db.transaction(() async {
       if (isDefault) {
         // Clear existing default
-        await (_db.update(_db.accountsTable))
-            .write(const AccountsTableCompanion(isDefault: Value(false)));
+        await (_db.update(
+          _db.accountsTable,
+        )).write(const AccountsTableCompanion(isDefault: Value(false)));
       }
-      return _db.into(_db.accountsTable).insert(
+      final id = await _db
+          .into(_db.accountsTable)
+          .insert(
             AccountsTableCompanion.insert(
               name: name,
               type: Value(type),
-              balanceSen: Value(initialBalanceSen),
+              balanceSen: const Value(0),
               icon: Value(icon),
               colorHex: Value(colorHex),
               isDefault: Value(isDefault),
               isLiquidOnHand: Value(isLiquidOnHand),
             ),
           );
+      await setAccountBalance(id, initialBalanceSen, reason: 'Opening balance');
+      return id;
     });
   }
 
@@ -95,10 +99,12 @@ class AccountRepository {
   }) async {
     return _db.transaction(() async {
       if (isDefault) {
-        await (_db.update(_db.accountsTable))
-            .write(const AccountsTableCompanion(isDefault: Value(false)));
+        await (_db.update(
+          _db.accountsTable,
+        )).write(const AccountsTableCompanion(isDefault: Value(false)));
       }
-      final rows = await (_db.update(_db.accountsTable)..where((t) => t.id.equals(id))).write(
+      final rows = await (_db.update(_db.accountsTable)
+        ..where((t) => t.id.equals(id))).write(
         AccountsTableCompanion(
           name: Value(name),
           type: Value(type),
@@ -114,8 +120,35 @@ class AccountRepository {
   }
 
   /// Set the exact balance of an account (reconciliation).
-  Future<bool> setAccountBalance(int accountId, int newBalanceSen) async {
-    final rows = await (_db.update(_db.accountsTable)..where((t) => t.id.equals(accountId))).write(
+  Future<bool> setAccountBalance(
+    int accountId,
+    int newBalanceSen, {
+    String reason = 'Balance update',
+  }) {
+    return _db.transaction(() async {
+      final old = await getAccount(accountId);
+      if (old == null) return false;
+      await _db.customStatement(
+        'INSERT INTO balance_changes VALUES (?, ?, ?, ?, ?)',
+        [
+          accountId,
+          newBalanceSen - old.balanceSen,
+          newBalanceSen,
+          reason,
+          DateTime.now().millisecondsSinceEpoch,
+        ],
+      );
+      if (old.isLiquidOnHand) {
+        await _db.customStatement('UPDATE planning SET needs_balance=0');
+        _db.notifyUpdates({TableUpdate.onTable(_db.userProfileTable)});
+      }
+      return _writeBalance(accountId, newBalanceSen);
+    });
+  }
+
+  Future<bool> _writeBalance(int accountId, int newBalanceSen) async {
+    final rows = await (_db.update(_db.accountsTable)
+      ..where((t) => t.id.equals(accountId))).write(
       AccountsTableCompanion(
         balanceSen: Value(newBalanceSen),
         updatedAt: Value(DateTime.now()),
@@ -128,7 +161,7 @@ class AccountRepository {
   Future<void> adjustBalance(int accountId, int deltaSen) async {
     final acc = await getAccount(accountId);
     if (acc != null) {
-      await setAccountBalance(accountId, acc.balanceSen + deltaSen);
+      await _writeBalance(accountId, acc.balanceSen + deltaSen);
     }
   }
 
@@ -150,23 +183,31 @@ class AccountRepository {
     final transferDate = date ?? DateTime.now();
 
     return _db.transaction(() async {
-      final fromAcc = await (_db.select(_db.accountsTable)..where((t) => t.id.equals(fromAccountId))).getSingle();
-      await (_db.update(_db.accountsTable)..where((t) => t.id.equals(fromAccountId))).write(
+      final fromAcc =
+          await (_db.select(_db.accountsTable)
+            ..where((t) => t.id.equals(fromAccountId))).getSingle();
+      await (_db.update(_db.accountsTable)
+        ..where((t) => t.id.equals(fromAccountId))).write(
         AccountsTableCompanion(
           balanceSen: Value(fromAcc.balanceSen - amountSen),
           updatedAt: Value(DateTime.now()),
         ),
       );
 
-      final toAcc = await (_db.select(_db.accountsTable)..where((t) => t.id.equals(toAccountId))).getSingle();
-      await (_db.update(_db.accountsTable)..where((t) => t.id.equals(toAccountId))).write(
+      final toAcc =
+          await (_db.select(_db.accountsTable)
+            ..where((t) => t.id.equals(toAccountId))).getSingle();
+      await (_db.update(_db.accountsTable)
+        ..where((t) => t.id.equals(toAccountId))).write(
         AccountsTableCompanion(
           balanceSen: Value(toAcc.balanceSen + amountSen),
           updatedAt: Value(DateTime.now()),
         ),
       );
 
-      return _db.into(_db.accountTransfersTable).insert(
+      return _db
+          .into(_db.accountTransfersTable)
+          .insert(
             AccountTransfersTableCompanion.insert(
               fromAccountId: fromAccountId,
               toAccountId: toAccountId,
@@ -181,27 +222,33 @@ class AccountRepository {
   /// Delete a transfer and refund the moved balances.
   Future<void> deleteTransfer(int transferId) async {
     return _db.transaction(() async {
-      final transfer = await (_db.select(_db.accountTransfersTable)..where((t) => t.id.equals(transferId))).getSingleOrNull();
+      final transfer =
+          await (_db.select(_db.accountTransfersTable)
+            ..where((t) => t.id.equals(transferId))).getSingleOrNull();
       if (transfer == null) return;
 
       final fromAcc = await getAccount(transfer.fromAccountId);
       if (fromAcc != null) {
-        await setAccountBalance(fromAcc.id, fromAcc.balanceSen + transfer.amountSen);
+        await _writeBalance(
+          fromAcc.id,
+          fromAcc.balanceSen + transfer.amountSen,
+        );
       }
       final toAcc = await getAccount(transfer.toAccountId);
       if (toAcc != null) {
-        await setAccountBalance(toAcc.id, toAcc.balanceSen - transfer.amountSen);
+        await _writeBalance(toAcc.id, toAcc.balanceSen - transfer.amountSen);
       }
 
-      await (_db.delete(_db.accountTransfersTable)..where((t) => t.id.equals(transferId))).go();
+      await (_db.delete(_db.accountTransfersTable)
+        ..where((t) => t.id.equals(transferId))).go();
     });
   }
 
   /// Watch recent transfers with accounts joined.
-  Stream<List<TransferWithAccounts>> watchRecentTransfers({int limit = 50}) {
+  Stream<List<TransferWithAccounts>> watchRecentTransfers({int? limit = 50}) {
     final query = _db.select(_db.accountTransfersTable)
-      ..orderBy([(t) => OrderingTerm.desc(t.date)])
-      ..limit(limit);
+      ..orderBy([(t) => OrderingTerm.desc(t.date)]);
+    if (limit != null) query.limit(limit);
 
     return query.watch().asyncMap((transfers) async {
       final accounts = await getAccounts();
@@ -219,6 +266,23 @@ class AccountRepository {
 
   /// Delete account by ID.
   Future<int> deleteAccount(int id) async {
-    return (_db.delete(_db.accountsTable)..where((t) => t.id.equals(id))).go();
+    return _db.transaction(() async {
+      final linked =
+          await _db
+              .customSelect(
+                'SELECT 1 FROM expenses WHERE account_id=? UNION ALL SELECT 1 FROM account_transfers WHERE from_account_id=? OR to_account_id=? UNION ALL SELECT 1 FROM account_inflows WHERE account_id=? LIMIT 1',
+                variables: List.generate(4, (_) => Variable.withInt(id)),
+              )
+              .get();
+      if (linked.isNotEmpty) {
+        throw StateError('Account has a transaction history');
+      }
+      await _db.customStatement(
+        'DELETE FROM balance_changes WHERE account_id=?',
+        [id],
+      );
+      return (_db.delete(_db.accountsTable)
+        ..where((t) => t.id.equals(id))).go();
+    });
   }
 }

@@ -51,7 +51,8 @@ class AllocationResult {
   final Money netSalary;
   final Money totalCommitments;
   final BudgetBucket needs; // 40% (or expanded if commitments > 40%)
-  final BudgetBucket wants; // 30% (compressed if commitments exceed standard 40%)
+  final BudgetBucket
+  wants; // 30% (compressed if commitments exceed standard 40%)
   final BudgetBucket savings; // 20%
   final BudgetBucket giving; // 10% (Charity)
 
@@ -176,6 +177,7 @@ abstract final class AllocationEngine {
   static AllocationResult calculate({
     required Money netSalary,
     required Money totalCommitments,
+    Money? debtPayments,
     EmploymentType employmentType = EmploymentType.fullTime,
     AllocationPreset? targetPreset,
   }) {
@@ -184,7 +186,7 @@ abstract final class AllocationEngine {
     }
 
     final preset = targetPreset ?? AllocationPreset.forType(employmentType);
-    final double dsr = totalCommitments.sen / netSalary.sen;
+    final double dsr = (debtPayments ?? totalCommitments).sen / netSalary.sen;
     final DsrStatus status = _evaluateDsrStatus(dsr);
     final List<String> warnings = [];
 
@@ -214,13 +216,15 @@ abstract final class AllocationEngine {
         savingsRatio = remainingProportion > 0 ? remainingProportion : 0.0;
         givingRatio = 0.0;
         warnings.add(
-          'Critical Debt Level: DSR is ${(dsr * 100).toStringAsFixed(1)}%. Non-essential spending suspended.',
+          'Fixed costs use ${(commitmentRatio * 100).toStringAsFixed(1)}% of income. Non-essential spending suspended.',
         );
       } else if (remainingProportion < 0.60) {
         // High debt: Compress Wants first to protect Savings and Giving
         // Keep Giving at its preset share if possible
         givingRatio =
-            remainingProportion > 0.20 ? preset.giving : (remainingProportion * 0.3);
+            remainingProportion > 0.20
+                ? preset.giving
+                : (remainingProportion * 0.3);
         // Keep minimum savings floor of 10%
         final double remainingForSavingsAndWants =
             remainingProportion - givingRatio;
@@ -244,7 +248,11 @@ abstract final class AllocationEngine {
     final Money savingsAmount = netSalary.scale(savingsRatio);
     final Money givingAmount = netSalary.scale(givingRatio);
 
-    final String advice = _generateAdvice(dsr, status, totalCommitments);
+    final String advice = _generateAdvice(
+      dsr,
+      status,
+      debtPayments ?? totalCommitments,
+    );
 
     return AllocationResult(
       netSalary: netSalary,
@@ -346,7 +354,8 @@ abstract final class AllocationEngine {
       dsrRatio: 0.0,
       dsrStatus: DsrStatus.healthy,
       warnings: const ['No net income entered yet.'],
-      advice: 'Enter your monthly salary to generate your customized 40/30/20/10 budget.',
+      advice:
+          'Enter your monthly salary to generate your customized 40/30/20/10 budget.',
     );
   }
 }

@@ -80,6 +80,7 @@ class _AffordabilitySimulatorSheetState
           final simulatedAllocation = AllocationEngine.calculate(
             netSalary: netSalary,
             totalCommitments: simulatedTotalCommitments,
+            debtPayments: Money(state.budget.debt + proposedSen),
             employmentType: state.employmentType,
             targetPreset: AllocationPreset.getPreset(
               presetKey: profile.budgetPreset,
@@ -105,10 +106,14 @@ class _AffordabilitySimulatorSheetState
 
           final simulatedSafe = SafeToSpendCalculator.calculate(
             remainingFlexibleBudget: remainingSimulatedFlexible,
-            unpaidCommitmentsBeforePayday: const Money(0),
+            cycle: state.cycle,
+            unpaidCommitmentsBeforePayday: Money(
+              state.budget.reserved + proposedSen,
+            ),
             currentDate: DateTime.now(),
             paydayDayOfMonth: profile.paydayDayOfMonth,
-            liquidOnHand: state.totalLiquidOnHand,
+            liquidOnHand:
+                state.planning.needsBalance ? null : state.totalLiquidOnHand,
             workdaysOnly: profile.workdaysOnlySafeToSpend,
           );
 

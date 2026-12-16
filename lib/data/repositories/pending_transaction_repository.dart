@@ -422,6 +422,39 @@ class PendingTransactionRepository {
     _changed('pending_transactions');
   });
 
+  Future<void> matchExpense(
+    PendingTransactionData alert,
+    int account,
+    int expense,
+  ) => _approve(alert.id, alert.amountSen, (item) async {
+    final e =
+        await (_db.select(_db.expensesTable)
+          ..where((e) => e.id.equals(expense))).getSingle();
+    if (e.amountSen != item.amountSen ||
+        e.accountId != account ||
+        e.date.difference(item.detectedAt).abs() > const Duration(hours: 24)) {
+      throw StateError('Check the account, amount and date');
+    }
+    await _db.customStatement('INSERT INTO alert_matches VALUES (?,?)', [
+      item.id,
+      expense,
+    ]);
+  });
+
+  Future<void> undoMatch(int id) => _db.transaction(() async {
+    final removed = await _db.customUpdate(
+      'DELETE FROM alert_matches WHERE pending_id=?',
+      variables: [Variable.withInt(id)],
+    );
+    if (removed == 1) {
+      await _db.customStatement(
+        "UPDATE pending_transactions SET status='pending',resolved_at=NULL WHERE id=?",
+        [id],
+      );
+      _changed('pending_transactions');
+    }
+  });
+
   Future<void> approveAsExpense({
     required int pendingId,
     required int amountSen,

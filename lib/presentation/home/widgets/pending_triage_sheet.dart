@@ -268,13 +268,30 @@ class _TransactionFormState extends ConsumerState<_TransactionForm> {
               )
               .id;
     }
+    final matches =
+        ref
+            .watch(allExpensesStreamProvider)
+            .value
+            ?.where(
+              (e) =>
+                  expense &&
+                  item != null &&
+                  _account != null &&
+                  e.expense.accountId == _account &&
+                  e.expense.amountSen == item.amountSen &&
+                  e.expense.date.difference(item.detectedAt).abs() <=
+                      const Duration(hours: 24),
+            )
+            .toList() ??
+        [];
     final canSave =
         accountsAsync.hasValue &&
         (!expense || (categories.isNotEmpty && profile.hasValue)) &&
         (expense || accounts.isNotEmpty) &&
         (!transfer || _destination != null);
     final action = switch (_direction) {
-      DetectedDirection.expense => 'Confirm $amount',
+      DetectedDirection.expense =>
+        matches.isEmpty ? 'Confirm $amount' : 'Separate purchase · $amount',
       DetectedDirection.transfer => 'Confirm transfer',
       DetectedDirection.income => item == null ? 'Add money in' : 'Add $amount',
     };
@@ -400,6 +417,53 @@ class _TransactionFormState extends ConsumerState<_TransactionForm> {
                           ),
                         ),
                         if (expense && item != null) ...[
+                          for (final match in matches)
+                            ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              title: Text(
+                                'Already logged · ${match.expense.note ?? match.category.name}',
+                              ),
+                              subtitle: Text(
+                                '${DateFormat('d MMM HH:mm').format(match.expense.date)} · Link without another debit',
+                              ),
+                              enabled: !_saving,
+                              onTap: () async {
+                                final repo = ref.read(
+                                  pendingTransactionRepositoryProvider,
+                                );
+                                final messenger = ScaffoldMessenger.of(context);
+                                setState(() => _saving = true);
+                                try {
+                                  await repo.matchExpense(
+                                    item,
+                                    _account!,
+                                    match.expense.id,
+                                  );
+                                  if (messenger.mounted) {
+                                    messenger.showSnackBar(
+                                      SnackBar(
+                                        content: const Text(
+                                          'Linked existing expense',
+                                        ),
+                                        action: SnackBarAction(
+                                          label: 'Undo',
+                                          onPressed:
+                                              () => repo.undoMatch(item.id),
+                                        ),
+                                      ),
+                                    );
+                                  }
+                                } catch (_) {
+                                  if (mounted) {
+                                    setState(() {
+                                      _saving = false;
+                                      _error =
+                                          'Check the entry. It may already be linked.';
+                                    });
+                                  }
+                                }
+                              },
+                            ),
                           if (profile.hasValue &&
                               profile.value?.employmentType != 'intern')
                             _taxPreview(item),

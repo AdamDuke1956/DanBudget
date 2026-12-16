@@ -51,9 +51,11 @@ class _AddCommitmentSheetState extends ConsumerState<AddCommitmentSheet> {
   final _remainingTenureMonthsController = TextEditingController(text: '12');
   final _dueDayController = TextEditingController(text: '10');
 
-  String _selectedType = 'spaylater';
+  String _selectedType = 'other';
 
   static const _commitmentTypes = [
+    {'type': 'bill', 'label': 'Recurring bill'},
+    {'type': 'other', 'label': 'Other loan'},
     {'type': 'spaylater', 'label': 'SPayLater'},
     {'type': 'ptptn', 'label': 'PTPTN'},
     {'type': 'mara', 'label': 'Pinjaman MARA'},
@@ -61,7 +63,6 @@ class _AddCommitmentSheetState extends ConsumerState<AddCommitmentSheet> {
     {'type': 'sloan', 'label': 'Shopee SLoan'},
     {'type': 'credit_card', 'label': 'Credit Card'},
     {'type': 'personal_loan', 'label': 'Personal Loan'},
-    {'type': 'other', 'label': 'Other'},
   ];
 
   @override
@@ -109,7 +110,8 @@ class _AddCommitmentSheetState extends ConsumerState<AddCommitmentSheet> {
     final monthlyRinggit =
         double.tryParse(_monthlyPaymentController.text.trim()) ?? 0;
 
-    if (monthlyRinggit <= 0) {
+    final bill = _selectedType == "bill";
+    if (!monthlyRinggit.isFinite || monthlyRinggit <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Please enter a valid monthly installment amount'),
@@ -143,6 +145,31 @@ class _AddCommitmentSheetState extends ConsumerState<AddCommitmentSheet> {
                 ? widget.existingCommitment!.remainingAmountSen
                 : totalSen);
 
+    if (widget.isEditing && bill && widget.existingCommitment!.type != 'bill') {
+      final accepted = await showDialog<bool>(
+        context: context,
+        builder:
+            (context) => AlertDialog(
+              scrollable: true,
+              title: const Text('Convert to a recurring bill?'),
+              content: const Text(
+                'Remove the loan balance and term from debt totals. Keep past payments and reserve this cost each cycle.',
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Cancel'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(context, true),
+                  child: const Text('Convert'),
+                ),
+              ],
+            ),
+      );
+      if (!mounted || accepted != true) return;
+    }
+
     if (widget.isEditing) {
       await ref
           .read(commitmentRepositoryProvider)
@@ -150,13 +177,13 @@ class _AddCommitmentSheetState extends ConsumerState<AddCommitmentSheet> {
             id: widget.existingCommitment!.id,
             title: title,
             type: _selectedType,
-            totalAmountSen: totalSen,
+            totalAmountSen: bill ? 0 : totalSen,
             monthlyPaymentSen: monthlySen,
-            remainingAmountSen: remainingSen,
+            remainingAmountSen: bill ? 0 : remainingSen,
             totalTenureMonths: tenureMonths,
             remainingTenureMonths: remainingTenure,
             dueDayOfMonth: dueDay,
-            isActive: remainingSen > 0 && remainingTenure > 0,
+            isActive: bill || (remainingSen > 0 && remainingTenure > 0),
           );
     } else {
       await ref
@@ -164,9 +191,9 @@ class _AddCommitmentSheetState extends ConsumerState<AddCommitmentSheet> {
           .addCommitment(
             title: title,
             type: _selectedType,
-            totalAmountSen: totalSen,
+            totalAmountSen: bill ? 0 : totalSen,
             monthlyPaymentSen: monthlySen,
-            remainingAmountSen: totalSen,
+            remainingAmountSen: bill ? 0 : totalSen,
             totalTenureMonths: tenureMonths,
             remainingTenureMonths: tenureMonths,
             dueDayOfMonth: dueDay,
@@ -380,82 +407,84 @@ class _AddCommitmentSheetState extends ConsumerState<AddCommitmentSheet> {
             ),
             const SizedBox(height: 12),
 
-            TextField(
-              controller: _totalAmountController,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              style: TextStyle(color: AppColors.textPrimary),
-              decoration: _inputDecoration(
-                hint: 'e.g. 3000.00',
-                label: 'Total Loan / Original Principal (RM)',
-                icon: Icons.account_balance_rounded,
-                prefixText: 'RM ',
-              ),
-            ),
-            const SizedBox(height: 12),
-
-            if (widget.isEditing) ...[
+            if (_selectedType != 'bill') ...[
               TextField(
-                controller: _remainingAmountController,
+                controller: _totalAmountController,
                 keyboardType: const TextInputType.numberWithOptions(
                   decimal: true,
                 ),
                 style: TextStyle(color: AppColors.textPrimary),
                 decoration: _inputDecoration(
-                  hint: 'e.g. 1500.00',
-                  label: 'Current Remaining Balance (RM)',
-                  icon: Icons.price_change_rounded,
+                  hint: 'e.g. 3000.00',
+                  label: 'Total Loan / Original Principal (RM)',
+                  icon: Icons.account_balance_rounded,
                   prefixText: 'RM ',
                 ),
               ),
               const SizedBox(height: 12),
-            ],
 
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _tenureMonthsController,
-                    keyboardType: TextInputType.number,
-                    style: TextStyle(color: AppColors.textPrimary),
-                    decoration: _inputDecoration(
-                      hint: '12',
-                      label: 'Total Tenure (Mo)',
-                      icon: Icons.timelapse_rounded,
-                    ),
+              if (widget.isEditing) ...[
+                TextField(
+                  controller: _remainingAmountController,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  style: TextStyle(color: AppColors.textPrimary),
+                  decoration: _inputDecoration(
+                    hint: 'e.g. 1500.00',
+                    label: 'Current Remaining Balance (RM)',
+                    icon: Icons.price_change_rounded,
+                    prefixText: 'RM ',
                   ),
                 ),
-                const SizedBox(width: 12),
-                if (widget.isEditing)
+                const SizedBox(height: 12),
+              ],
+
+              Row(
+                children: [
                   Expanded(
                     child: TextField(
-                      controller: _remainingTenureMonthsController,
+                      controller: _tenureMonthsController,
                       keyboardType: TextInputType.number,
                       style: TextStyle(color: AppColors.textPrimary),
                       decoration: _inputDecoration(
-                        hint: '6',
-                        label: 'Months Left',
-                        icon: Icons.hourglass_bottom_rounded,
-                      ),
-                    ),
-                  )
-                else
-                  Expanded(
-                    child: TextField(
-                      controller: _dueDayController,
-                      keyboardType: TextInputType.number,
-                      style: TextStyle(color: AppColors.textPrimary),
-                      decoration: _inputDecoration(
-                        hint: '10',
-                        label: 'Due Day (1-28)',
-                        icon: Icons.event_rounded,
+                        hint: '12',
+                        label: 'Total Tenure (Mo)',
+                        icon: Icons.timelapse_rounded,
                       ),
                     ),
                   ),
-              ],
-            ),
-            if (widget.isEditing) ...[
+                  const SizedBox(width: 12),
+                  if (widget.isEditing)
+                    Expanded(
+                      child: TextField(
+                        controller: _remainingTenureMonthsController,
+                        keyboardType: TextInputType.number,
+                        style: TextStyle(color: AppColors.textPrimary),
+                        decoration: _inputDecoration(
+                          hint: '6',
+                          label: 'Months Left',
+                          icon: Icons.hourglass_bottom_rounded,
+                        ),
+                      ),
+                    )
+                  else
+                    Expanded(
+                      child: TextField(
+                        controller: _dueDayController,
+                        keyboardType: TextInputType.number,
+                        style: TextStyle(color: AppColors.textPrimary),
+                        decoration: _inputDecoration(
+                          hint: '10',
+                          label: 'Due Day (1-28)',
+                          icon: Icons.event_rounded,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+            if (widget.isEditing || _selectedType == 'bill') ...[
               const SizedBox(height: 12),
               TextField(
                 controller: _dueDayController,

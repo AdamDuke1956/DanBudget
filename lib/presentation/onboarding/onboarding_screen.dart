@@ -43,13 +43,14 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   /// True once the user typed / tapped an amount, so we stop overwriting it
   /// with the default when they switch employment type.
   bool _incomeEdited = false;
-  bool _startersTouched = false;
+  final _opening = TextEditingController();
   final Set<String> _starterIds = {};
 
   @override
   void dispose() {
     _pageController.dispose();
     _nameController.dispose();
+    _opening.dispose();
     _incomeController.dispose();
     super.dispose();
   }
@@ -86,11 +87,6 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       if (!_incomeEdited) {
         _incomeController.text = type.isIntern ? '900' : '3000';
       }
-      if (!_startersTouched) {
-        _starterIds
-          ..clear()
-          ..addAll(type.isIntern ? {'my50'} : <String>{});
-      }
     });
   }
 
@@ -105,7 +101,6 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 
   void _onStarterToggled(String id) {
     setState(() {
-      _startersTouched = true;
       if (!_starterIds.add(id)) _starterIds.remove(id);
     });
   }
@@ -142,6 +137,15 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     final type = _employmentType;
     if (type == null) return;
 
+    final opening = Money.tryParse(_opening.text);
+    if (_opening.text.trim().isNotEmpty && opening == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Enter a valid balance or leave it blank.'),
+        ),
+      );
+      return;
+    }
     setState(() => _saving = true);
     HapticFeedback.mediumImpact();
 
@@ -154,6 +158,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
             incomeSen: Money.fromRinggit(_incomeRinggit).sen,
             paydayDayOfMonth: _payday,
             epfRate: _epfRate,
+            openingBalanceSen: opening?.sen,
             starterCommitments:
                 kStarterOptions
                     .where((o) => _starterIds.contains(o.id))
@@ -219,6 +224,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                         ),
                         _StepPage(
                           child: PaydayStep(
+                            opening: _opening,
                             employmentType:
                                 _employmentType ?? EmploymentType.intern,
                             netIncome: _netIncome,

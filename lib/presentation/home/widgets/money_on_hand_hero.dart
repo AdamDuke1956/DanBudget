@@ -34,7 +34,7 @@ class MoneyOnHandHero extends StatelessWidget {
             scrollable: true,
             title: const Text('Money on hand'),
             content: const Text(
-              'This total includes accounts marked as available cash. Reconcile to match a balance to your bank or wallet. A transfer moves money between accounts without recording an expense.',
+              'This total includes accounts marked as available cash. Update balance to match a balance to your bank or wallet. A transfer moves money between accounts without recording an expense.',
             ),
             actions: [
               TextButton(
@@ -113,7 +113,7 @@ class MoneyOnHandHero extends StatelessWidget {
               if (accounts.isNotEmpty)
                 TextButton(
                   onPressed: () => QuickAdjustBalanceSheet.show(context),
-                  child: const Text('Reconcile'),
+                  child: const Text('Update balance'),
                 ),
               if (accounts.length >= 2)
                 TextButton(

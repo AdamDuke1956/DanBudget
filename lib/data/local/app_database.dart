@@ -13,21 +13,23 @@ import 'default_seeds.dart';
 
 part 'app_database.g.dart';
 
-@DriftDatabase(tables: [
-  UserProfileTable,
-  ExpenseCategoriesTable,
-  ExpensesTable,
-  CommitmentsTable,
-  ChecklistItemsTable,
-  AccountsTable,
-  AccountTransfersTable,
-  DailySpendingPlansTable,
-])
+@DriftDatabase(
+  tables: [
+    UserProfileTable,
+    ExpenseCategoriesTable,
+    ExpensesTable,
+    CommitmentsTable,
+    ChecklistItemsTable,
+    AccountsTable,
+    AccountTransfersTable,
+    DailySpendingPlansTable,
+  ],
+)
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? e]) : super(e ?? _openConnection());
 
   @override
-  int get schemaVersion => 8;
+  int get schemaVersion => 9;
 
   static QueryExecutor _openConnection() {
     return driftDatabase(name: 'danbudget_db');
@@ -171,10 +173,22 @@ class AppDatabase extends _$AppDatabase {
         if (from < 3) {
           // v2 -> v3: adjustable budget preset & custom ratios
           await m.addColumn(userProfileTable, userProfileTable.budgetPreset);
-          await m.addColumn(userProfileTable, userProfileTable.customNeedsRatio);
-          await m.addColumn(userProfileTable, userProfileTable.customWantsRatio);
-          await m.addColumn(userProfileTable, userProfileTable.customSavingsRatio);
-          await m.addColumn(userProfileTable, userProfileTable.customGivingRatio);
+          await m.addColumn(
+            userProfileTable,
+            userProfileTable.customNeedsRatio,
+          );
+          await m.addColumn(
+            userProfileTable,
+            userProfileTable.customWantsRatio,
+          );
+          await m.addColumn(
+            userProfileTable,
+            userProfileTable.customSavingsRatio,
+          );
+          await m.addColumn(
+            userProfileTable,
+            userProfileTable.customGivingRatio,
+          );
         }
         if (from < 4) {
           // v3 -> v4: Accounts & Transfers for Money on Hand tracking
@@ -188,19 +202,28 @@ class AppDatabase extends _$AppDatabase {
         if (from < 5) {
           // v4 -> v5: Rename giving category to Charity
           await (update(expenseCategoriesTable)
-                ..where((tbl) => tbl.id.equals('giving')))
-              .write(
-            const ExpenseCategoriesTableCompanion(
-              name: Value('Charity'),
-            ),
+            ..where((tbl) => tbl.id.equals('giving'))).write(
+            const ExpenseCategoriesTableCompanion(name: Value('Charity')),
           );
         }
         if (from < 6) {
           // v5 -> v6: Checklist target dates, Daily spending plans, and Workday settings
-          await m.addColumn(checklistItemsTable, checklistItemsTable.targetDate);
-          await m.addColumn(userProfileTable, userProfileTable.workdaysOnlySafeToSpend);
-          await m.addColumn(userProfileTable, userProfileTable.defaultWorkdayTargetSen);
-          await m.addColumn(userProfileTable, userProfileTable.defaultWeekendTargetSen);
+          await m.addColumn(
+            checklistItemsTable,
+            checklistItemsTable.targetDate,
+          );
+          await m.addColumn(
+            userProfileTable,
+            userProfileTable.workdaysOnlySafeToSpend,
+          );
+          await m.addColumn(
+            userProfileTable,
+            userProfileTable.defaultWorkdayTargetSen,
+          );
+          await m.addColumn(
+            userProfileTable,
+            userProfileTable.defaultWeekendTargetSen,
+          );
           await m.createTable(dailySpendingPlansTable);
         }
         if (from < 7) {
@@ -214,16 +237,39 @@ class AppDatabase extends _$AppDatabase {
       beforeOpen: (details) async {
         await ensureTaxTables();
         await ensureAutomationTables();
-        // Ensure legacy category names are synchronized to Charity
-        await (update(expenseCategoriesTable)
-              ..where((tbl) =>
-                  tbl.id.equals('giving') &
-                  tbl.name.isNotValue('Charity')))
-            .write(
-          const ExpenseCategoriesTableCompanion(
-            name: Value('Charity'),
-          ),
+        await customStatement(
+          'CREATE TABLE IF NOT EXISTS backup_status (id INTEGER PRIMARY KEY, saved INTEGER NOT NULL)',
         );
+        await customStatement('''CREATE TABLE IF NOT EXISTS planning (
+          id INTEGER PRIMARY KEY CHECK (id=1), needs_balance INTEGER NOT NULL DEFAULT 0,
+          savings_target INTEGER, savings_updated INTEGER, regular_date INTEGER, moved_date INTEGER
+        )''');
+        await customStatement('INSERT OR IGNORE INTO planning (id) VALUES (1)');
+        await customStatement('''CREATE TABLE IF NOT EXISTS payment_history (
+          expense_id INTEGER PRIMARY KEY, months_before INTEGER NOT NULL,
+          balance_before INTEGER NOT NULL, months_after INTEGER NOT NULL
+        )''');
+        await customStatement('''CREATE TABLE IF NOT EXISTS balance_changes (
+          account_id INTEGER NOT NULL, delta INTEGER NOT NULL, balance INTEGER NOT NULL,
+          reason TEXT NOT NULL, recorded INTEGER NOT NULL
+        )''');
+        await customStatement('''CREATE TABLE IF NOT EXISTS cycle_dues (
+          start INTEGER NOT NULL, commitment_id INTEGER NOT NULL, scheduled INTEGER NOT NULL,
+          PRIMARY KEY (start,commitment_id)
+        )''');
+        await customStatement('''CREATE TABLE IF NOT EXISTS cycle_plans (
+          start INTEGER PRIMARY KEY, flexible INTEGER NOT NULL, category TEXT, amount INTEGER
+        )''');
+        await customStatement(
+          'CREATE TABLE IF NOT EXISTS refund_links (inflow_id INTEGER PRIMARY KEY,expense_id INTEGER NOT NULL)',
+        );
+        await customStatement('''CREATE TABLE IF NOT EXISTS alert_matches (
+          pending_id INTEGER PRIMARY KEY, expense_id INTEGER UNIQUE NOT NULL
+        )''');
+        // Ensure legacy category names are synchronized to Charity
+        await (update(expenseCategoriesTable)..where(
+          (tbl) => tbl.id.equals('giving') & tbl.name.isNotValue('Charity'),
+        )).write(const ExpenseCategoriesTableCompanion(name: Value('Charity')));
       },
     );
   }

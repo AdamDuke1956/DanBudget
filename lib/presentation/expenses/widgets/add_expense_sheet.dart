@@ -1,3 +1,4 @@
+import 'payment_review.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -30,6 +31,7 @@ class AddExpenseSheet extends ConsumerStatefulWidget {
   }
 
   static Future<void> edit(BuildContext context, ExpenseWithCategory item) {
+    if (item.expense.isCommitmentPayment) return reviewPayment(context, item);
     return showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -114,6 +116,14 @@ class _AddExpenseSheetState extends ConsumerState<AddExpenseSheet> {
 
   Future<void> _saveExpense() async {
     if (_saving) return;
+    if (_selectedDate.isAfter(DateTime.now())) {
+      setState(
+        () =>
+            _error =
+                'Choose today or earlier. Plan future spending in Calendar.',
+      );
+      return;
+    }
     final amount = Money.tryParse(_amountController.text);
     if (amount == null || amount.sen <= 0) {
       setState(() => _error = 'Enter an amount greater than zero.');
@@ -134,7 +144,41 @@ class _AddExpenseSheetState extends ConsumerState<AddExpenseSheet> {
         widget.isEditing ? 'Changes saved' : 'Logged ${amount.formatted}';
     try {
       if (widget.isEditing) {
+        var syncReceipt = false;
+        final linked = await repo.hasLinkedClaim(
+          widget.existingExpense!.expense.id,
+        );
+        if (!mounted) return;
+        if (linked) {
+          final choice = await showDialog<bool>(
+            context: context,
+            builder:
+                (context) => AlertDialog(
+                  scrollable: true,
+                  title: const Text('Update linked receipt?'),
+                  content: Text(
+                    'Set the linked amount to ${amount.formatted} for ${DateFormat("d MMM yyyy").format(_selectedDate)}. Check its category in Income tax.',
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(context, false),
+                      child: const Text('Keep separate'),
+                    ),
+                    FilledButton(
+                      onPressed: () => Navigator.pop(context, true),
+                      child: const Text('Update receipt'),
+                    ),
+                  ],
+                ),
+          );
+          if (choice == null) {
+            if (mounted) setState(() => _saving = false);
+            return;
+          }
+          syncReceipt = choice;
+        }
         final updated = await repo.updateExpense(
+          syncReceipt: syncReceipt,
           id: widget.existingExpense!.expense.id,
           amountSen: amount.sen,
           categoryId: _selectedCategoryId,
@@ -143,6 +187,7 @@ class _AddExpenseSheetState extends ConsumerState<AddExpenseSheet> {
           accountId: _selectedAccountId,
         );
         if (!updated) throw StateError('Expense missing');
+        if (linked) taxRepo.notifyChanged();
       } else {
         final id = await repo.addExpense(
           amountSen: amount.sen,
@@ -191,12 +236,12 @@ class _AddExpenseSheetState extends ConsumerState<AddExpenseSheet> {
   Future<void> _pickDate() async {
     final now = DateTime.now();
     final start = now.subtract(const Duration(days: 365));
-    final end = now.add(const Duration(days: 7));
+    final end = now;
     final picked = await showDatePicker(
       context: context,
-      initialDate: _selectedDate,
+      initialDate: _selectedDate.isAfter(end) ? end : _selectedDate,
       firstDate: _selectedDate.isBefore(start) ? _selectedDate : start,
-      lastDate: _selectedDate.isAfter(end) ? _selectedDate : end,
+      lastDate: end,
     );
     if (mounted && picked != null) setState(() => _selectedDate = picked);
   }
