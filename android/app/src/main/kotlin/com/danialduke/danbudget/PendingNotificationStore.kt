@@ -30,6 +30,8 @@ object PendingNotificationStore {
 
     private const val QUEUE = "queue"
     private const val IN_FLIGHT = "in_flight"
+    private const val SEEN = "recent_posts"
+    private const val ENABLED_SINCE = "enabled_since"
     private val whitespace = Regex("\\s+")
 
     private fun prefs(context: Context) =
@@ -42,8 +44,16 @@ object PendingNotificationStore {
     fun isCaptureEnabled(context: Context) = prefs(context).getBoolean("capture_enabled", false)
 
     @Synchronized
-    fun setCaptureEnabled(context: Context, enabled: Boolean) =
-        prefs(context).edit().putBoolean("capture_enabled", enabled).commit()
+    fun setCaptureEnabled(context: Context, enabled: Boolean): Boolean {
+        val editor = prefs(context).edit().putBoolean("capture_enabled", enabled)
+        if (enabled && !isCaptureEnabled(context)) {
+            editor.putLong(ENABLED_SINCE, System.currentTimeMillis())
+        }
+        return editor.commit()
+    }
+
+    // Existing installations that already opted in have no start timestamp.
+    fun enabledSince(context: Context) = prefs(context).getLong(ENABLED_SINCE, 0L)
 
     @Synchronized
     fun enqueue(
@@ -56,8 +66,13 @@ object PendingNotificationStore {
     ): Boolean {
         if (packageName !in ALLOWED_PACKAGES || (title.isBlank() && text.isBlank())) return false
         val storage = prefs(context)
-        val queue = JSONArray(storage.getString(QUEUE, "[]"))
         val normalized = normalize(title, text)
+        // Reconnecting replays active posts, including already reviewed reload
+        // pairs. Remember the post fingerprints independently of the queue.
+        val fingerprint = "$timestampMs:$packageName:${normalized.hashCode()}"
+        val seen = storage.getStringSet(SEEN, emptySet()).orEmpty()
+        if (!sample && (!isCaptureEnabled(context) || fingerprint in seen)) return false
+        val queue = JSONArray(storage.getString(QUEUE, "[]"))
         for (index in 0 until queue.length()) {
             val item = queue.getJSONObject(index)
             if (item.getString("id").startsWith("sample:") == sample &&
@@ -75,7 +90,11 @@ object PendingNotificationStore {
             put("timestampMs", timestampMs)
         })
         while (queue.length() > 200) queue.remove(0)
-        return storage.edit().putString(QUEUE, queue.toString()).commit()
+        val editor = storage.edit().putString(QUEUE, queue.toString())
+        if (!sample) {
+            editor.putStringSet(SEEN, (seen + fingerprint).sortedDescending().take(200).toSet())
+        }
+        return editor.commit()
     }
 
     @Synchronized

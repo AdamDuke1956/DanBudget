@@ -5,6 +5,7 @@ import 'core/theme/app_colors.dart';
 import 'core/theme/app_theme.dart';
 import 'data/providers/automation_providers.dart';
 import 'data/providers/database_providers.dart';
+import 'data/services/notification_capture_service.dart';
 import 'presentation/home/home_screen.dart';
 import 'presentation/expenses/expenses_screen.dart';
 import 'presentation/onboarding/onboarding_screen.dart';
@@ -101,11 +102,19 @@ class AppShell extends ConsumerStatefulWidget {
 class _AppShellState extends ConsumerState<AppShell>
     with WidgetsBindingObserver {
   int _index = 0;
+  late final NotificationCaptureService _capture;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _capture = ref.read(notificationCaptureServiceProvider);
+    _capture.setChangeHandler(() {
+      if (mounted &&
+          WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+        ref.read(notificationSyncControllerProvider.notifier).syncNow();
+      }
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         ref.read(notificationSyncControllerProvider.notifier).syncNow();
@@ -122,6 +131,7 @@ class _AppShellState extends ConsumerState<AppShell>
 
   @override
   void dispose() {
+    _capture.setChangeHandler(null);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }

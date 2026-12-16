@@ -66,7 +66,8 @@ class _PendingTriageSheetState extends ConsumerState<PendingTriageSheet> {
             }
             _currentId = item.id;
             return _TransactionForm(
-              key: ValueKey(item.id),
+              // A second notification can turn a pending payment into a transfer.
+              key: ValueKey((item.id, item.direction)),
               item: item,
               progress:
                   '${_sessionIds.length - remaining.length + 1} of ${_sessionIds.length}',

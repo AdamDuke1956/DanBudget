@@ -20,6 +20,7 @@ class _NotificationSettingsState extends ConsumerState<NotificationSettings>
     with WidgetsBindingObserver {
   bool _enabled = false;
   bool _granted = false;
+  bool _connected = false;
   bool _unrestricted = false;
   bool _busy = false;
   bool _loaded = false;
@@ -47,11 +48,13 @@ class _NotificationSettingsState extends ConsumerState<NotificationSettings>
     if (!service.isSupportedPlatform) return;
     final enabled = await service.isCaptureEnabled();
     final granted = await service.isPermissionGranted();
+    final connected = await service.isListenerConnected();
     final unrestricted = await service.isBatteryOptimizationIgnored();
     if (!mounted) return;
     setState(() {
       _enabled = enabled;
       _granted = granted;
+      _connected = connected;
       _unrestricted = unrestricted;
       _loaded = true;
     });
@@ -131,11 +134,11 @@ class _NotificationSettingsState extends ConsumerState<NotificationSettings>
         text: sample.text,
         timestamp: timestamp,
       );
-      if (sample.reloadPair) {
+      if (sample.receipt case final receipt?) {
         await service.injectSampleNotification(
-          packageName: _tng,
-          title: "Touch 'n Go eWallet",
-          text: 'Reload of RM 100.00 successful',
+          packageName: receipt.packageName,
+          title: receipt.title,
+          text: receipt.text,
           timestamp: timestamp,
         );
       }
@@ -170,6 +173,9 @@ class _NotificationSettingsState extends ConsumerState<NotificationSettings>
       );
     }
     final colors = AppColors.of(context);
+    ref.listen(notificationSyncControllerProvider, (_, next) {
+      if (!next.isLoading) _refresh();
+    });
     final rules = ref.watch(merchantRulesStreamProvider);
     return SurfaceCard(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -180,7 +186,7 @@ class _NotificationSettingsState extends ConsumerState<NotificationSettings>
             contentPadding: EdgeInsets.zero,
             title: const Text('Detect bank & e-wallet notifications'),
             subtitle: const Text(
-              'Review payments on Home. Notifications stay on this device.',
+              'Review transactions on Home. There’s no confirmation deadline. Notifications stay on this device.',
             ),
             value: _enabled,
             onChanged: _loaded && !_busy ? _toggle : null,
@@ -190,10 +196,21 @@ class _NotificationSettingsState extends ConsumerState<NotificationSettings>
             'Android Notification Access',
             !_loaded
                 ? 'Checking…'
-                : _granted
+                : !_granted
+                ? 'Permission required'
+                : !_enabled
+                ? 'Granted'
+                : _connected
                 ? 'Connected'
-                : 'Permission required',
-            color: _granted ? colors.success : colors.warning,
+                : 'Disconnected',
+            detail:
+                _enabled && _granted && !_connected
+                    ? 'If this persists, turn Android notification access off and back on.'
+                    : null,
+            color:
+                _granted && (!_enabled || _connected)
+                    ? colors.success
+                    : colors.warning,
             onTap: () => _openSettings(),
           ),
           const Divider(),
@@ -316,16 +333,53 @@ class _Sample {
     this.packageName,
     this.title,
     this.text, {
-    this.reloadPair = false,
+    this.receipt,
   });
   final String label;
   final String packageName;
   final String title;
   final String text;
-  final bool reloadPair;
+  final ({String packageName, String title, String text})? receipt;
 }
 
 const _samples = [
+  _Sample(
+    'MAE incoming transfer',
+    _mae,
+    'Maybank2u: Funds Received',
+    "You've just received RM 150.00 in your account ending ***2222. REF: SAMPLE",
+  ),
+  _Sample(
+    'MAE → BIMB transfer',
+    _mae,
+    'Maybank2u: Transfer',
+    "You've transferred RM 100.00 to ALEX TAN's BANK ISLAM MALAYSIA account ending ****1111. REF: SAMPLE",
+    receipt: (
+      packageName: 'com.bankislam.bimbmobile',
+      title: 'Bank Islam Transaction Alert',
+      text:
+          'BIMB: RM100.00 received from *Maybank Berhad via DuitNow Transfer to account **1111 on 01Jan25 09:00:11.',
+    ),
+  ),
+  _Sample(
+    'TNG eWallet → MAE transfer',
+    _tng,
+    'DuitNow Transfer is successful!',
+    'You have successfully transferred RM 20.00 to ALEX TAN.',
+    receipt: (
+      packageName: _mae,
+      title: 'Maybank2u: Funds Received',
+      text:
+          "You've just received RM 20.00 in your account ending ***2222. REF: 20250101TNGDMYNBSAMPLE",
+    ),
+  ),
+  _Sample('MAE Scan & Pay', _mae, 'Scan & Pay', 'RM15.00 to Restoran Lunch'),
+  _Sample(
+    'MAE Google Play purchase',
+    _mae,
+    'Maybank2u: Card Transaction',
+    "You've just spent RM 4.90 at GOOGLE*SILVER PALACE with your Maybank Debit Card Visa ending XXXX. View your receipt now.",
+  ),
   _Sample(
     'MAE DuitNow QR',
     _mae,
@@ -349,7 +403,11 @@ const _samples = [
     _mae,
     'MAE',
     'Transfer RM 100.00 to Touch n Go eWallet successful',
-    reloadPair: true,
+    receipt: (
+      packageName: _tng,
+      title: "Touch 'n Go eWallet",
+      text: 'Reload of RM 100.00 successful',
+    ),
   ),
   _Sample(
     'MAE Tax-Eligible Purchase',

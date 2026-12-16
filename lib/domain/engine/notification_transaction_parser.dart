@@ -55,8 +55,10 @@ class ParsedNotificationCandidate {
 
 abstract final class NotificationTransactionParser {
   static final _ignore = RegExp(
-    r'\b(?:otp|tac|verification code|one-time password|secure2u approval|'
-    r'approve transaction|login alert|new device|unsuccessful|failed|declined|'
+    r'\b(?:otp|tac|verification code|one[- ]time password|secure2u approval|'
+    r'approve|approval required|request(?:ed)?|pending|cancelled|canceled|'
+    r'not successful|cashback offer|earn cashback|win up to|stand a chance|'
+    r'login alert|new device|unsuccessful|failed|declined|'
     r'rejected|gagal|ditolak oleh bank|cashback up to|voucher|promo code|'
     r'limited time|refer a friend|apply now|get up to|discount)\b|\b(?:win|enjoy) rm',
   );
@@ -68,19 +70,36 @@ abstract final class NotificationTransactionParser {
     r'\b(?:reload|top[ -]?up|tambah nilai|own account|transfer(?:red)? (?:rm\s*[\d.,]+ )?to (?:touch|tng))\b',
   );
   static final _income = RegExp(
-    r'\b(?:received|credited|refund(?:ed)?|deposited|incoming|diterima|dikreditkan|wang masuk)\b|you got rm',
+    r'\b(?:received|credited|credit alert|refund(?:ed)?|deposited|incoming|money in|'
+    r'diterima|menerima|dikreditkan|wang masuk|sent you|you got (?:rm|myr)\s*\d+|'
+    r'(?:transferred|sent) (?:(?:rm|myr)\s*[\d.,]+ )?(?:to you|(?:in)?to your account))\b',
+  );
+  // Some transfer receipts indicate direction only by naming the sender.
+  static final _fromSender = RegExp(
+    r'\b(?:duitnow|transfer|pindahan)\b.*\b(?:from|daripada)[: ]',
+  );
+  static final _outgoing = RegExp(
+    r'\b(?:to|kepada|paid|payment|spent|debited|deducted|scan\s*&\s*pay)\b|'
+    r'from:? (?:your|my|account|a/c|savings|current)\b',
   );
   static final _expense = RegExp(
-    r'\b(?:paid|spent|debited|deducted|purchase|payment|duitnow qr|qrpay|card transaction|'
+    r'\b(?:paid|spent|debited|debit alert|deducted|purchase|payment|duitnow\s*qr|'
+    r'qr\s*(?:pay|transaction)|scan\s*(?:&|and)\s*pay|imbas dan bayar|card transaction|'
     r'pos|bayaran|dibayar|pembelian|ditolak|toll|rfid|fpx)\b',
   );
+  // Card descriptors can include punctuation, e.g. GOOGLE* followed by
+  // a product name. Bound the descriptor by MAE's card wording.
+  static final _maybankCardMerchant = RegExp(
+    r'\bspent\s+(?:rm|myr)\s*[\d.,]+\s+at\s+(.{1,120}?)\s+with your maybank\b',
+    caseSensitive: false,
+  );
   static final _merchant = RegExp(
-    r'\b(?:at|to|from|di|kepada|daripada)\s+([a-z0-9][a-z0-9 &\-\x27./]{0,42}?)'
-    r'(?=\s+(?:on|via|using|with|ref(?:erence)?|successful(?:ly)?|was|is|at\s+\d|pada)\b|[.,!:(\n]|$)',
+    r'\b(?:at|to|from|di|kepada|daripada):?\s+\*?([a-z0-9][a-z0-9 &\-\x27./]{0,60}?)'
+    r'(?=(?:[\x27’]s bank islam malaysia account ending|\s+(?:on|via|using|with|ref(?:erence)?|successful(?:ly)?|was|is|at\s+\d|pada|to|kepada)\b|[.,!:(\n]|$))',
     caseSensitive: false,
   );
   static final _genericTitle = RegExp(
-    r'^(?:(?:card |qr |duitnow )?(?:payment|transaction|transfer|purchase|reload|refund|bayaran)'
+    r'^(?:(?:card |qr |duitnow )?(?:payment|transaction|transfer|purchase|reload|refund|bayaran|qr\s*pay|scan\s*(?:&|and)\s*pay|duitnow\s*qr|money in)'
     r'(?: successful(?:ly)?| received| alert| notification| receipt| berjaya)?|mae|bimb(?: mobile)?|touch .?n go ewallet)$',
     caseSensitive: false,
   );
@@ -88,10 +107,10 @@ abstract final class NotificationTransactionParser {
   static ParsedNotificationCandidate? parse(RawCapturedNotification raw) {
     final app = MalaysianBankApp.byPackage(raw.packageName);
     if (app == null) return null;
-    final message = '${raw.title} ${raw.text}'.toLowerCase().replaceAll(
-      RegExp(r'\s+'),
-      ' ',
-    );
+    final message = '${raw.title} ${raw.text}'
+        .toLowerCase()
+        .replaceAll(RegExp(r'[\u200b-\u200f\u2060\ufeff]'), '')
+        .replaceAll(RegExp(r'\s+'), ' ');
     if (_ignore.hasMatch(message)) return null;
     final match = _amount.firstMatch(message);
     if (match == null) return null;
@@ -101,10 +120,13 @@ abstract final class NotificationTransactionParser {
     final DetectedDirection direction;
     if (_transfer.hasMatch(message)) {
       direction = DetectedDirection.transfer;
-    } else if (_income.hasMatch(message)) {
+    } else if (_income.hasMatch(message) ||
+        (_fromSender.hasMatch(message) && !_outgoing.hasMatch(message))) {
       direction = DetectedDirection.income;
     } else if (_expense.hasMatch(message) ||
-        RegExp(r'\btransfer(?:red)?\b.*\bto ').hasMatch(message) ||
+        RegExp(
+          r'\b(?:transfer(?:red)?|sent|duitnow)\b.*\bto[: ]',
+        ).hasMatch(message) ||
         RegExp(
           r'transaction (?:receipt|successful)',
           caseSensitive: false,
@@ -135,6 +157,13 @@ abstract final class NotificationTransactionParser {
     RawCapturedNotification raw,
     MalaysianBankApp app,
   ) {
+    if (raw.packageName == 'com.maybank2u.life') {
+      final card = _maybankCardMerchant.firstMatch(
+        raw.text.replaceAll(RegExp(r'\s+'), ' '),
+      );
+      if (card != null) return card[1]!.trim();
+    }
+
     String clean(String value) =>
         value
             .replaceFirst(RegExp(r'\s+#?\d{6,}$'), '')
@@ -143,13 +172,19 @@ abstract final class NotificationTransactionParser {
     for (final match in _merchant.allMatches(raw.text.trim())) {
       final name = clean(match[1]!);
       if (name.isNotEmpty &&
+          !RegExp(
+            r'^(?:you|your account|my account)$',
+            caseSensitive: false,
+          ).hasMatch(name) &&
           !_amount.hasMatch(name) &&
           !RegExp(r'^\d+$').hasMatch(name)) {
         return name;
       }
     }
     final title = clean(raw.title.replaceAll(_amount, ''));
-    return title.isEmpty || _genericTitle.hasMatch(title)
+    return title.isEmpty ||
+            _genericTitle.hasMatch(title) ||
+            title.toLowerCase() == 'maybank2u: funds received'
         ? app.shortName
         : title;
   }
@@ -184,7 +219,7 @@ abstract final class NotificationTransactionParser {
       r'\b(bills?|bil|tnb|air selangor|unifi|maxis|celcom|digi|celcomdigi|u mobile|internet|electricity|utilities|rent|sewa)\b',
     ),
     'entertainment': RegExp(
-      r'\b(netflix|spotify|disney|youtube|cinema|gsc|tgv|movie|steam)\b',
+      r'\b(netflix|spotify|disney|youtube|cinema|gsc|tgv|movie|steam|google\s*\*\s*silver palace|in[ -]game purchase)\b',
     ),
     'giving': RegExp(r'\b(zakat|sedekah|derma|donation|charity|wakaf|infaq)\b'),
     'savings': RegExp(r'\b(asb|asn|asnb|tabung haji|savings|simpanan|sspn)\b'),
@@ -205,6 +240,35 @@ abstract final class NotificationTransactionParser {
     return (categoryId: 'other', confidence: 0.35);
   }
 
+  // Match both ends of the observed DuitNow formats. An amount and a
+  // timestamp alone cannot distinguish a transfer from unrelated spending.
+  static String? duitNowRoute(String package, String text) {
+    final body = text.toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+    switch (package) {
+      case 'com.maybank2u.life':
+        if (RegExp(r'\breceived\b.*\bref:\s*\d{8}tngdmynb').hasMatch(body)) {
+          return 'tng-mae';
+        }
+        final sent = RegExp(
+          r'\btransferred\b.*\bbank islam malaysia account ending \*+(\d{4})\b',
+        ).firstMatch(body);
+        return sent == null ? null : 'mae-bimb-${sent[1]}';
+      case 'com.bankislam.bimbmobile':
+        final received = RegExp(
+          r'\breceived from \*?maybank berhad via duitnow transfer to account \*+(\d{4})\b',
+        ).firstMatch(body);
+        return received == null ? null : 'mae-bimb-${received[1]}';
+      case 'my.com.tngdigital.ewallet':
+        return RegExp(
+              r'\byou have successfully transferred (?:rm|myr)\s*[\d.,]+ to\b',
+            ).hasMatch(body)
+            ? 'tng-mae'
+            : null;
+      default:
+        return null;
+    }
+  }
+
   static List<ParsedNotificationCandidate> pairReloadTransfers(
     List<ParsedNotificationCandidate> items,
   ) {
@@ -220,6 +284,7 @@ abstract final class NotificationTransactionParser {
     final pairs = <ParsedNotificationCandidate, ParsedNotificationCandidate>{};
     for (final bank in items) {
       if (bank.direction == DetectedDirection.income ||
+          duitNowRoute(bank.sourcePackage, bank.rawText) != null ||
           MalaysianBankApp.byPackage(bank.sourcePackage)?.accountType !=
               'bank') {
         continue;
