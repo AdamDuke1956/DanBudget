@@ -1,7 +1,6 @@
 package com.danialduke.danbudget
 
 import android.app.Activity
-import android.content.ComponentName
 import android.content.ContentValues
 import android.content.Intent
 import android.net.Uri
@@ -29,13 +28,18 @@ class MainActivity : FlutterFragmentActivity() {
     private var pendingResult: MethodChannel.Result? = null
     private var pendingSaveContent: String? = null
     private var pendingFileName: String? = null
+    private val captureChanged: () -> Unit = {
+        runOnUiThread { captureChannel?.invokeMethod("captureChanged", null) }
+    }
+    private var captureChannel: MethodChannel? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        MethodChannel(
+        captureChannel = MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             "com.danialduke.danbudget/notification_capture"
-        ).setMethodCallHandler(::handleCapture)
+        ).also { it.setMethodCallHandler(::handleCapture) }
+        BankNotificationListenerService.onChange = captureChanged
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL).setMethodCallHandler { call, result ->
             when (call.method) {
                 "saveToDownloadsFolder" -> {
@@ -57,6 +61,20 @@ class MainActivity : FlutterFragmentActivity() {
         }
     }
 
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        if (BankNotificationListenerService.onChange === captureChanged) {
+            BankNotificationListenerService.onChange = null
+        }
+        captureChannel?.setMethodCallHandler(null)
+        captureChannel = null
+        super.cleanUpFlutterEngine(flutterEngine)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        BankNotificationListenerService.reconnectIfNeeded(applicationContext)
+    }
+
     private fun openSettings(intent: Intent): Boolean = try {
         startActivity(intent)
         true
@@ -69,11 +87,8 @@ class MainActivity : FlutterFragmentActivity() {
         val context = applicationContext
         try {
             val value: Any = when (call.method) {
-                "isListenerPermissionGranted" -> {
-                    val enabled = Settings.Secure.getString(contentResolver, "enabled_notification_listeners")
-                    val listener = ComponentName(this, BankNotificationListenerService::class.java)
-                    enabled.orEmpty().split(':').any { ComponentName.unflattenFromString(it) == listener }
-                }
+                "isListenerConnected" -> BankNotificationListenerService.connected
+                "isListenerPermissionGranted" -> BankNotificationListenerService.hasAccess(context)
                 "openListenerSettings" -> openSettings(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
                 "isBatteryOptimizationIgnored" ->
                     Build.VERSION.SDK_INT < Build.VERSION_CODES.M ||
@@ -83,6 +98,7 @@ class MainActivity : FlutterFragmentActivity() {
                         openSettings(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
                 "isCaptureEnabled" -> store.isCaptureEnabled(context)
                 "setCaptureEnabled" -> store.setCaptureEnabled(context, call.argument<Boolean>("enabled") == true)
+                    .also { if (it) BankNotificationListenerService.reconnectIfNeeded(context) }
                 "drainCapturedNotifications" -> store.drainAll(context)
                 "acknowledgeCapturedNotifications" -> store.acknowledge(context)
                 "getCapturedCount" -> store.count(context)

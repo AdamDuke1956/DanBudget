@@ -46,6 +46,7 @@ class PendingTransactionData {
       detectedAt = _date(row, 'detected_at');
 
   bool get canRemember =>
+      direction == DetectedDirection.expense &&
       merchant != sourceAppName &&
       !merchant.startsWith('Reload ') &&
       NotificationTransactionParser.normalizeMerchantKey(merchant).isNotEmpty;
@@ -248,11 +249,13 @@ class PendingTransactionRepository {
           MalaysianBankApps.guessAccountId(accounts, links, package);
 
       var inserted = 0;
+      final newTransfers = <String, int>{};
       for (final item in candidates) {
         final key = NotificationTransactionParser.normalizeMerchantKey(
           item.merchant,
         );
-        final rule = rules[key];
+        final rule =
+            item.direction == DetectedDirection.expense ? rules[key] : null;
         final preferred = rule?.preferredAccountId;
         var from =
             accounts.any((a) => a.id == preferred)
@@ -298,11 +301,98 @@ class PendingTransactionRepository {
         );
         final change =
             await _db.customSelect('SELECT changes() AS n').getSingle();
-        inserted += change.read<int>('n');
+        if (change.read<int>('n') == 0) continue;
+        inserted++;
+        if (NotificationTransactionParser.duitNowRoute(
+              item.sourcePackage,
+              item.rawText,
+            ) !=
+            null) {
+          newTransfers[item.sampleId ?? item.dedupKey] =
+              item.detectedAt.millisecondsSinceEpoch;
+        }
       }
       if (inserted > 0) _changed('pending_transactions');
-      return inserted;
+      if (newTransfers.isEmpty) return inserted;
+      return inserted - await _pairPendingTransfers(newTransfers, guess);
     });
+  }
+
+  // Either side may arrive first, including in a previous foreground sync.
+  // Keep both original dedup keys so replay cannot resurrect either alert.
+  Future<int> _pairPendingTransfers(
+    Map<String, int> added,
+    int? Function(String) guess,
+  ) async {
+    const window = Duration(minutes: 3);
+    final times = added.values.toList()..sort();
+    // Look one extra window out to detect ambiguous matches for the other side.
+    final margin = 2 * window.inMilliseconds;
+    final rows =
+        await _db
+            .customSelect(
+              """SELECT * FROM pending_transactions
+         WHERE status = 'pending' AND direction IN ('expense', 'income')
+           AND detected_at BETWEEN ? AND ?""",
+              variables: [
+                Variable.withInt(times.first - margin),
+                Variable.withInt(times.last + margin),
+              ],
+            )
+            .get();
+    final groups = <(String, int, bool), List<PendingTransactionData>>{};
+    for (final row in rows) {
+      final item = PendingTransactionData.fromRow(row);
+      final route = NotificationTransactionParser.duitNowRoute(
+        item.sourcePackage,
+        item.rawText,
+      );
+      if (route == null) continue;
+      final key = (route, item.amountSen, item.dedupKey.startsWith('sample:'));
+      (groups[key] ??= []).add(item);
+    }
+    var paired = 0;
+    for (final group in groups.values) {
+      Iterable<PendingTransactionData> matches(PendingTransactionData item) =>
+          group.where(
+            (other) =>
+                other.direction != item.direction &&
+                other.sourcePackage != item.sourcePackage &&
+                other.detectedAt.difference(item.detectedAt).abs() <= window,
+          );
+      for (final sent in group.where(
+        (i) => i.direction == DetectedDirection.expense,
+      )) {
+        final receipts = matches(sent);
+        if (receipts.length != 1) continue;
+        final received = receipts.single;
+        if (matches(received).length != 1 ||
+            (!added.containsKey(sent.dedupKey) &&
+                !added.containsKey(received.dedupKey))) {
+          continue;
+        }
+        final from = guess(sent.sourcePackage);
+        final to = guess(received.sourcePackage);
+        await _db.customStatement(
+          """UPDATE pending_transactions SET direction = 'transfer', merchant = ?,
+             raw_text = ?, suggested_category_id = 'other', suggested_account_id = ?,
+             suggested_to_account_id = ?, confidence = 0.9 WHERE id = ?""",
+          [
+            '${sent.sourceAppName} → ${received.sourceAppName}',
+            '${sent.rawText}\n${received.rawTitle} · ${received.rawText}',
+            from,
+            to == from ? null : to,
+            sent.id,
+          ],
+        );
+        await _db.customStatement(
+          "UPDATE pending_transactions SET status = 'paired' WHERE id = ?",
+          [received.id],
+        );
+        paired++;
+      }
+    }
+    return paired;
   }
 
   Future<void> _approve(

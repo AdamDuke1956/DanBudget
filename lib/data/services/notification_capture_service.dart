@@ -25,6 +25,20 @@ class NotificationCaptureService {
   Future<bool> isPermissionGranted() async =>
       await _invoke<bool>('isListenerPermissionGranted') ?? false;
 
+  Future<bool> isListenerConnected() async =>
+      await _invoke<bool>('isListenerConnected') ?? false;
+
+  void setChangeHandler(VoidCallback? onChange) {
+    if (!isSupportedPlatform) return;
+    _channel.setMethodCallHandler(
+      onChange == null
+          ? null
+          : (call) async {
+            if (call.method == 'captureChanged') onChange();
+          },
+    );
+  }
+
   Future<bool> openListenerSettings() async =>
       await _invoke<bool>('openListenerSettings') ?? false;
 
