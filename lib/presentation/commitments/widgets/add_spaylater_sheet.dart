@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+import '../../../data/models/cycle_budget.dart';
 import '../../../core/widgets/save_button.dart';
 import '../../../core/widgets/ledger.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -226,6 +228,10 @@ class _AddSpayLaterSheetState extends ConsumerState<AddSpayLaterSheet> {
   Widget build(BuildContext context) {
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
     final dashboardAsync = ref.watch(dashboardStateProvider);
+    final firstDue = CommitmentSchedule.firstSpayLaterDue(
+      widget.existingItem?.createdAt ?? DateTime.now(),
+      _dueDay,
+    );
 
     return Container(
       padding: EdgeInsets.only(
@@ -476,7 +482,7 @@ class _AddSpayLaterSheetState extends ConsumerState<AddSpayLaterSheet> {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    'Payment due on day $_dueDay of each month',
+                    'First due · ${DateFormat('d MMM yyyy').format(firstDue)}',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                   const SizedBox(height: 10),

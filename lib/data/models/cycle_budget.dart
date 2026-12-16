@@ -2,6 +2,29 @@ import 'dart:math';
 import '../../domain/engine/pay_cycle.dart';
 import '../local/app_database.dart';
 
+/// Older backups store a monthly due day and the time the purchase was added.
+/// Anchor the first instalment to that entry, never to the day the app opens.
+extension CommitmentSchedule on CommitmentsTableData {
+  static DateTime firstSpayLaterDue(DateTime entry, int day) {
+    final local = entry.toLocal();
+    final candidate = PayCycle.dayInMonth(local.year, local.month, day);
+    return candidate.isAfter(local)
+        ? candidate
+        : PayCycle.dayInMonth(local.year, local.month + 1, day);
+  }
+
+  DateTime? get firstDue =>
+      type.toLowerCase() == 'spaylater'
+          ? firstSpayLaterDue(createdAt, dueDayOfMonth)
+          : null;
+
+  Iterable<DateTime> dueDatesIn(PayCycle cycle) {
+    final first = firstDue;
+    final dates = cycle.dueDates(dueDayOfMonth);
+    return first == null ? dates : dates.where((d) => !d.isBefore(first));
+  }
+}
+
 class DuePayment {
   final CommitmentsTableData item;
   final DateTime date;
@@ -18,6 +41,7 @@ class DuePayment {
 
 /// Aggregates recorded outflows independently of the limited recent activity list.
 class CycleBudget {
+  final PayCycle cycle;
   final List<DuePayment> due = [];
   int flexibleSpent = 0;
   int fixed = 0;
@@ -27,7 +51,7 @@ class CycleBudget {
       due.where((d) => d.item.id == id).fold(0, (sum, d) => sum + d.left);
 
   CycleBudget(
-    PayCycle cycle,
+    this.cycle,
     DateTime now,
     List<CommitmentsTableData> items,
     Iterable<ExpensesTableData> expenses, {
@@ -66,11 +90,13 @@ class CycleBudget {
       }
       // Apply payments to the oldest open amount first. Never infer arrears
       // for a cycle without a recorded schedule, including a legacy import.
-      final carried = unpaid[c.id] ?? 0;
+      // A saved schedule from 1.7.5 may include a date before this purchase.
+      final first = c.firstDue;
+      final carried =
+          first != null && !first.isBefore(cycle.start) ? 0 : unpaid[c.id] ?? 0;
       final scheduled = [
         if (carried > 0) (cycle.previous, carried),
-        for (final date in cycle.dueDates(c.dueDayOfMonth))
-          (date, c.monthlyPaymentSen),
+        for (final date in c.dueDatesIn(cycle)) (date, c.monthlyPaymentSen),
       ];
       for (final (date, cost) in scheduled) {
         final amount = min(cost, balance ?? cost);

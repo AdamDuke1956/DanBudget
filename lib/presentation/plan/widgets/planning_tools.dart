@@ -7,6 +7,7 @@ import '../../../core/widgets/surface_card.dart';
 import '../../../data/providers/dashboard_provider.dart';
 import '../../../data/providers/database_providers.dart';
 import '../../../data/models/expense_with_category.dart';
+import '../../../data/models/cycle_budget.dart';
 import '../../../domain/engine/pay_cycle.dart';
 
 class PlanningTools extends ConsumerWidget {
@@ -103,9 +104,7 @@ class PlanningTools extends ConsumerWidget {
     final preview = PayCycle(cycle.previous, cycle.start, selected);
     final changes = <String>[];
     for (final c in state.activeCommitments) {
-      final diff =
-          preview.dueDates(c.dueDayOfMonth).length -
-          cycle.dueDates(c.dueDayOfMonth).length;
+      final diff = c.dueDatesIn(preview).length - c.dueDatesIn(cycle).length;
       if (diff != 0) {
         changes.add(
           '${diff > 0 ? "Added" : "Moved out"} · ${c.title} · ${Money(c.monthlyPaymentSen).formatted}',
