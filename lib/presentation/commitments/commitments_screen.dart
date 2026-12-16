@@ -303,6 +303,22 @@ class _CommitmentsScreenState extends ConsumerState<CommitmentsScreen> {
   Widget _payment(CommitmentsTableData item, bool spay, CycleBudget budget) {
     final bill = item.type == 'bill';
     final dues = budget.due.where((d) => d.item.id == item.id);
+    final first = item.firstDue;
+    final upcoming = first != null && !first.isBefore(budget.cycle.end);
+    final detail =
+        upcoming
+            ? 'Next due · ${DateFormat('d MMM yyyy').format(first)}'
+            : dues.isEmpty
+            ? 'No payment due this cycle'
+            : dues
+                .map((d) {
+                  final date =
+                      d.date.isBefore(budget.cycle.start)
+                          ? 'Carried forward'
+                          : DateFormat('d MMM').format(d.date);
+                  return '${d.status} · $date · ${Money(d.left).formatted} left';
+                })
+                .join('\n');
     final actions = [
       if (!bill) 'Settle early',
       if (dues.any((d) => d.left > 0)) 'Record payment',
@@ -319,15 +335,7 @@ class _CommitmentsScreenState extends ConsumerState<CommitmentsScreen> {
                 item.title,
                 '${Money(item.monthlyPaymentSen).formatted}/mo',
                 icon: Icon(AppIcons.getCommitmentIcon(item.type)),
-                detail:
-                    dues.isEmpty
-                        ? 'No payment due this cycle'
-                        : dues
-                            .map(
-                              (d) =>
-                                  '${d.status} · ${d.date.isBefore(ref.read(dashboardStateProvider).requireValue.cycle.start) ? 'Carried forward' : DateFormat('d MMM').format(d.date)} · ${Money(d.left).formatted} left',
-                            )
-                            .join('\n'),
+                detail: detail,
               ),
             ),
             PopupMenuButton<String>(
@@ -356,7 +364,7 @@ class _CommitmentsScreenState extends ConsumerState<CommitmentsScreen> {
         ),
         if (!bill) ...[
           Text(
-            '${Money(item.remainingAmountSen).formatted} remaining · ${item.remainingTenureMonths} months left',
+            '${Money(item.remainingAmountSen).formatted} remaining · ${item.remainingTenureMonths} ${item.remainingTenureMonths == 1 ? "month" : "months"} left',
             style: Theme.of(context).textTheme.bodySmall,
           ),
           if (!_isCompactView && item.totalAmountSen > 0)
