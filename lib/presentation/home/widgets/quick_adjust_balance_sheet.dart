@@ -32,6 +32,7 @@ class QuickAdjustBalanceSheet extends ConsumerStatefulWidget {
 class _QuickAdjustBalanceSheetState
     extends ConsumerState<QuickAdjustBalanceSheet> {
   late int? _selectedAccountId;
+  String _reason = 'Balance update';
   final _amountController = TextEditingController();
 
   @override
@@ -123,7 +124,7 @@ class _QuickAdjustBalanceSheetState
                 const SizedBox(height: 16),
 
                 Text(
-                  'Reconcile balance',
+                  'Update balance',
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
                 const SizedBox(height: 16),
@@ -162,6 +163,24 @@ class _QuickAdjustBalanceSheetState
                   ),
                 ),
                 const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  value: _reason,
+                  decoration: const InputDecoration(labelText: 'Reason'),
+                  items: [
+                    for (final reason in [
+                      'Balance update',
+                      'Opening balance',
+                      'Missing transaction',
+                      'Correction',
+                    ])
+                      DropdownMenuItem(value: reason, child: Text(reason)),
+                  ],
+                  onChanged:
+                      (value) => setState(() => _reason = value ?? _reason),
+                ),
+                const Text(
+                  'This correction changes cash without adding a purchase.',
+                ),
                 Text('Recorded balance · ${Money(currentSen).formatted}'),
                 if (deltaSen != 0)
                   Text(
@@ -185,7 +204,11 @@ class _QuickAdjustBalanceSheetState
                     final newSen = parsedRinggit.sen;
                     await ref
                         .read(accountRepositoryProvider)
-                        .setAccountBalance(selectedAccount.id, newSen);
+                        .setAccountBalance(
+                          selectedAccount.id,
+                          newSen,
+                          reason: _reason,
+                        );
 
                     if (context.mounted) {
                       Navigator.of(context).pop();

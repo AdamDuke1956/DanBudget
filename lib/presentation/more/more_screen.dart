@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:drift/drift.dart' as drift;
@@ -19,11 +20,25 @@ import 'widgets/checklist_section.dart';
 import 'widgets/health_score_card.dart';
 import 'widgets/notification_settings.dart';
 
+final _versionProvider = FutureProvider((ref) => BackupService.version());
+final _lastBackupProvider = FutureProvider((ref) async {
+  final row =
+      await ref
+          .watch(databaseProvider)
+          .customSelect('SELECT saved FROM backup_status WHERE id=1')
+          .getSingleOrNull();
+  return row == null
+      ? null
+      : DateTime.fromMillisecondsSinceEpoch(row.read<int>('saved'));
+});
+
 class MoreScreen extends ConsumerWidget {
   const MoreScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final saved = ref.watch(_lastBackupProvider).value;
+    final version = ref.watch(_versionProvider).value;
     final mode = ref.watch(themeModeProvider);
     final gutter = pageGutter(context);
     final text = Theme.of(context).textTheme;
@@ -62,7 +77,7 @@ class MoreScreen extends ConsumerWidget {
                               ),
                             ),
                             Text(
-                              '${state.employmentType.label} · Payday on day ${profile.paydayDayOfMonth}',
+                              '${state.employmentType.label} · Payday · ${profile.paydayDayOfMonth == 31 ? 'Last day' : profile.paydayDayOfMonth}',
                               style: text.bodySmall,
                             ),
                             Text(
@@ -292,6 +307,13 @@ class MoreScreen extends ConsumerWidget {
                       ),
                       const SizedBox(height: 24),
                       const LedgerHeading('Backup'),
+                      if (saved != null)
+                        Text(
+                          'Last file saved · ${DateFormat('d MMM yyyy HH:mm').format(saved)}',
+                        ),
+                      const Text(
+                        'Anyone with the JSON file can read your records. Store it privately.',
+                      ),
                       Text(
                         'Save a copy of your local data before changing devices or uninstalling DanBudget.',
                         style: text.bodySmall,
@@ -314,7 +336,7 @@ class MoreScreen extends ConsumerWidget {
                         ],
                       ),
                       const SizedBox(height: 24),
-                      Text('DanBudget 1.7.1', style: text.bodySmall),
+                      Text('DanBudget ${version ?? ''}', style: text.bodySmall),
                     ],
                   ),
                 );
@@ -329,6 +351,7 @@ class MoreScreen extends ConsumerWidget {
     final taxRepo = ref.read(taxRepositoryProvider);
     final payload = await BackupService.exportToBackupPayload(
       db,
+      buildVersion: ref.read(_versionProvider).value,
       taxRepo: taxRepo,
     );
     final jsonStr = payload.jsonString;
@@ -467,6 +490,7 @@ class MoreScreen extends ConsumerWidget {
                       Navigator.of(ctx).pop();
                       await _saveBackupFile(
                         context,
+                        ref,
                         jsonStr: jsonStr,
                         fileName: fileName,
                         usePicker: true,
@@ -487,6 +511,7 @@ class MoreScreen extends ConsumerWidget {
                       Navigator.of(ctx).pop();
                       await _saveBackupFile(
                         context,
+                        ref,
                         jsonStr: jsonStr,
                         fileName: fileName,
                         usePicker: false,
@@ -510,7 +535,8 @@ class MoreScreen extends ConsumerWidget {
   }
 
   Future<void> _saveBackupFile(
-    BuildContext context, {
+    BuildContext context,
+    WidgetRef ref, {
     required String jsonStr,
     required String fileName,
     required bool usePicker,
@@ -536,6 +562,12 @@ class MoreScreen extends ConsumerWidget {
       }
 
       if (result.saved) {
+        await ref.read(databaseProvider).customStatement(
+          'INSERT OR REPLACE INTO backup_status VALUES (1,?)',
+          [DateTime.now().millisecondsSinceEpoch],
+        );
+        if (!context.mounted) return;
+        ref.invalidate(_lastBackupProvider);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Backup saved to ${result.location ?? fileName}'),
@@ -729,6 +761,29 @@ class MoreScreen extends ConsumerWidget {
     String jsonText, {
     String? sourceLabel,
   }) async {
+    late final Map<String, dynamic> incoming;
+    late final BackupExportPayload current;
+    try {
+      incoming = BackupService.inspect(jsonText);
+      current = await BackupService.exportToBackupPayload(
+        ref.read(databaseProvider),
+        buildVersion: ref.read(_versionProvider).value,
+        taxRepo: ref.read(taxRepositoryProvider),
+      );
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Cannot read a complete, supported DanBudget backup.',
+            ),
+          ),
+        );
+      }
+      return;
+    }
+    if (!context.mounted) return;
+    final outer = context;
     final confirmed = await showDialog<bool>(
       context: context,
       builder:
@@ -736,12 +791,23 @@ class MoreScreen extends ConsumerWidget {
             scrollable: true,
             title: const Text('Restore backup?'),
             content: Text(
-              'This will replace local records with the data in ${sourceLabel ?? "the pasted backup"}.',
+              'Replace local data with ${sourceLabel ?? "the pasted backup"}?\nExported ${incoming['exportedAt'] ?? "date unknown"}\n\nCurrent → Backup\nAccounts   ${current.accountCount} → ${incoming['accounts'].length}\nExpenses   ${current.expenseCount} → ${incoming['expenses'].length}\nClaims   ${current.taxClaimCount} → ${incoming['taxReceiptClaims']?.length ?? 0}',
             ),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(context),
                 child: const Text('Cancel'),
+              ),
+              TextButton(
+                onPressed:
+                    () => _saveBackupFile(
+                      outer,
+                      ref,
+                      jsonStr: current.jsonString,
+                      fileName: BackupFileService.buildFileName(),
+                      usePicker: true,
+                    ),
+                child: const Text('Save current copy'),
               ),
               FilledButton(
                 onPressed: () => Navigator.pop(context, true),

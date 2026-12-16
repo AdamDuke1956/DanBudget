@@ -1,3 +1,4 @@
+import 'pay_cycle.dart';
 import '../../core/utils/money.dart';
 
 class SafeToSpendResult {
@@ -66,6 +67,7 @@ abstract final class SafeToSpendCalculator {
     required Money unpaidCommitmentsBeforePayday,
     required DateTime currentDate,
     required int paydayDayOfMonth, // e.g. 25
+    PayCycle? cycle,
     Money? liquidOnHand,
     bool workdaysOnly = false,
     Money? todayCustomTarget,
@@ -73,28 +75,38 @@ abstract final class SafeToSpendCalculator {
     String? todayReason,
     bool? todayIsWorkday,
   }) {
-    final DateTime nextPayday = _getNextPayday(currentDate, paydayDayOfMonth);
-    final int days = _daysUntilNextPayday(currentDate, paydayDayOfMonth);
-    final int workdays = _countWorkdays(currentDate, nextPayday);
-    final int weekends = (days - workdays).clamp(0, days);
-
-    final int disposableSen =
-        remainingFlexibleBudget.sen - unpaidCommitmentsBeforePayday.sen;
-    final bool isDeficit = disposableSen <= 0;
-
-    // Check if actual cash on hand is lower than the remaining theoretical budget
-    final bool isConstrained =
-        liquidOnHand != null && liquidOnHand.sen < disposableSen;
-
-    final int spendableSen = isConstrained ? liquidOnHand.sen : disposableSen;
+    final nextPayday =
+        (cycle ?? PayCycle.at(currentDate, paydayDayOfMonth)).end;
+    final days =
+        DateTime.utc(nextPayday.year, nextPayday.month, nextPayday.day)
+            .difference(
+              DateTime.utc(
+                currentDate.year,
+                currentDate.month,
+                currentDate.day,
+              ),
+            )
+            .inDays;
+    final workdays = _countWorkdays(currentDate, nextPayday);
+    final weekends = days - workdays;
+    // The plan already excludes fixed costs. Reserve outstanding bills on the cash side only.
+    final cash =
+        liquidOnHand == null
+            ? null
+            : liquidOnHand.sen - unpaidCommitmentsBeforePayday.sen;
+    final isConstrained = cash != null && cash < remainingFlexibleBudget.sen;
+    final spendableSen = isConstrained ? cash : remainingFlexibleBudget.sen;
+    final isDeficit = spendableSen <= 0;
 
     // If workdaysOnly mode is active, divide by workdays if today is a workday or positive workdays
     final int divisor = (workdaysOnly && workdays > 0) ? workdays : days;
-    final int dailySen = (!isDeficit && spendableSen > 0 && divisor > 0)
-        ? (spendableSen / divisor).floor()
-        : 0;
+    final int dailySen =
+        (!isDeficit && spendableSen > 0 && divisor > 0)
+            ? spendableSen ~/ divisor
+            : 0;
 
-    final bool isWk = todayIsWorkday ??
+    final bool isWk =
+        todayIsWorkday ??
         (currentDate.weekday >= DateTime.monday &&
             currentDate.weekday <= DateTime.friday);
 
@@ -118,26 +130,6 @@ abstract final class SafeToSpendCalculator {
     );
   }
 
-  /// Calculates calendar days remaining until the next payday.
-  static int _daysUntilNextPayday(DateTime now, int paydayDayOfMonth) {
-    final nextPayday = _getNextPayday(now, paydayDayOfMonth);
-    final diff = nextPayday.difference(DateTime(now.year, now.month, now.day)).inDays;
-    return diff <= 0 ? 1 : diff; // Minimum 1 day
-  }
-
-  /// Gets next payday DateTime.
-  static DateTime _getNextPayday(DateTime now, int paydayDayOfMonth) {
-    DateTime nextPayday = DateTime(now.year, now.month, paydayDayOfMonth);
-
-    if (now.isAfter(nextPayday)) {
-      // Payday for current month has passed; next payday is next month
-      final nextMonth = now.month == 12 ? 1 : now.month + 1;
-      final nextYear = now.month == 12 ? now.year + 1 : now.year;
-      nextPayday = DateTime(nextYear, nextMonth, paydayDayOfMonth);
-    }
-    return nextPayday;
-  }
-
   /// Counts Monday-Friday days between start (inclusive) and end (exclusive).
   static int _countWorkdays(DateTime start, DateTime end) {
     int count = 0;
@@ -147,8 +139,8 @@ abstract final class SafeToSpendCalculator {
       if (cur.weekday >= DateTime.monday && cur.weekday <= DateTime.friday) {
         count++;
       }
-      cur = cur.add(const Duration(days: 1));
+      cur = DateTime(cur.year, cur.month, cur.day + 1);
     }
-    return count > 0 ? count : 1;
+    return count;
   }
 }

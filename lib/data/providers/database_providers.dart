@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../local/app_database.dart';
+
 import '../models/expense_with_category.dart';
 import '../repositories/profile_repository.dart';
 import '../repositories/expense_repository.dart';
@@ -54,8 +55,9 @@ class SelectedTaxYearNotifier extends Notifier<int> {
   void setYear(int year) => state = year;
 }
 
-final selectedTaxYearProvider =
-    NotifierProvider<SelectedTaxYearNotifier, int>(SelectedTaxYearNotifier.new);
+final selectedTaxYearProvider = NotifierProvider<SelectedTaxYearNotifier, int>(
+  SelectedTaxYearNotifier.new,
+);
 
 final taxYearProfileStreamProvider = StreamProvider<TaxYearProfileData>((ref) {
   final year = ref.watch(selectedTaxYearProvider);
@@ -64,40 +66,58 @@ final taxYearProfileStreamProvider = StreamProvider<TaxYearProfileData>((ref) {
 
 final taxReceiptClaimsStreamProvider =
     StreamProvider<List<TaxReceiptClaimData>>((ref) {
-  final year = ref.watch(selectedTaxYearProvider);
-  return ref.watch(taxRepositoryProvider).watchReceiptClaims(year);
-});
+      final year = ref.watch(selectedTaxYearProvider);
+      return ref.watch(taxRepositoryProvider).watchReceiptClaims(year);
+    });
 
 final userProfileStreamProvider = StreamProvider<UserProfileTableData>((ref) {
   return ref.watch(profileRepositoryProvider).watchProfile();
 });
 
-final categoriesStreamProvider = StreamProvider<List<ExpenseCategoriesTableData>>((ref) {
-  return ref.watch(expenseRepositoryProvider).watchCategories();
-});
+final categoriesStreamProvider =
+    StreamProvider<List<ExpenseCategoriesTableData>>((ref) {
+      return ref.watch(expenseRepositoryProvider).watchCategories();
+    });
 
-final recentExpensesStreamProvider = StreamProvider<List<ExpenseWithCategory>>((ref) {
-  return ref.watch(expenseRepositoryProvider).watchRecentExpenses();
-});
+final recentExpensesStreamProvider = Provider(
+  (ref) => ref
+      .watch(allExpensesStreamProvider)
+      .whenData((rows) => rows.take(50).toList()),
+);
 
-final allExpensesStreamProvider = StreamProvider<List<ExpenseWithCategory>>((ref) {
+final allExpensesStreamProvider = StreamProvider<List<ExpenseWithCategory>>((
+  ref,
+) {
   return ref.watch(expenseRepositoryProvider).watchAllExpenses();
 });
 
-final cycleExpensesStreamProvider =
-    StreamProvider.family<List<ExpenseWithCategory>, DateTime>((ref, cycleStart) {
+final cycleExpensesStreamProvider = StreamProvider.family<
+  List<ExpenseWithCategory>,
+  DateTime
+>((ref, cycleStart) {
   return ref.watch(expenseRepositoryProvider).watchExpensesSince(cycleStart);
 });
 
-final cycleSpentStreamProvider = StreamProvider.family<int, DateTime>((ref, cycleStart) {
+final cycleSpentStreamProvider = StreamProvider.family<int, DateTime>((
+  ref,
+  cycleStart,
+) {
   return ref.watch(expenseRepositoryProvider).watchTotalSpentSince(cycleStart);
 });
 
-final activeCommitmentsStreamProvider = StreamProvider<List<CommitmentsTableData>>((ref) {
-  return ref.watch(commitmentRepositoryProvider).watchActiveCommitments();
-});
+final activeCommitmentsStreamProvider = Provider(
+  (ref) => ref
+      .watch(commitmentsProvider)
+      .whenData(
+        (all) =>
+            all.where((c) => c.isActive).toList()
+              ..sort((a, b) => a.dueDayOfMonth.compareTo(b.dueDayOfMonth)),
+      ),
+);
 
-final checklistStreamProvider = StreamProvider<List<ChecklistItemsTableData>>((ref) {
+final checklistStreamProvider = StreamProvider<List<ChecklistItemsTableData>>((
+  ref,
+) {
   return ref.watch(checklistRepositoryProvider).watchChecklistItems();
 });
 
@@ -105,7 +125,9 @@ final accountsStreamProvider = StreamProvider<List<AccountsTableData>>((ref) {
   return ref.watch(accountRepositoryProvider).watchAccounts();
 });
 
-final liquidAccountsStreamProvider = StreamProvider<List<AccountsTableData>>((ref) {
+final liquidAccountsStreamProvider = StreamProvider<List<AccountsTableData>>((
+  ref,
+) {
   return ref.watch(accountRepositoryProvider).watchLiquidAccounts();
 });
 
@@ -113,13 +135,19 @@ final totalMoneyOnHandStreamProvider = StreamProvider<int>((ref) {
   return ref.watch(accountRepositoryProvider).watchTotalLiquidBalanceSen();
 });
 
-final recentTransfersStreamProvider = StreamProvider<List<TransferWithAccounts>>((ref) {
-  return ref.watch(accountRepositoryProvider).watchRecentTransfers();
-});
+final recentTransfersStreamProvider =
+    StreamProvider<List<TransferWithAccounts>>((ref) {
+      return ref.watch(accountRepositoryProvider).watchRecentTransfers();
+    });
 
-final todayPlanStreamProvider = StreamProvider<DailySpendingPlansTableData?>((ref) {
+final todayPlanStreamProvider = StreamProvider<DailySpendingPlansTableData?>((
+  ref,
+) {
   final now = DateTime.now();
   return ref.watch(dailyPlanRepositoryProvider).watchPlanForDate(now);
 });
 
-
+final commitmentsProvider = StreamProvider((ref) {
+  final db = ref.watch(databaseProvider);
+  return db.select(db.commitmentsTable).watch();
+});

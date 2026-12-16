@@ -8,6 +8,7 @@ import '../../../core/widgets/ledger.dart';
 import '../../../data/local/app_database.dart';
 import '../../../data/models/transfer_with_accounts.dart';
 import '../../../data/providers/database_providers.dart';
+import 'account_timeline.dart';
 import 'add_edit_account_sheet.dart';
 import 'quick_adjust_balance_sheet.dart';
 import 'transfer_funds_sheet.dart';
@@ -76,7 +77,7 @@ class AccountDetailsHistorySheet extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final transfers = ref.watch(recentTransfersStreamProvider);
+    final transfers = ref.watch(allTransfersProvider);
     final accounts = ref.watch(accountsStreamProvider).value ?? [];
     final selected =
         accounts.where((a) => a.id == account?.id).firstOrNull ?? account;
@@ -163,7 +164,7 @@ class AccountDetailsHistorySheet extends ConsumerWidget {
                 ],
               ),
               const SizedBox(height: 24),
-              const LedgerHeading('Recent transfers'),
+              AccountTimeline(selected),
             ] else ...[
               if (accounts.length > 1)
                 OutlinedButton.icon(
@@ -176,63 +177,64 @@ class AccountDetailsHistorySheet extends ConsumerWidget {
                 ),
               const SizedBox(height: 12),
               Text(
-                'Up to 50 recent transfers across your accounts.',
+                'All transfers across your accounts.',
                 style: text.bodySmall,
               ),
             ],
             const SizedBox(height: 8),
-            ...transfers.when<List<Widget>>(
-              loading: () => [const Center(child: CircularProgressIndicator())],
-              error:
-                  (_, __) => [
-                    LoadFailure(
-                      'Couldn’t load transfers.',
-                      retry:
-                          () => ref.invalidate(recentTransfersStreamProvider),
-                    ),
-                  ],
-              data: (items) {
-                final filtered = items.where(
-                  (item) =>
-                      selected == null ||
-                      item.transfer.fromAccountId == selected.id ||
-                      item.transfer.toAccountId == selected.id,
-                );
-                if (filtered.isEmpty) {
-                  return [const Text('No recent transfers')];
-                }
-                return [
-                  for (final item in filtered) ...[
-                    Row(
-                      children: [
-                        Expanded(
-                          child: LedgerRow(
-                            "${item.fromAccount?.name ?? 'Account'} → ${item.toAccount?.name ?? 'Account'}",
-                            "${selected == null
-                                ? ''
-                                : item.transfer.fromAccountId == selected.id
-                                ? '−'
-                                : '+'}${Money(item.transfer.amountSen).formatted}",
-                            detail: [
-                              if (item.transfer.note?.isNotEmpty == true)
-                                item.transfer.note!,
-                              date.format(item.transfer.date),
-                            ].join(' · '),
+            if (selected == null)
+              ...transfers.when<List<Widget>>(
+                loading:
+                    () => [const Center(child: CircularProgressIndicator())],
+                error:
+                    (_, __) => [
+                      LoadFailure(
+                        'Couldn’t load transfers.',
+                        retry: () => ref.invalidate(allTransfersProvider),
+                      ),
+                    ],
+                data: (items) {
+                  final filtered = items.where(
+                    (item) =>
+                        selected == null ||
+                        item.transfer.fromAccountId == selected.id ||
+                        item.transfer.toAccountId == selected.id,
+                  );
+                  if (filtered.isEmpty) {
+                    return [const Text('No recent transfers')];
+                  }
+                  return [
+                    for (final item in filtered) ...[
+                      Row(
+                        children: [
+                          Expanded(
+                            child: LedgerRow(
+                              "${item.fromAccount?.name ?? 'Account'} → ${item.toAccount?.name ?? 'Account'}",
+                              "${selected == null
+                                  ? ''
+                                  : item.transfer.fromAccountId == selected.id
+                                  ? '−'
+                                  : '+'}${Money(item.transfer.amountSen).formatted}",
+                              detail: [
+                                if (item.transfer.note?.isNotEmpty == true)
+                                  item.transfer.note!,
+                                date.format(item.transfer.date),
+                              ].join(' · '),
+                            ),
                           ),
-                        ),
-                        IconButton(
-                          tooltip: 'Reverse transfer',
-                          icon: const Icon(Icons.undo_outlined),
-                          color: colors.textSecondary,
-                          onPressed: () => _reverse(context, ref, item),
-                        ),
-                      ],
-                    ),
-                    const Divider(),
-                  ],
-                ];
-              },
-            ),
+                          IconButton(
+                            tooltip: 'Reverse transfer',
+                            icon: const Icon(Icons.undo_outlined),
+                            color: colors.textSecondary,
+                            onPressed: () => _reverse(context, ref, item),
+                          ),
+                        ],
+                      ),
+                      const Divider(),
+                    ],
+                  ];
+                },
+              ),
           ],
         ),
       ),

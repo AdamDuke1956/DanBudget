@@ -13,6 +13,7 @@ import '../../data/repositories/pending_transaction_repository.dart';
 import '../expenses/widgets/add_expense_sheet.dart';
 import 'widgets/daily_spending_calendar_sheet.dart';
 import 'widgets/money_on_hand_hero.dart';
+import 'widgets/quick_adjust_balance_sheet.dart';
 import 'widgets/pending_transactions_banner.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
@@ -53,6 +54,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     retry: () => ref.invalidate(dashboardStateProvider),
                   ),
               data: (state) {
+                final snapshot = ref.watch(
+                  cyclePlansProvider(state.cycle.start.millisecondsSinceEpoch),
+                );
                 final name = state.profile.name.trim();
                 final items = _activity(state, inflows);
                 return ListView(
@@ -96,6 +100,25 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       ],
                     ),
                     const SizedBox(height: 20),
+                    if (snapshot.hasError)
+                      TextButton(
+                        onPressed:
+                            () => ref.invalidate(
+                              cyclePlansProvider(
+                                state.cycle.start.millisecondsSinceEpoch,
+                              ),
+                            ),
+                        child: const Text('Retry saving cycle summary'),
+                      ),
+                    if (state.planning.needsBalance)
+                      ListTile(
+                        title: const Text('Set my balance'),
+                        subtitle: const Text(
+                          'Your pace is an estimate until you enter available cash.',
+                        ),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => QuickAdjustBalanceSheet.show(context),
+                      ),
                     if (pending.isNotEmpty) ...[
                       PendingTransactionsBanner(items: pending),
                       const SizedBox(height: 16),
@@ -112,7 +135,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           children: [
                             SizedBox(
                               width: paired ? (width - 16) * .56 : width,
-                              child: _SpendingSummary(state),
+                              child: _SpendingSummary(
+                                state,
+                                hidden: _balancesHidden,
+                              ),
                             ),
                             SizedBox(
                               width: paired ? (width - 16) * .44 : width,
@@ -239,7 +265,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 }
 
 class _SpendingSummary extends StatelessWidget {
-  const _SpendingSummary(this.state);
+  const _SpendingSummary(this.state, {required this.hidden});
+  final bool hidden;
   final DashboardState state;
 
   @override
@@ -266,7 +293,9 @@ class _SpendingSummary extends StatelessWidget {
             children: [
               Text(
                 safe.todayCustomTarget == null
-                    ? 'Safe to spend today'
+                    ? state.planning.needsBalance
+                        ? 'Estimated daily pace'
+                        : 'Safe to spend today'
                     : 'Today’s target',
                 style: text.titleMedium,
               ),
@@ -291,6 +320,18 @@ class _SpendingSummary extends StatelessWidget {
               'Calculated pace · ${safe.safeDailyAmount.formatted}/day',
               style: text.bodySmall,
             ),
+          if (safe.todayCustomTarget != null &&
+              safe.todayCustomTarget!.sen > safe.safeDailyAmount.sen)
+            Text(
+              '${Money(safe.todayCustomTarget!.sen - safe.safeDailyAmount.sen).formatted} above calculated pace',
+            ),
+          if (!hidden &&
+              !state.planning.needsBalance &&
+              state.budget.reserved > state.totalLiquidOnHand.sen)
+            Text(
+              'Short by ${Money(state.budget.reserved - state.totalLiquidOnHand.sen).formatted} for bills',
+              style: TextStyle(color: colors.danger),
+            ),
           if (safe.isLiquidityConstrained)
             Padding(
               padding: const EdgeInsets.only(top: 6),
@@ -299,7 +340,45 @@ class _SpendingSummary extends StatelessWidget {
                 style: text.bodySmall?.copyWith(color: colors.warning),
               ),
             ),
-          const SizedBox(height: 24),
+          ExpansionTile(
+            tilePadding: EdgeInsets.zero,
+            childrenPadding: EdgeInsets.zero,
+            title: Text('Why this amount?', style: text.bodyMedium),
+            children: [
+              LedgerRow('Flexible plan left', left.formatted),
+              if (!state.planning.needsBalance) ...[
+                LedgerRow(
+                  'Available cash',
+                  hidden ? 'Hidden' : state.totalLiquidOnHand.formatted,
+                ),
+                LedgerRow(
+                  'Still due before payday',
+                  Money(state.budget.reserved).formatted,
+                ),
+              ],
+              LedgerRow(
+                'Available for spending',
+                hidden && safe.isLiquidityConstrained
+                    ? 'Hidden'
+                    : safe.effectiveDisposable.formatted,
+              ),
+              Text(
+                state.planning.needsBalance
+                    ? 'This estimate uses the flexible plan only. Set your balance to include cash and bills.'
+                    : 'The lower of flexible money and cash after bills is divided by ${safe.workdaysOnly && safe.workdaysUntilPayday > 0 ? safe.workdaysUntilPayday : safe.daysUntilPayday} days.',
+              ),
+              if (state.budget.due.isNotEmpty)
+                const LedgerHeading('Due before payday'),
+              for (final d in state.budget.due)
+                LedgerRow(
+                  d.item.title,
+                  Money(d.left).formatted,
+                  detail:
+                      '${d.date.isBefore(state.cycle.start) ? "Carried forward" : DateFormat('d MMM').format(d.date)} · ${d.status}',
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
           Semantics(
             label:
                 'This cycle, ${spent.formatted} spent, ${left.formatted} left',
@@ -336,7 +415,7 @@ class _SpendingSummary extends StatelessWidget {
             spacing: 8,
             children: [
               for (final (label, amount) in [
-                ('Spent this cycle', spent),
+                ('Flexible spending', spent),
                 ('Left to spend', left),
               ])
                 Column(

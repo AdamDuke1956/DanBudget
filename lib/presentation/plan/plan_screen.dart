@@ -6,6 +6,7 @@ import '../../core/widgets/surface_card.dart';
 import '../../data/providers/dashboard_provider.dart';
 import '../../data/providers/tax_provider.dart';
 import '../tax/tax_optimizer_screen.dart';
+import 'widgets/planning_tools.dart';
 import 'widgets/adjust_plan_sheet.dart';
 import 'widgets/cashflow_advisor_card.dart';
 import 'widgets/salary_edit_sheet.dart';
@@ -109,6 +110,8 @@ class PlanScreen extends ConsumerWidget {
                         ],
                       ),
                     ),
+                    const SizedBox(height: 16),
+                    PlanningTools(state),
                     if (state.profile.aiAdviceEnabled) ...[
                       const SizedBox(height: 16),
                       CashflowAdvisorCard(state: state),

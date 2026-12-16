@@ -18,10 +18,8 @@ class CashflowAdvisorCard extends StatelessWidget {
     final monthlySavings = alloc.savings.targetAmount;
     final preset = AllocationPreset.forType(state.employmentType);
 
-    // Emergency fund target: 3 months of Needs.
-    final threeMonthsNeedsSen = alloc.needs.targetAmount.sen * 3;
-    final savingsDeficitSen = (threeMonthsNeedsSen -
-            state.profile.currentSavingsSen)
+    final targetSen = state.savingsTarget;
+    final savingsDeficitSen = (targetSen - state.profile.currentSavingsSen)
         .clamp(0, 1 << 40);
     final monthsToEmergencyTarget =
         monthlySavings.sen > 0

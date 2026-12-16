@@ -1,4 +1,5 @@
 import 'package:drift/drift.dart';
+import 'account_repository.dart';
 import '../../domain/engine/employment_type.dart';
 import '../local/app_database.dart';
 
@@ -32,9 +33,19 @@ class ProfileRepository {
 
   /// Update user profile settings.
   Future<int> updateProfile(UserProfileTableCompanion companion) {
-    return (_db.update(_db.userProfileTable)..where((t) => t.id.equals(1)))
-        .write(companion.copyWith(updatedAt: Value(DateTime.now())));
+    return (_db.update(_db.userProfileTable)..where(
+      (t) => t.id.equals(1),
+    )).write(companion.copyWith(updatedAt: Value(DateTime.now())));
   }
+
+  Future<void> movePayday(DateTime regular, DateTime replacement) =>
+      _db.transaction(() async {
+        await _db.customStatement(
+          'UPDATE planning SET regular_date=?,moved_date=?',
+          [regular.millisecondsSinceEpoch, replacement.millisecondsSinceEpoch],
+        );
+        await updateProfile(const UserProfileTableCompanion());
+      });
 
   /// Update gross salary & allowance.
   Future<int> updateSalary({
@@ -47,20 +58,28 @@ class ProfileRepository {
     EmploymentType? employmentType,
     String? name,
   }) {
-    return updateProfile(
-      UserProfileTableCompanion(
-        name: name == null ? const Value.absent() : Value(name.trim()),
-        grossSalarySen: Value(grossSalarySen),
-        fixedAllowanceSen: Value(fixedAllowanceSen),
-        epfRate: Value(epfRate),
-        hasSocso: Value(hasSocso),
-        hasEis: Value(hasEis),
-        paydayDayOfMonth: Value(paydayDayOfMonth),
-        employmentType: employmentType == null
-            ? const Value.absent()
-            : Value(employmentType.storageValue),
-      ),
-    );
+    return _db.transaction(() async {
+      if ((await getProfile()).paydayDayOfMonth != paydayDayOfMonth) {
+        await _db.customStatement(
+          'UPDATE planning SET regular_date=NULL,moved_date=NULL',
+        );
+      }
+      return updateProfile(
+        UserProfileTableCompanion(
+          name: name == null ? const Value.absent() : Value(name.trim()),
+          grossSalarySen: Value(grossSalarySen),
+          fixedAllowanceSen: Value(fixedAllowanceSen),
+          epfRate: Value(epfRate),
+          hasSocso: Value(hasSocso),
+          hasEis: Value(hasEis),
+          paydayDayOfMonth: Value(paydayDayOfMonth),
+          employmentType:
+              employmentType == null
+                  ? const Value.absent()
+                  : Value(employmentType.storageValue),
+        ),
+      );
+    });
   }
 
   /// Finish first-run onboarding: saves the profile, marks it onboarded and
@@ -71,6 +90,7 @@ class ProfileRepository {
     required int incomeSen,
     required int paydayDayOfMonth,
     double epfRate = 0.11,
+    int? openingBalanceSen,
     List<StarterCommitment> starterCommitments = const [],
   }) {
     final isIntern = employmentType.isIntern;
@@ -90,15 +110,28 @@ class ProfileRepository {
         ),
       );
 
+      if (openingBalanceSen == null) {
+        await _db.customStatement('UPDATE planning SET needs_balance=1');
+      } else {
+        final accounts = AccountRepository(_db);
+        final main = await accounts.getDefaultAccount();
+        if (main == null) throw StateError('No default account');
+        await accounts.setAccountBalance(
+          main.id,
+          openingBalanceSen,
+          reason: 'Opening balance',
+        );
+      }
       for (final c in starterCommitments) {
-        final yearlySen = c.monthlyPaymentSen * 12;
-        await _db.into(_db.commitmentsTable).insert(
+        await _db
+            .into(_db.commitmentsTable)
+            .insert(
               CommitmentsTableCompanion.insert(
                 title: c.title,
-                type: 'other',
-                totalAmountSen: yearlySen,
+                type: 'bill',
+                totalAmountSen: 0,
                 monthlyPaymentSen: c.monthlyPaymentSen,
-                remainingAmountSen: yearlySen,
+                remainingAmountSen: 0,
                 dueDayOfMonth: Value(c.dueDayOfMonth),
               ),
             );
@@ -109,9 +142,7 @@ class ProfileRepository {
   /// Update current emergency savings balance.
   Future<int> updateSavings(int currentSavingsSen) {
     return updateProfile(
-      UserProfileTableCompanion(
-        currentSavingsSen: Value(currentSavingsSen),
-      ),
+      UserProfileTableCompanion(currentSavingsSen: Value(currentSavingsSen)),
     );
   }
 

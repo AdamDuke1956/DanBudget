@@ -33,6 +33,7 @@ abstract final class FinancialHealthEngine {
     required Money netSalary,
     required Money totalCommitments,
     required Money currentEmergencyFund,
+    int? emergencyTargetSen,
     required Money monthlySavingsTarget,
     required List<CommitmentItem> activeCommitments,
   }) {
@@ -66,7 +67,9 @@ abstract final class FinancialHealthEngine {
       recs.add('High commitment burden! Focus on clearing smallest loans.');
     } else {
       dsrScore = 0;
-      recs.add('Critical debt ratio (>60%). Risk of loan rejection and cashflow crisis.');
+      recs.add(
+        'Critical debt ratio (>60%). Risk of loan rejection and cashflow crisis.',
+      );
     }
 
     // Savings Score (max 25)
@@ -84,35 +87,47 @@ abstract final class FinancialHealthEngine {
       recs.add('Savings rate is under 10%. Try cutting back on dining out.');
     } else {
       savingsScore = 0;
-      recs.add('Zero or near-zero savings! Start with RM 50/month to build the habit.');
+      recs.add(
+        'Zero or near-zero savings! Start with RM 50/month to build the habit.',
+      );
     }
 
     // Emergency Fund Score (max 25; target 3 months net salary)
-    final int targetFundSen = netSalary.sen * 3;
-    final double fundRatio = targetFundSen > 0
-        ? (currentEmergencyFund.sen / targetFundSen).clamp(0.0, 1.0)
-        : 0.0;
+    final int targetFundSen = emergencyTargetSen ?? netSalary.sen * 3;
+    final double fundRatio =
+        targetFundSen > 0
+            ? (currentEmergencyFund.sen / targetFundSen).clamp(0.0, 1.0)
+            : 0.0;
     final int emergencyScore = (fundRatio * 25).round();
     if (fundRatio < 0.33) {
-      recs.add('Build at least 1 full month of emergency buffer in a separate savings account.');
+      recs.add(
+        'Build at least 1 full month of emergency buffer in a separate savings account.',
+      );
     }
 
     // BNPL Safety Score (max 15)
     int bnplScore = 15;
-    final bnplCount = activeCommitments
-        .where((c) =>
-            !c.isPaidOff &&
-            (c.type == CommitmentType.spayLater ||
-                c.type == CommitmentType.sLoan))
-        .length;
+    final bnplCount =
+        activeCommitments
+            .where(
+              (c) =>
+                  !c.isPaidOff &&
+                  (c.type == CommitmentType.spayLater ||
+                      c.type == CommitmentType.sLoan),
+            )
+            .length;
     if (bnplCount == 1) {
       bnplScore = 12;
     } else if (bnplCount == 2) {
       bnplScore = 7;
-      recs.add('You have 2 active BNPL plans. Avoid adding a 3rd to keep cashflow clear.');
+      recs.add(
+        'You have 2 active BNPL plans. Avoid adding a 3rd to keep cashflow clear.',
+      );
     } else if (bnplCount >= 3) {
       bnplScore = 0;
-      recs.add('Warning: Multiple stacked BNPL plans detected. Accelerate pay-offs.');
+      recs.add(
+        'Warning: Multiple stacked BNPL plans detected. Accelerate pay-offs.',
+      );
     }
 
     final int total = dsrScore + savingsScore + emergencyScore + bnplScore;
@@ -121,16 +136,20 @@ abstract final class FinancialHealthEngine {
 
     if (total >= 85) {
       grade = 'A';
-      summary = 'Excellent financial standing for a fresh graduate! Keep this discipline.';
+      summary =
+          'Excellent financial standing for a fresh graduate! Keep this discipline.';
     } else if (total >= 70) {
       grade = 'B';
-      summary = 'Solid foundation. A few minor tweaks will optimize your wealth building.';
+      summary =
+          'Solid foundation. A few minor tweaks will optimize your wealth building.';
     } else if (total >= 50) {
       grade = 'C';
-      summary = 'Fair, but vulnerable to unexpected emergencies. Build your cash buffer.';
+      summary =
+          'Fair, but vulnerable to unexpected emergencies. Build your cash buffer.';
     } else {
       grade = 'D';
-      summary = 'High financial strain. Restructure commitments and curb lifestyle spend.';
+      summary =
+          'High financial strain. Restructure commitments and curb lifestyle spend.';
     }
 
     return HealthScoreResult(
@@ -141,7 +160,10 @@ abstract final class FinancialHealthEngine {
       emergencyFundScore: emergencyScore,
       bnplSafetyScore: bnplScore,
       summary: summary,
-      recommendations: recs.isEmpty ? ['Maintain your current savings and budget discipline!'] : recs,
+      recommendations:
+          recs.isEmpty
+              ? ['Maintain your current savings and budget discipline!']
+              : recs,
     );
   }
 }

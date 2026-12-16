@@ -55,7 +55,7 @@ class _DailySpendingCalendarSheetState
 
         final daysList = <DateTime>[];
         var cur = today;
-        while (!cur.isAfter(payday)) {
+        while (cur.isBefore(payday)) {
           daysList.add(cur);
           cur = cur.add(const Duration(days: 1));
         }
@@ -214,7 +214,7 @@ class _DailySpendingCalendarSheetState
             scrollable: true,
             title: const Text('Pay cycle'),
             content: Text(
-              'Payday is on day $paydayDayOfMonth of the month. The next $totalDays days include $workdays weekdays and $weekends weekend days. Set a weekday lunch budget to apply a target from Monday to Friday.',
+              'Regular payday · ${paydayDayOfMonth == 31 ? 'last day' : 'day $paydayDayOfMonth'}. The next $totalDays days include $workdays weekdays and $weekends weekend days. Set a weekday lunch budget to apply a target from Monday to Friday.',
             ),
             actions: [
               TextButton(
@@ -256,7 +256,7 @@ class _DailySpendingCalendarSheetState
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   const Text(
-                    'Apply this lunch target to weekdays through payday. It replaces existing plans for those days.',
+                    'Apply this lunch target to weekdays before payday. It replaces existing plans for those days.',
                   ),
                   const SizedBox(height: 16),
                   TextFormField(
@@ -298,7 +298,7 @@ class _DailySpendingCalendarSheetState
           .read(dailyPlanRepositoryProvider)
           .bulkSetWorkdays(
             startDate: start,
-            endDate: end,
+            endDate: DateTime(end.year, end.month, end.day - 1),
             targetSen: target.sen,
             whatToSpendOn: 'Lunch',
             reason: 'Workday lunch allowance',

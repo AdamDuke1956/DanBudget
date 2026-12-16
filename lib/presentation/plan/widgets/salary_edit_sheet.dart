@@ -76,11 +76,11 @@ class _SalaryEditSheetState extends ConsumerState<SalaryEditSheet> {
         allowance == null ||
         payday == null ||
         payday < 1 ||
-        payday > 28) {
+        payday > 31) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-            'Enter a positive income, valid allowances and a payday from 1 to 28.',
+            'Enter a positive income, valid allowances and a payday from 1 to 31.',
           ),
         ),
       );
@@ -239,7 +239,7 @@ class _SalaryEditSheetState extends ConsumerState<SalaryEditSheet> {
               keyboardType: TextInputType.number,
               style: TextStyle(color: AppColors.textPrimary),
               decoration: _inputDecoration(
-                label: 'Payday (1–28)',
+                label: 'Payday (1–31, 31 = last day)',
                 icon: Icons.calendar_month_rounded,
               ),
             ),

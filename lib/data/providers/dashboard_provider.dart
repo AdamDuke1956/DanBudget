@@ -1,3 +1,6 @@
+import 'planning_provider.dart';
+import '../models/cycle_budget.dart';
+import '../../domain/engine/pay_cycle.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/utils/money.dart';
 import '../../domain/engine/allocation_engine.dart';
@@ -24,12 +27,21 @@ class DashboardState {
   final Money totalLiquidOnHand;
   final Money totalSpentThisCycle;
   final Money remainingFlexibleBudget;
+  final PayCycle cycle;
+  final CycleBudget budget;
+  final Planning planning;
+  int get savingsTarget =>
+      planning.target ??
+      allocation.needs.targetAmount.sen * profile.emergencyFundMonthsTarget;
 
   /// Parsed employment type of [profile].
   EmploymentType get employmentType =>
       EmploymentType.fromStorage(profile.employmentType);
 
   const DashboardState({
+    required this.cycle,
+    required this.budget,
+    required this.planning,
     required this.profile,
     required this.netSalary,
     required this.allocation,
@@ -47,8 +59,10 @@ class DashboardState {
 
 final dashboardStateProvider = Provider<AsyncValue<DashboardState>>((ref) {
   final profileAsync = ref.watch(userProfileStreamProvider);
-  final commitmentsAsync = ref.watch(activeCommitmentsStreamProvider);
-  final expensesAsync = ref.watch(recentExpensesStreamProvider);
+  final active = ref.watch(activeCommitmentsStreamProvider);
+  final recent = ref.watch(recentExpensesStreamProvider);
+  final commitmentsAsync = ref.watch(commitmentsProvider);
+  final expensesAsync = ref.watch(allExpensesStreamProvider);
   final accountsAsync = ref.watch(accountsStreamProvider);
   final transfersAsync = ref.watch(recentTransfersStreamProvider);
   final todayPlanAsync = ref.watch(todayPlanStreamProvider);
@@ -79,24 +93,30 @@ final dashboardStateProvider = Provider<AsyncValue<DashboardState>>((ref) {
 
   final profile = profileAsync.value!;
   final now = DateTime.now();
-  final int payday = profile.paydayDayOfMonth;
-  final DateTime cycleStart = now.day >= payday
-      ? DateTime(now.year, now.month, payday)
-      : DateTime(now.year, now.month - 1, payday);
-
-  final cycleSpentAsync = ref.watch(cycleSpentStreamProvider(cycleStart));
-  if (cycleSpentAsync is AsyncError) {
-    return AsyncError(cycleSpentAsync.error!, cycleSpentAsync.stackTrace!);
+  final planningAsync = ref.watch(planningProvider);
+  if (planningAsync.hasError) {
+    return AsyncError(planningAsync.error!, planningAsync.stackTrace!);
   }
-  if (cycleSpentAsync is AsyncLoading) {
-    return const AsyncLoading();
-  }
-
-  final commitments = commitmentsAsync.value ?? [];
-  final recentExpenses = expensesAsync.value ?? [];
+  final planning = planningAsync.value;
+  if (planning == null) return const AsyncLoading();
+  final payday = profile.paydayDayOfMonth;
+  final cycle = planning.cycle(now, payday);
+  final all = commitmentsAsync.requireValue;
+  final commitments = active.value ?? all.where((c) => c.isActive).toList();
+  final expenses = expensesAsync.requireValue;
+  final prior = ref.watch(previousScheduleProvider(cycle.previous));
+  if (prior.hasError) return AsyncError(prior.error!, prior.stackTrace!);
+  if (!prior.hasValue) return const AsyncLoading();
+  final budget = CycleBudget(
+    cycle,
+    now,
+    all,
+    expenses.map((e) => e.expense),
+    previousSchedule: prior.requireValue,
+  );
+  final recentExpenses = recent.value ?? expenses.take(50).toList();
   final accounts = accountsAsync.value ?? [];
   final recentTransfers = transfersAsync.value ?? [];
-
 
   final employmentType = EmploymentType.fromStorage(profile.employmentType);
   final netSalary = NetSalaryCalculator.calculate(
@@ -109,12 +129,7 @@ final dashboardStateProvider = Provider<AsyncValue<DashboardState>>((ref) {
     isMalaysianCitizen: true,
   );
 
-  final int totalCommitmentSen = commitments.fold<int>(
-    0,
-    (sum, c) => sum + c.monthlyPaymentSen,
-  );
-  final totalCommitments = Money(totalCommitmentSen);
-
+  final totalCommitments = Money(budget.fixed);
   final targetPreset = AllocationPreset.getPreset(
     presetKey: profile.budgetPreset,
     type: employmentType,
@@ -127,11 +142,12 @@ final dashboardStateProvider = Provider<AsyncValue<DashboardState>>((ref) {
   final allocation = AllocationEngine.calculate(
     netSalary: netSalary.netSalary,
     totalCommitments: totalCommitments,
+    debtPayments: Money(budget.debt),
     employmentType: employmentType,
     targetPreset: targetPreset,
   );
 
-  final int spentSen = cycleSpentAsync.value ?? 0;
+  final int spentSen = budget.flexibleSpent;
   final totalSpent = Money(spentSen);
 
   final int totalLiquidSen = accounts
@@ -150,37 +166,44 @@ final dashboardStateProvider = Provider<AsyncValue<DashboardState>>((ref) {
 
   final safeToSpend = SafeToSpendCalculator.calculate(
     remainingFlexibleBudget: remainingFlexible,
-    unpaidCommitmentsBeforePayday: const Money(0),
+    cycle: cycle,
+    unpaidCommitmentsBeforePayday: Money(budget.reserved),
     currentDate: now,
     paydayDayOfMonth: payday,
-    liquidOnHand: totalLiquidOnHand,
+    liquidOnHand: planning.needsBalance ? null : totalLiquidOnHand,
     workdaysOnly: profile.workdaysOnlySafeToSpend,
-    todayCustomTarget: todayPlan != null && todayPlan.targetAmountSen > 0
-        ? Money(todayPlan.targetAmountSen)
-        : null,
+    todayCustomTarget:
+        todayPlan != null && todayPlan.targetAmountSen > 0
+            ? Money(todayPlan.targetAmountSen)
+            : null,
     todayWhatToSpendOn: todayPlan?.whatToSpendOn,
     todayReason: todayPlan?.reason,
     todayIsWorkday: todayPlan?.isWorkday,
   );
 
-  final domainCommitments = commitments.map((c) {
-    final type = _mapCommitmentType(c.type);
-    final monthsPaid = (c.totalTenureMonths - c.remainingTenureMonths).clamp(0, 999);
-    return CommitmentItem(
-      id: c.id.toString(),
-      name: c.title,
-      type: type,
-      monthlyAmount: Money(c.monthlyPaymentSen),
-      totalTenureMonths: c.totalTenureMonths,
-      monthsPaid: monthsPaid,
-      totalOriginalAmount: Money(c.totalAmountSen),
-      dueDayOfMonth: c.dueDayOfMonth,
-    );
-  }).toList();
+  final domainCommitments =
+      commitments.where((c) => c.type != "bill").map((c) {
+        final type = _mapCommitmentType(c.type);
+        final monthsPaid = (c.totalTenureMonths - c.remainingTenureMonths)
+            .clamp(0, 999);
+        return CommitmentItem(
+          id: c.id.toString(),
+          name: c.title,
+          type: type,
+          monthlyAmount: Money(c.monthlyPaymentSen),
+          totalTenureMonths: c.totalTenureMonths,
+          monthsPaid: monthsPaid,
+          totalOriginalAmount: Money(c.totalAmountSen),
+          dueDayOfMonth: c.dueDayOfMonth,
+        );
+      }).toList();
 
   final healthScore = FinancialHealthEngine.evaluate(
     netSalary: netSalary.netSalary,
-    totalCommitments: totalCommitments,
+    totalCommitments: Money(budget.debt),
+    emergencyTargetSen:
+        planning.target ??
+        allocation.needs.targetAmount.sen * profile.emergencyFundMonthsTarget,
     currentEmergencyFund: Money(profile.currentSavingsSen),
     monthlySavingsTarget: allocation.savings.targetAmount,
     activeCommitments: domainCommitments,
@@ -188,6 +211,9 @@ final dashboardStateProvider = Provider<AsyncValue<DashboardState>>((ref) {
 
   return AsyncData(
     DashboardState(
+      cycle: cycle,
+      budget: budget,
+      planning: planning,
       profile: profile,
       netSalary: netSalary,
       allocation: allocation,
@@ -224,3 +250,40 @@ CommitmentType _mapCommitmentType(String type) {
       return CommitmentType.custom;
   }
 }
+
+/// Freeze the opening plan, while keeping the scheduled amounts up to date.
+final cyclePlansProvider = FutureProvider.autoDispose.family<
+  Map<int, Map<String, dynamic>>,
+  int
+>((ref, start) async {
+  final db = ref.watch(databaseProvider);
+  final dashboard = ref.watch(dashboardStateProvider).value;
+  if (dashboard != null &&
+      dashboard.cycle.start.millisecondsSinceEpoch == start) {
+    final allocation = dashboard.allocation;
+    await db.transaction(() async {
+      final due = <int, int>{};
+      for (final d in dashboard.budget.due) {
+        due.update(d.item.id, (n) => n + d.amount, ifAbsent: () => d.amount);
+      }
+      await db.customStatement('DELETE FROM cycle_dues WHERE start=?', [start]);
+      for (final item in due.entries) {
+        await db.customStatement('INSERT INTO cycle_dues VALUES (?,?,?)', [
+          start,
+          item.key,
+          item.value,
+        ]);
+      }
+      await db.customStatement(
+        'INSERT OR IGNORE INTO cycle_plans (start,flexible) VALUES (?,?)',
+        [
+          start,
+          allocation.needs.flexibleAmount.sen +
+              allocation.wants.targetAmount.sen,
+        ],
+      );
+    });
+  }
+  final rows = await db.customSelect('SELECT * FROM cycle_plans').get();
+  return {for (final row in rows) row.read<int>('start'): row.data};
+});

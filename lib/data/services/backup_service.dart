@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:drift/drift.dart';
 import '../../domain/engine/employment_type.dart';
 import '../local/app_database.dart';
@@ -34,10 +35,101 @@ class BackupExportPayload {
 
 /// Handles complete, atomic local JSON backup and restore across all DanBudget tables.
 abstract final class BackupService {
+  static Future<String> version() async {
+    final manifest = await rootBundle.loadString('pubspec.yaml');
+    return RegExp(
+      r'^version:\s*([^\s]+)',
+      multiLine: true,
+    ).firstMatch(manifest)!.group(1)!;
+  }
+
+  // Only these known columns may be imported. The device's last-save time and
+  // notification inbox are intentionally excluded from portable data.
+  static const _tables = {
+    'planning': [
+      'id',
+      'needs_balance',
+      'savings_target',
+      'savings_updated',
+      'regular_date',
+      'moved_date',
+    ],
+    'payment_history': [
+      'expense_id',
+      'months_before',
+      'balance_before',
+      'months_after',
+    ],
+    'balance_changes': ['account_id', 'delta', 'balance', 'reason', 'recorded'],
+    'cycle_dues': ['start', 'commitment_id', 'scheduled'],
+    'cycle_plans': ['start', 'flexible', 'category', 'amount'],
+    'refund_links': ['inflow_id', 'expense_id'],
+  };
+
+  static Map<String, dynamic> inspect(String text) {
+    final data = jsonDecode(text);
+    if (data is! Map<String, dynamic> ||
+        data['appName'] != 'DanBudget' ||
+        data['profile'] is! Map ||
+        data['accounts'] is! List ||
+        data['expenses'] is! List ||
+        data['commitments'] is! List ||
+        (data['schemaVersion'] ?? 0) > 9) {
+      throw const FormatException('Expected a complete DanBudget backup.');
+    }
+    for (final key in [
+      'accounts',
+      'expenses',
+      'commitments',
+      'taxReceiptClaims',
+      ..._tables.keys,
+    ]) {
+      if (data.containsKey(key) &&
+          (data[key] is! List || (data[key] as List).any((e) => e is! Map))) {
+        throw FormatException('Invalid $key');
+      }
+    }
+    if (data['schemaVersion'] == 9 &&
+        (_tables.keys.any((key) => !data.containsKey(key)) ||
+            data['planning'].length != 1)) {
+      throw const FormatException('Incomplete planning data.');
+    }
+    final payday = data['profile']['paydayDayOfMonth'];
+    if (payday != null && (payday is! int || payday < 1 || payday > 31)) {
+      throw const FormatException('Invalid payday');
+    }
+    for (final item in data['commitments']) {
+      final day = item['dueDayOfMonth'];
+      if (day != null && (day is! int || day < 1 || day > 31)) {
+        throw const FormatException('Invalid due date');
+      }
+    }
+    if (data['schemaVersion'] == 9) {
+      final settings = data['planning'].single;
+      if (settings['id'] != 1 || ![0, 1].contains(settings['needs_balance'])) {
+        throw const FormatException('Invalid settings');
+      }
+      for (final key in ['regular_date', 'moved_date', 'savings_updated']) {
+        final value = settings[key];
+        if (value != null &&
+            (value is! int || value.abs() > 8640000000000000)) {
+          throw const FormatException('Invalid planning date');
+        }
+      }
+      for (final row in data['cycle_plans']) {
+        if (row['category'] != null && row['amount'] is! int) {
+          throw const FormatException('Invalid category limit');
+        }
+      }
+    }
+    return data;
+  }
+
   /// Exports the full local database state as formatted JSON.
   static Future<BackupExportPayload> exportToBackupPayload(
     AppDatabase db, {
     TaxRepository? taxRepo,
+    String? buildVersion,
   }) => db.transaction(() async {
     final profile =
         await (db.select(db.userProfileTable)..limit(1)).getSingleOrNull();
@@ -68,7 +160,12 @@ abstract final class BackupService {
 
     final data = <String, dynamic>{
       'exportedAt': DateTime.now().toIso8601String(),
-      'version': '1.7.1',
+      if (buildVersion != null) 'version': buildVersion,
+      for (final table in _tables.keys)
+        table:
+            (await db.customSelect('SELECT * FROM $table').get())
+                .map((r) => r.data)
+                .toList(),
       'schemaVersion': db.schemaVersion,
       'appName': 'DanBudget',
       if (profile != null)
@@ -224,7 +321,7 @@ abstract final class BackupService {
     String jsonText, {
     TaxRepository? taxRepo,
   }) async {
-    final dynamic decoded = jsonDecode(jsonText);
+    final dynamic decoded = inspect(jsonText);
     if (decoded is! Map<String, dynamic>) {
       throw const FormatException(
         'Invalid backup format: root must be a JSON object.',
@@ -728,6 +825,40 @@ abstract final class BackupService {
         }
       }
 
+      await db.customStatement('DELETE FROM alert_matches');
+      for (final entry in _tables.entries) {
+        final columns = entry.value;
+        await db.customStatement('DELETE FROM ${entry.key}');
+        for (final row in (decoded[entry.key] as List? ?? const [])) {
+          final values = <Object?>[for (final col in columns) row[col]];
+          for (final col in columns) {
+            final value = row[col];
+            if (value != null &&
+                ((col == 'reason' || col == 'category')
+                    ? value is! String
+                    : value is! int)) {
+              throw FormatException('Invalid $col');
+            }
+            if (col == 'expense_id' && !expenseIdMap.containsKey(value)) {
+              throw const FormatException('Missing expense');
+            }
+            if (col == 'account_id' && !validAccountIds.contains(value)) {
+              throw const FormatException('Missing account');
+            }
+          }
+          await db.customStatement(
+            'INSERT INTO ${entry.key} (${columns.join(',')}) VALUES (${columns.map((_) => '?').join(',')})',
+            values,
+          );
+        }
+      }
+      await db.customStatement(
+        'INSERT OR IGNORE INTO planning (id) VALUES (1)',
+      );
+      db.notifyUpdates({
+        TableUpdate.onTable(db.userProfileTable),
+        TableUpdate.onTable(db.accountsTable),
+      });
       // 8. Tax Profiles & Receipt Claims (atomic inside the same transaction)
       if (decoded['taxProfiles'] is List ||
           decoded['taxReceiptClaims'] is List) {

@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'data/providers/dashboard_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -102,12 +104,25 @@ class AppShell extends ConsumerStatefulWidget {
 class _AppShellState extends ConsumerState<AppShell>
     with WidgetsBindingObserver {
   int _index = 0;
+  Timer? _midnight;
+  void _refreshDay() {
+    _midnight?.cancel();
+    final now = DateTime.now();
+    _midnight = Timer(
+      DateTime(now.year, now.month, now.day + 1).difference(now),
+      _refreshDay,
+    );
+    ref.invalidate(todayPlanStreamProvider);
+    ref.invalidate(dashboardStateProvider);
+  }
+
   late final NotificationCaptureService _capture;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _refreshDay();
     _capture = ref.read(notificationCaptureServiceProvider);
     _capture.setChangeHandler(() {
       if (mounted &&
@@ -125,12 +140,14 @@ class _AppShellState extends ConsumerState<AppShell>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      _refreshDay();
       ref.read(notificationSyncControllerProvider.notifier).syncNow();
     }
   }
 
   @override
   void dispose() {
+    _midnight?.cancel();
     _capture.setChangeHandler(null);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
