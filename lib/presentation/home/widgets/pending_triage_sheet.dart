@@ -6,12 +6,15 @@ import 'package:intl/intl.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/money.dart';
+import '../../../core/widgets/currency_converter.dart';
 import '../../../core/widgets/ledger.dart';
 import '../../../core/widgets/surface_card.dart';
 import '../../../core/widgets/transaction_chips.dart';
 import '../../../data/providers/automation_providers.dart';
 import '../../../data/providers/database_providers.dart';
 import '../../../data/repositories/pending_transaction_repository.dart';
+import '../../../data/services/exchange_rate_service.dart';
+import '../../../domain/engine/currency_catalog.dart';
 import '../../../domain/engine/lhdn_tax_engine.dart';
 import '../../../domain/engine/notification_transaction_parser.dart';
 
@@ -131,7 +134,8 @@ class _TransactionForm extends ConsumerStatefulWidget {
 
 class _TransactionFormState extends ConsumerState<_TransactionForm> {
   final _amount = TextEditingController();
-  late final _note = TextEditingController(text: widget.item?.merchant);
+  final _customMyr = TextEditingController();
+  late final _note = TextEditingController(text: widget.item?.defaultNote);
   late var _direction = widget.item?.direction ?? DetectedDirection.income;
   late var _category = widget.item?.suggestedCategoryId ?? 'other';
   late int? _account = widget.item?.suggestedAccountId;
@@ -146,19 +150,165 @@ class _TransactionFormState extends ConsumerState<_TransactionForm> {
   bool _saving = false;
   String? _error;
 
+  // Foreign-currency state for pending alert rate refresh OR manual inflow.
+  String _manualCurrency = CurrencyCatalog.baseCurrency;
+  FxQuote? _manualFxQuote;
+  bool _loadingFx = false;
+  bool _editingCustomMyr = false;
+  bool _userEditedPendingMyr = false;
+  List<String>? _availableCurrencies;
+
+  bool get _isManualForeign =>
+      widget.item == null && _manualCurrency != CurrencyCatalog.baseCurrency;
+
+  @override
+  void initState() {
+    super.initState();
+    final item = widget.item;
+    if (item != null && item.isForeignCurrency) {
+      if (item.amountSen > 0) {
+        _amount.text = (item.amountSen / 100).toStringAsFixed(2);
+      } else {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _refreshPendingRate(forceRefresh: false);
+        });
+      }
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant _TransactionForm oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final item = widget.item;
+    if (item != null &&
+        item.isForeignCurrency &&
+        !_userEditedPendingMyr &&
+        item.amountSen > 0 &&
+        oldWidget.item?.amountSen != item.amountSen) {
+      _amount.text = (item.amountSen / 100).toStringAsFixed(2);
+    }
+  }
+
   @override
   void dispose() {
     _amount.dispose();
+    _customMyr.dispose();
     _note.dispose();
     super.dispose();
+  }
+
+  Future<void> _refreshPendingRate({bool forceRefresh = true}) async {
+    final item = widget.item;
+    if (item == null || !item.isForeignCurrency || _loadingFx) return;
+    setState(() {
+      _loadingFx = true;
+      _error = null;
+    });
+    try {
+      final result = await ref
+          .read(pendingTransactionRepositoryProvider)
+          .refreshPendingTransactionRate(
+            item.id,
+            ref.read(exchangeRateServiceProvider),
+            forceRefresh: forceRefresh,
+          );
+      if (!mounted) return;
+      if (result != null) {
+        setState(() {
+          _userEditedPendingMyr = false;
+          _amount.text = (result.amountSen / 100).toStringAsFixed(2);
+          _loadingFx = false;
+        });
+      } else {
+        setState(() {
+          _loadingFx = false;
+          _error =
+              'Couldn’t fetch live ${item.originalCurrency} rate. Enter the MYR amount below.';
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _loadingFx = false;
+          _error = 'Couldn’t refresh exchange rate.';
+        });
+      }
+    }
+  }
+
+  Future<void> _selectManualCurrency(
+    String code, {
+    bool forceRefresh = false,
+  }) async {
+    final normalized = CurrencyCatalog.normalizeCode(code);
+    setState(() {
+      _manualCurrency = normalized;
+      _error = null;
+      if (normalized == CurrencyCatalog.baseCurrency) {
+        _manualFxQuote = null;
+        _loadingFx = false;
+        _editingCustomMyr = false;
+        _customMyr.clear();
+      } else {
+        _loadingFx = true;
+        if (!forceRefresh) {
+          _manualFxQuote = null;
+          _editingCustomMyr = false;
+          _customMyr.clear();
+        }
+      }
+    });
+    if (normalized == CurrencyCatalog.baseCurrency) return;
+
+    final service = ref.read(exchangeRateServiceProvider);
+    final quote = await service.getQuote(
+      normalized,
+      forceRefresh: forceRefresh,
+    );
+    final codes = await service.getAvailableCurrencyCodes();
+    if (!mounted || _manualCurrency != normalized) return;
+    setState(() {
+      _manualFxQuote = quote;
+      _availableCurrencies = codes;
+      _loadingFx = false;
+      if (quote == null) {
+        _editingCustomMyr = true;
+      }
+    });
+  }
+
+  int _effectiveAmountSen() {
+    final item = widget.item;
+    if (item != null) {
+      if (item.isForeignCurrency) {
+        return Money.tryParse(_amount.text)?.sen ?? item.amountSen;
+      }
+      return item.amountSen;
+    }
+    if (!_isManualForeign) {
+      return Money.tryParse(_amount.text)?.sen ?? 0;
+    }
+    if (_editingCustomMyr) {
+      final custom = Money.tryParse(_customMyr.text)?.sen;
+      if (custom != null && custom > 0) return custom;
+    }
+    final foreign = CurrencyCatalog.tryParseAmount(_amount.text);
+    if (foreign == null || foreign <= 0 || _manualFxQuote == null) return 0;
+    return _manualFxQuote!.convertToMyrSen(foreign);
   }
 
   Future<void> _save({bool ignore = false}) async {
     if (_saving) return;
     final item = widget.item;
-    final amount = item?.amountSen ?? Money.tryParse(_amount.text)?.sen ?? 0;
+    final amount = _effectiveAmountSen();
     if (!ignore && amount <= 0) {
-      setState(() => _error = 'Enter an amount greater than zero.');
+      setState(
+        () =>
+            _error =
+                (item?.isForeignCurrency ?? false) || _isManualForeign
+                    ? 'Fetch the live rate or enter an MYR amount greater than zero.'
+                    : 'Enter an amount greater than zero.',
+      );
       return;
     }
     setState(() {
@@ -168,7 +318,17 @@ class _TransactionFormState extends ConsumerState<_TransactionForm> {
     final repository = ref.read(pendingTransactionRepositoryProvider);
     final accounts = ref.read(accountRepositoryProvider);
     final date = item?.detectedAt ?? DateTime.now();
-    final note = _note.text.trim();
+    var note = _note.text.trim();
+    if (item == null && _isManualForeign) {
+      final foreign = CurrencyCatalog.tryParseAmount(_amount.text);
+      if (foreign != null && foreign > 0) {
+        note = CurrencyCatalog.appendForeignTag(
+          note,
+          currencyCode: _manualCurrency,
+          amount: foreign,
+        );
+      }
+    }
     try {
       if (ignore) {
         await repository.ignorePending(item!.id);
@@ -190,7 +350,7 @@ class _TransactionFormState extends ConsumerState<_TransactionForm> {
               accountId: _account,
               categoryId: _category,
               date: date,
-              note: note.isEmpty ? item.merchant : note,
+              note: note.isEmpty ? item.defaultNote : note,
               claimTaxRelief: _claim,
               rememberMerchant: _remember,
               expenseRepo: ref.read(expenseRepositoryProvider),
@@ -240,7 +400,11 @@ class _TransactionFormState extends ConsumerState<_TransactionForm> {
   @override
   Widget build(BuildContext context) {
     final item = widget.item;
-    final amount = item == null ? '' : Money(item.amountSen).formatted;
+    final effectiveSen = _effectiveAmountSen();
+    final amount =
+        effectiveSen > 0
+            ? Money(effectiveSen).formatted
+            : (item?.formattedOriginalAmount ?? '');
     final colors = AppColors.of(context);
     final accountsAsync = ref.watch(accountsStreamProvider);
     final categoriesAsync = ref.watch(categoriesStreamProvider);
@@ -276,9 +440,10 @@ class _TransactionFormState extends ConsumerState<_TransactionForm> {
               (e) =>
                   expense &&
                   item != null &&
+                  effectiveSen > 0 &&
                   _account != null &&
                   e.expense.accountId == _account &&
-                  e.expense.amountSen == item.amountSen &&
+                  e.expense.amountSen == effectiveSen &&
                   e.expense.date.difference(item.detectedAt).abs() <=
                       const Duration(hours: 24),
             )
@@ -293,8 +458,16 @@ class _TransactionFormState extends ConsumerState<_TransactionForm> {
       DetectedDirection.expense =>
         matches.isEmpty ? 'Confirm $amount' : 'Separate purchase · $amount',
       DetectedDirection.transfer => 'Confirm transfer',
-      DetectedDirection.income => item == null ? 'Add money in' : 'Add $amount',
+      DetectedDirection.income =>
+        item == null
+            ? (_isManualForeign && effectiveSen > 0
+                ? 'Add ${Money(effectiveSen).formatted}'
+                : 'Add money in')
+            : 'Add $amount',
     };
+    final manualForeignAmount =
+        _isManualForeign ? CurrencyCatalog.tryParseAmount(_amount.text) : null;
+
     return PopScope(
       canPop: !_saving,
       child: SafeArea(
@@ -331,7 +504,35 @@ class _TransactionFormState extends ConsumerState<_TransactionForm> {
                           ),
                         ),
                         if (item != null) ...[
-                          _DetectedSummary(item),
+                          _DetectedSummary(
+                            item,
+                            displaySen: effectiveSen,
+                            refreshingRate: _loadingFx,
+                            onRefreshRate:
+                                item.isForeignCurrency
+                                    ? () => _refreshPendingRate()
+                                    : null,
+                          ),
+                          if (item.isForeignCurrency) ...[
+                            const SizedBox(height: 10),
+                            TextField(
+                              controller: _amount,
+                              onChanged: (_) {
+                                _userEditedPendingMyr = true;
+                                setState(() => _error = null);
+                              },
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                    decimal: true,
+                                  ),
+                              decoration: const InputDecoration(
+                                labelText: 'Converted MYR amount',
+                                prefixText: 'RM ',
+                                helperText:
+                                    'Edit if your bank billed a different Ringgit amount',
+                              ),
+                            ),
+                          ],
                           const SizedBox(height: 8),
                           LedgerFilters(
                             options: const {
@@ -343,17 +544,83 @@ class _TransactionFormState extends ConsumerState<_TransactionForm> {
                             onChanged:
                                 (value) => setState(() => _direction = value),
                           ),
-                        ] else
+                        ] else ...[
                           TextField(
                             controller: _amount,
-                            decoration: const InputDecoration(
-                              labelText: 'Amount',
-                              prefixText: 'RM ',
+                            onChanged: (_) => setState(() => _error = null),
+                            decoration: InputDecoration(
+                              labelText:
+                                  _isManualForeign
+                                      ? 'Amount ($_manualCurrency)'
+                                      : 'Amount',
+                              prefixText:
+                                  _isManualForeign
+                                      ? '$_manualCurrency '
+                                      : 'RM ',
                             ),
                             keyboardType: const TextInputType.numberWithOptions(
                               decimal: true,
                             ),
                           ),
+                          const SizedBox(height: 8),
+                          CurrencySelectorRow(
+                            selectedCode: _manualCurrency,
+                            availableCodes: _availableCurrencies,
+                            onChanged: (code) => _selectManualCurrency(code),
+                          ),
+                          if (_isManualForeign) ...[
+                            const SizedBox(height: 10),
+                            LiveFxConversionCard(
+                              currencyCode: _manualCurrency,
+                              foreignAmount: manualForeignAmount,
+                              quote: _manualFxQuote,
+                              loading: _loadingFx,
+                              customMyrSen:
+                                  _editingCustomMyr
+                                      ? Money.tryParse(_customMyr.text)?.sen
+                                      : null,
+                              editingCustomMyr: _editingCustomMyr,
+                              onRefresh:
+                                  () => _selectManualCurrency(
+                                    _manualCurrency,
+                                    forceRefresh: true,
+                                  ),
+                              onToggleCustomMyr: () {
+                                setState(() {
+                                  _editingCustomMyr = !_editingCustomMyr;
+                                  if (_editingCustomMyr &&
+                                      _customMyr.text.isEmpty &&
+                                      manualForeignAmount != null &&
+                                      _manualFxQuote != null) {
+                                    final sen = _manualFxQuote!.convertToMyrSen(
+                                      manualForeignAmount,
+                                    );
+                                    _customMyr.text = (sen / 100)
+                                        .toStringAsFixed(2);
+                                  } else if (!_editingCustomMyr) {
+                                    _customMyr.clear();
+                                  }
+                                });
+                              },
+                            ),
+                            if (_editingCustomMyr) ...[
+                              const SizedBox(height: 8),
+                              TextField(
+                                controller: _customMyr,
+                                onChanged: (_) => setState(() => _error = null),
+                                keyboardType:
+                                    const TextInputType.numberWithOptions(
+                                      decimal: true,
+                                    ),
+                                decoration: const InputDecoration(
+                                  labelText: 'Received MYR amount',
+                                  prefixText: 'RM ',
+                                  hintText: '0.00',
+                                ),
+                              ),
+                            ],
+                          ],
+                        ],
                         const SizedBox(height: 12),
                         if (expense && item != null) ...[
                           CategoryChips(
@@ -438,6 +705,7 @@ class _TransactionFormState extends ConsumerState<_TransactionForm> {
                                     item,
                                     _account!,
                                     match.expense.id,
+                                    amountSen: effectiveSen,
                                   );
                                   if (messenger.mounted) {
                                     messenger.showSnackBar(
@@ -557,8 +825,17 @@ class _TransactionFormState extends ConsumerState<_TransactionForm> {
 }
 
 class _DetectedSummary extends StatelessWidget {
-  const _DetectedSummary(this.item);
+  const _DetectedSummary(
+    this.item, {
+    required this.displaySen,
+    this.refreshingRate = false,
+    this.onRefreshRate,
+  });
+
   final PendingTransactionData item;
+  final int displaySen;
+  final bool refreshingRate;
+  final VoidCallback? onRefreshRate;
 
   @override
   Widget build(BuildContext context) {
@@ -568,23 +845,76 @@ class _DetectedSummary extends StatelessWidget {
             ? 'Today'
             : DateFormat('d MMM yyyy').format(time);
     final text = Theme.of(context).textTheme;
+    final colors = AppColors.of(context);
     return SurfaceCard(
       raised: true,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Wrap(
-            spacing: 12,
+            spacing: 8,
+            runSpacing: 4,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Chip(label: Text(item.sourceAppName)),
+              if (item.isForeignCurrency)
+                Chip(
+                  avatar: const Icon(Icons.currency_exchange, size: 15),
+                  label: Text(item.formattedOriginalAmount),
+                ),
               Text(
                 '$day · ${DateFormat('h:mm a').format(time)}',
                 style: text.bodySmall,
               ),
             ],
           ),
-          LedgerAmount(item.amountSen, primary: true),
+          if (displaySen > 0)
+            LedgerAmount(displaySen, primary: true)
+          else
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Text(
+                refreshingRate
+                    ? 'Fetching live MYR rate…'
+                    : '${item.formattedOriginalAmount} (awaiting MYR rate)',
+                style: text.titleLarge?.copyWith(color: colors.warning),
+              ),
+            ),
+          if (item.isForeignCurrency)
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    item.formattedFxRate.isNotEmpty
+                        ? [
+                          item.formattedFxRate,
+                          if (item.fxSource != null) item.fxSource!,
+                        ].join(' · ')
+                        : 'Tap refresh to fetch live ${item.originalCurrency} → MYR rate',
+                    style: text.bodySmall?.copyWith(
+                      color:
+                          item.formattedFxRate.isNotEmpty
+                              ? colors.textSecondary
+                              : colors.warning,
+                    ),
+                  ),
+                ),
+                if (onRefreshRate != null)
+                  IconButton(
+                    tooltip: 'Refresh exchange rate',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: refreshingRate ? null : onRefreshRate,
+                    icon:
+                        refreshingRate
+                            ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                            : const Icon(Icons.refresh, size: 18),
+                  ),
+              ],
+            ),
           Text(item.merchant, style: text.titleMedium),
           ExpansionTile(
             tilePadding: EdgeInsets.zero,

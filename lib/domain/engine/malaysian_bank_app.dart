@@ -82,6 +82,13 @@ class MalaysianBankApp {
       'rakyat',
     ]),
     MalaysianBankApp('my.com.aeonbank.mobile', 'AEON Bank', 'bank', ['aeon']),
+    MalaysianBankApp('com.transferwise.android', 'Wise', 'bank', [
+      'wise',
+      'transferwise',
+    ]),
+    MalaysianBankApp('com.paypal.android.p2pmobile', 'PayPal', 'ewallet', [
+      'paypal',
+    ]),
   ];
 
   static MalaysianBankApp? byPackage(String packageName) =>

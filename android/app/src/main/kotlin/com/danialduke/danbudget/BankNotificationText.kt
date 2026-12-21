@@ -1,7 +1,20 @@
 package com.danialduke.danbudget
 
 internal object BankNotificationText {
-    private val currency = Regex("""\b(?:RM|MYR)\s*\d""", RegexOption.IGNORE_CASE)
+    private const val SAFE_CODES =
+        "RM|MYR|USD|SGD|EUR|GBP|JPY|AUD|THB|IDR|CNY|RMB|KRW|HKD|TWD|NTD|" +
+            "VND|PHP|INR|CAD|CHF|NZD|AED|SAR|BND|QAR|KWD|BHD|OMR|SEK|NOK|DKK|" +
+            "PLN|ZAR|BRL|MXN|CZK|HUF|ILS|PKR|BDT|LKR|MMK|KHR|LAK|NPR|EGP|NGN|" +
+            "KES|ARS|CLP|COP|RUB|UAH"
+
+    private val codeAmount = Regex(
+        """(?:\b(?:$SAFE_CODES)\s*\d|\bRp\.?\s*\d|\d(?:\.\d{1,2})?\s+(?:$SAFE_CODES)\b)""",
+        RegexOption.IGNORE_CASE
+    )
+    private val upperCodeAmount = Regex("""(?:\bTRY\s*\d|\d(?:\.\d{1,2})?\s+TRY\b)""")
+    private val symbolAmount = Regex(
+        """(?:(?:US|USD|S|SG|A|AU|C|CA|HK|NT|NZ|B|BN)\$|(?:CN|JP)¥|(?<![A-Za-z])\$|[€£¥￥₩฿₹₱₫])\s*\d"""
+    )
     private val authentication = Regex(
         """\b(?:otp|tac|verification code|one[- ]time password|secure2u approval|approve|approval required)\b""",
         RegexOption.IGNORE_CASE
@@ -11,6 +24,11 @@ internal object BankNotificationText {
 
     private fun clean(value: String) =
         value.replace(invisible, "").replace(spaces, " ").trim()
+
+    private fun hasCurrency(value: String) =
+        codeAmount.containsMatchIn(value) ||
+            upperCodeAmount.containsMatchIn(value) ||
+            symbolAmount.containsMatchIn(value)
 
     fun extract(
         title: String, bigTitle: String, bigText: String, text: String,
@@ -22,10 +40,10 @@ internal object BankNotificationText {
         val parts = (listOf(bigTitle, bigText, text) + lines + subText)
             .map(::clean).filter { it.isNotEmpty() }.distinct()
         val message = (listOf(heading) + parts).joinToString(" ")
-        if (authentication.containsMatchIn(message) || !currency.containsMatchIn(message)) return null
+        if (authentication.containsMatchIn(message) || !hasCurrency(message)) return null
 
         // Never merge multiple inbox transactions into a single payment.
-        if (lines.count { currency.containsMatchIn(clean(it)) } > 1) return null
+        if (lines.count { hasCurrency(clean(it)) } > 1) return null
         val body = parts.filterNot { part ->
             heading.contains(part) || parts.any { other -> other != part && other.contains(part) }
         }.joinToString("\n")

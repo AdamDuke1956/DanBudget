@@ -1,8 +1,18 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../repositories/pending_transaction_repository.dart';
+import '../services/exchange_rate_service.dart';
 import '../services/notification_capture_service.dart';
 import 'database_providers.dart';
+
+final exchangeRateServiceProvider = Provider<ExchangeRateService>(
+  (ref) => ExchangeRateService(ref.watch(databaseProvider)),
+);
+
+final fxQuoteProvider = FutureProvider.family<FxQuote?, String>(
+  (ref, currencyCode) =>
+      ref.watch(exchangeRateServiceProvider).getQuote(currencyCode),
+);
 
 final pendingTransactionRepositoryProvider = Provider(
   (ref) => PendingTransactionRepository(ref.watch(databaseProvider)),
@@ -66,14 +76,26 @@ class NotificationSyncController extends Notifier<AsyncValue<int>> {
   Future<int> _sync() async {
     if (!ref.mounted) return 0;
     final service = ref.read(notificationCaptureServiceProvider);
-    if (!service.isSupportedPlatform) return 0;
     final repository = ref.read(pendingTransactionRepositoryProvider);
+    final fxService = ref.read(exchangeRateServiceProvider);
+    if (!service.isSupportedPlatform) {
+      try {
+        await repository.refreshPendingForeignConversions(fxService);
+      } catch (_) {}
+      return 0;
+    }
     state = const AsyncLoading();
     final result = await AsyncValue.guard(() async {
       final raw = await service.drainCapturedNotifications();
-      if (raw.isEmpty) return 0;
-      final count = await repository.ingestCapturedNotifications(raw);
-      await service.acknowledgeCapturedNotifications();
+      var count = 0;
+      if (raw.isNotEmpty) {
+        count = await repository.ingestCapturedNotifications(
+          raw,
+          fxService: fxService,
+        );
+        await service.acknowledgeCapturedNotifications();
+      }
+      await repository.refreshPendingForeignConversions(fxService);
       return count;
     });
     if (ref.mounted) state = result;

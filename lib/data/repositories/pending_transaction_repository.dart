@@ -1,15 +1,23 @@
 import 'package:drift/drift.dart';
 
+import '../../core/utils/money.dart';
+import '../../domain/engine/currency_catalog.dart';
 import '../../domain/engine/lhdn_tax_engine.dart';
 import '../../domain/engine/malaysian_bank_apps.dart';
 import '../../domain/engine/notification_transaction_parser.dart';
 import '../local/app_database.dart';
+import '../services/exchange_rate_service.dart';
 import 'account_repository.dart';
 import 'expense_repository.dart';
 import 'tax_repository.dart';
 
 DateTime _date(QueryRow row, String column) =>
     DateTime.fromMillisecondsSinceEpoch(row.read<int>(column));
+
+DateTime? _nullableDate(QueryRow row, String column) {
+  final value = row.readNullable<int>(column);
+  return value == null ? null : DateTime.fromMillisecondsSinceEpoch(value);
+}
 
 class PendingTransactionData {
   final int id;
@@ -20,6 +28,11 @@ class PendingTransactionData {
   final String rawText;
   final String merchant;
   final int amountSen;
+  final String originalCurrency;
+  final double? originalAmount;
+  final double? fxRate;
+  final DateTime? fxRateUpdatedAt;
+  final String? fxSource;
   final DetectedDirection direction;
   final String suggestedCategoryId;
   final int? suggestedAccountId;
@@ -36,6 +49,27 @@ class PendingTransactionData {
       rawText = row.read<String>('raw_text'),
       merchant = row.read<String>('merchant'),
       amountSen = row.read<int>('amount_sen'),
+      originalCurrency =
+          row.data.containsKey('original_currency')
+              ? (row.readNullable<String>('original_currency') ??
+                  CurrencyCatalog.baseCurrency)
+              : CurrencyCatalog.baseCurrency,
+      originalAmount =
+          row.data.containsKey('original_amount')
+              ? row.readNullable<double>('original_amount')
+              : null,
+      fxRate =
+          row.data.containsKey('fx_rate')
+              ? row.readNullable<double>('fx_rate')
+              : null,
+      fxRateUpdatedAt =
+          row.data.containsKey('fx_rate_updated_at')
+              ? _nullableDate(row, 'fx_rate_updated_at')
+              : null,
+      fxSource =
+          row.data.containsKey('fx_source')
+              ? row.readNullable<String>('fx_source')
+              : null,
       direction = DetectedDirection.values.byName(
         row.read<String>('direction'),
       ),
@@ -44,6 +78,30 @@ class PendingTransactionData {
       suggestedToAccountId = row.readNullable<int>('suggested_to_account_id'),
       confidence = row.read<double>('confidence'),
       detectedAt = _date(row, 'detected_at');
+
+  bool get isForeignCurrency =>
+      originalCurrency != CurrencyCatalog.baseCurrency && originalAmount != null;
+
+  bool get needsConversion => isForeignCurrency && amountSen <= 0;
+
+  String get formattedOriginalAmount =>
+      isForeignCurrency
+          ? CurrencyCatalog.formatAmount(originalAmount!, originalCurrency)
+          : Money(amountSen).formatted;
+
+  String get formattedFxRate =>
+      fxRate != null && fxRate! > 0
+          ? CurrencyCatalog.formatRate(originalCurrency, fxRate!)
+          : '';
+
+  String get defaultNote =>
+      isForeignCurrency
+          ? CurrencyCatalog.appendForeignTag(
+            merchant,
+            currencyCode: originalCurrency,
+            amount: originalAmount!,
+          )
+          : merchant;
 
   bool get canRemember =>
       direction == DetectedDirection.expense &&
@@ -230,8 +288,9 @@ class PendingTransactionRepository {
   }
 
   Future<int> ingestCapturedNotifications(
-    List<RawCapturedNotification> rawList,
-  ) async {
+    List<RawCapturedNotification> rawList, {
+    ExchangeRateService? fxService,
+  }) async {
     final candidates = NotificationTransactionParser.pairReloadTransfers(
       rawList
           .map(NotificationTransactionParser.parse)
@@ -239,6 +298,20 @@ class PendingTransactionRepository {
           .toList(),
     );
     if (candidates.isEmpty) return 0;
+
+    // Fetch live FX quotes outside the SQLite write transaction so network I/O
+    // never holds a database lock.
+    final quotes = <String, FxQuote?>{};
+    if (fxService != null) {
+      final neededCurrencies = {
+        for (final item in candidates)
+          if (item.isForeignCurrency && item.amountSen <= 0) item.currencyCode,
+      };
+      for (final code in neededCurrencies) {
+        quotes[code] = await fxService.getQuote(code);
+      }
+    }
+
     return _db.transaction(() async {
       final accounts = await AccountRepository(_db).getAccounts();
       final links = await getAllAccountPackageLinks();
@@ -275,13 +348,33 @@ class PendingTransactionRepository {
                   .firstOrNull
                   ?.id;
         }
+
+        var resolvedSen = item.amountSen;
+        double? fxRate = item.bankFxRate;
+        int? fxUpdatedAtMs =
+            item.bankFxRate != null
+                ? item.detectedAt.millisecondsSinceEpoch
+                : null;
+        String? fxSource = item.bankFxRate != null ? 'Bank' : null;
+        if (item.isForeignCurrency && resolvedSen <= 0) {
+          final quote = quotes[item.currencyCode];
+          if (quote != null && item.originalAmount != null) {
+            resolvedSen = quote.convertToMyrSen(item.originalAmount!);
+            fxRate = quote.myrPerUnit;
+            fxUpdatedAtMs = quote.rateUpdatedAt.millisecondsSinceEpoch;
+            fxSource = quote.sourceLabel;
+          }
+        }
+
         await _db.customStatement(
           '''
           INSERT OR IGNORE INTO pending_transactions (
             dedup_key, source_package, source_app_name, raw_title, raw_text,
-            merchant, amount_sen, direction, suggested_category_id,
-            suggested_account_id, suggested_to_account_id, confidence, detected_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            merchant, amount_sen, original_currency, original_amount,
+            fx_rate, fx_rate_updated_at, fx_source, direction,
+            suggested_category_id, suggested_account_id,
+            suggested_to_account_id, confidence, detected_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ''',
           [
             item.sampleId ?? item.dedupKey,
@@ -290,7 +383,12 @@ class PendingTransactionRepository {
             item.rawTitle,
             item.rawText,
             item.merchant,
-            item.amountSen,
+            resolvedSen,
+            item.currencyCode,
+            item.originalAmount,
+            fxRate,
+            fxUpdatedAtMs,
+            fxSource,
             (rule?.direction ?? item.direction).name,
             rule?.categoryId ?? item.suggestedCategoryId,
             from,
@@ -303,11 +401,12 @@ class PendingTransactionRepository {
             await _db.customSelect('SELECT changes() AS n').getSingle();
         if (change.read<int>('n') == 0) continue;
         inserted++;
-        if (NotificationTransactionParser.duitNowRoute(
-              item.sourcePackage,
-              item.rawText,
-            ) !=
-            null) {
+        if (!item.isForeignCurrency &&
+            NotificationTransactionParser.duitNowRoute(
+                  item.sourcePackage,
+                  item.rawText,
+                ) !=
+                null) {
           newTransfers[item.sampleId ?? item.dedupKey] =
               item.detectedAt.millisecondsSinceEpoch;
         }
@@ -316,6 +415,94 @@ class PendingTransactionRepository {
       if (newTransfers.isEmpty) return inserted;
       return inserted - await _pairPendingTransfers(newTransfers, guess);
     });
+  }
+
+  /// Auto-converts any previously offline-captured foreign notifications that
+  /// are still awaiting an MYR rate. Returns how many rows were updated.
+  Future<int> refreshPendingForeignConversions(
+    ExchangeRateService fxService,
+  ) async {
+    final rows =
+        await _db.customSelect('''
+      SELECT * FROM pending_transactions
+      WHERE status = 'pending'
+        AND original_currency != 'MYR'
+        AND original_amount IS NOT NULL
+        AND amount_sen <= 0
+    ''').get();
+    if (rows.isEmpty) return 0;
+    final items = rows.map(PendingTransactionData.fromRow).toList();
+    final quotes = <String, FxQuote?>{};
+    for (final code in items.map((e) => e.originalCurrency).toSet()) {
+      quotes[code] = await fxService.getQuote(code);
+    }
+    var updated = 0;
+    await _db.transaction(() async {
+      for (final item in items) {
+        final quote = quotes[item.originalCurrency];
+        if (quote == null || item.originalAmount == null) continue;
+        final sen = quote.convertToMyrSen(item.originalAmount!);
+        if (sen <= 0) continue;
+        final count = await _db.customUpdate(
+          '''
+          UPDATE pending_transactions
+          SET amount_sen = ?, fx_rate = ?, fx_rate_updated_at = ?, fx_source = ?
+          WHERE id = ? AND status = 'pending' AND amount_sen <= 0
+        ''',
+          variables: [
+            Variable.withInt(sen),
+            Variable.withReal(quote.myrPerUnit),
+            Variable.withInt(quote.rateUpdatedAt.millisecondsSinceEpoch),
+            Variable.withString(quote.sourceLabel),
+            Variable.withInt(item.id),
+          ],
+        );
+        if (count > 0) updated++;
+      }
+    });
+    if (updated > 0) _changed('pending_transactions');
+    return updated;
+  }
+
+  /// Refreshes the live MYR conversion for a specific pending foreign transaction.
+  Future<({FxQuote quote, int amountSen})?> refreshPendingTransactionRate(
+    int pendingId,
+    ExchangeRateService fxService, {
+    bool forceRefresh = true,
+  }) async {
+    final row =
+        await _db
+            .customSelect(
+              "SELECT * FROM pending_transactions WHERE id = ? AND status = 'pending'",
+              variables: [Variable.withInt(pendingId)],
+            )
+            .getSingleOrNull();
+    if (row == null) return null;
+    final item = PendingTransactionData.fromRow(row);
+    if (!item.isForeignCurrency) return null;
+    final quote = await fxService.getQuote(
+      item.originalCurrency,
+      forceRefresh: forceRefresh,
+    );
+    if (quote == null) return null;
+    final sen = quote.convertToMyrSen(item.originalAmount!);
+    if (sen <= 0) return null;
+    await _db.customStatement(
+      '''
+      UPDATE pending_transactions
+      SET amount_sen = ?, fx_rate = ?, fx_rate_updated_at = ?, fx_source = ?
+      WHERE id = ? AND status = 'pending'
+    ''',
+      [
+        sen,
+        quote.myrPerUnit,
+        quote.rateUpdatedAt.millisecondsSinceEpoch,
+        quote.sourceLabel,
+        pendingId,
+      ],
+    );
+    _changed('pending_transactions');
+    return (quote: quote, amountSen: sen);
   }
 
   // Either side may arrive first, including in a previous foreground sync.
@@ -333,6 +520,7 @@ class PendingTransactionRepository {
             .customSelect(
               """SELECT * FROM pending_transactions
          WHERE status = 'pending' AND direction IN ('expense', 'income')
+           AND original_currency = 'MYR' AND amount_sen > 0
            AND detected_at BETWEEN ? AND ?""",
               variables: [
                 Variable.withInt(times.first - margin),
@@ -408,16 +596,18 @@ class PendingTransactionRepository {
             )
             .getSingle();
     final item = PendingTransactionData.fromRow(row);
-    if (amountSen <= 0 || item.amountSen != amountSen) {
+    if (amountSen <= 0 ||
+        (!item.isForeignCurrency && item.amountSen != amountSen)) {
       throw ArgumentError('Invalid transaction amount');
     }
     await save(item);
     await _db.customStatement(
       '''
-      UPDATE pending_transactions SET status = 'approved', resolved_at = ?
+      UPDATE pending_transactions
+      SET status = 'approved', amount_sen = ?, resolved_at = ?
       WHERE id = ? AND status = 'pending'
     ''',
-      [DateTime.now().millisecondsSinceEpoch, pendingId],
+      [amountSen, DateTime.now().millisecondsSinceEpoch, pendingId],
     );
     _changed('pending_transactions');
   });
@@ -425,12 +615,14 @@ class PendingTransactionRepository {
   Future<void> matchExpense(
     PendingTransactionData alert,
     int account,
-    int expense,
-  ) => _approve(alert.id, alert.amountSen, (item) async {
+    int expense, {
+    int? amountSen,
+  }) => _approve(alert.id, amountSen ?? alert.amountSen, (item) async {
+    final targetSen = amountSen ?? item.amountSen;
     final e =
         await (_db.select(_db.expensesTable)
           ..where((e) => e.id.equals(expense))).getSingle();
-    if (e.amountSen != item.amountSen ||
+    if (e.amountSen != targetSen ||
         e.accountId != account ||
         e.date.difference(item.detectedAt).abs() > const Duration(hours: 24)) {
       throw StateError('Check the account, amount and date');

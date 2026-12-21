@@ -16,15 +16,23 @@ class PendingTransactionsBanner extends StatelessWidget {
     final first = items.first;
     final apps = items.map((item) => item.sourceAppName).toSet();
     final text = Theme.of(context).textTheme;
+    final amountLabel =
+        first.needsConversion
+            ? first.formattedOriginalAmount
+            : Money(first.amountSen).formatted;
     final title =
         items.length == 1
-            ? 'New ${first.sourceAppName} transaction · ${Money(first.amountSen).formatted}'
+            ? 'New ${first.sourceAppName} transaction · $amountLabel'
             : '${items.length} new transactions detected';
     final subtitle =
         items.length == 1
             ? [
+              if (first.isForeignCurrency && !first.needsConversion)
+                first.formattedOriginalAmount,
               if (first.merchant.isNotEmpty) first.merchant,
-              'Tap to confirm what this was for',
+              first.needsConversion
+                  ? 'Tap to convert to MYR & confirm'
+                  : 'Tap to confirm what this was for',
             ].join(' · ')
             : 'From ${apps.join(', ')} · Tap to sort';
     void review() => PendingTriageSheet.show(context);

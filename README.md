@@ -9,6 +9,7 @@
 - **Safe-to-Spend & Smart Allocation**: Calculates realistic daily and monthly spending limits based on your actual income and fixed obligations.
 - **Commitments & Debt Tracking**: Track credit cards, personal loans, and buy-now-pay-later (e.g., SPayLater) installments with repayment simulations.
 - **Financial Health Score**: Real-time health score assessment to keep your debt-to-income ratio and savings in check.
+- **Multi-Currency Live FX Conversion & Notification Auto-Detection (v1.8.0)**: Log expenses, inflows, and transfers in USD, SGD, EUR, GBP, JPY, and 150+ currencies with automatic live MYR conversion (with offline SQLite rate caching) and Android bank/e-wallet/Wise/PayPal foreign-currency notification auto-detection.
 - **Account & Cash Management**: Monitor "Money on Hand" across accounts and cash wallets with quick balance adjustments and transfers.
 - **Malaysian Personal Income Tax Optimization Engine (LHDN Form BE — v1.6.0)**:
   - **6-Step Statutory Calculation**: Automatically computes Total Annual Gross Income, Statutory Reliefs (`Pelepasan Cukai`), Chargeable Income (`Pendapatan Bercukai`), Resident Progressive Tax Brackets (0% – 30%), Tax Rebates (RM400 Individual Rebate if Chargeable Income `<= RM35,000` + 1:1 Zakat/Fitrah Rebate), and Final Tax Payable / Refund (`PCB Paid - Final Calculated Tax`).
@@ -24,7 +25,7 @@
 ### Option 1: Install the Android APK (Quickest)
 You can directly download and install the pre-built APK without installing Flutter or Android Studio:
 1. Go to the [Releases](https://github.com/AdamDuke1956/DanBudget/releases) section.
-2. Download `DanBudget-v1.7.6.apk`.
+2. Download `DanBudget-v1.8.0.apk`.
 3. Open the downloaded `.apk` file on your Android device to install.
 
 ### Option 2: Run from Source
