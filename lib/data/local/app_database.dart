@@ -96,6 +96,11 @@ class AppDatabase extends _$AppDatabase {
         raw_text TEXT NOT NULL,
         merchant TEXT NOT NULL DEFAULT '',
         amount_sen INTEGER NOT NULL,
+        original_currency TEXT NOT NULL DEFAULT 'MYR',
+        original_amount REAL,
+        fx_rate REAL,
+        fx_rate_updated_at INTEGER,
+        fx_source TEXT,
         direction TEXT NOT NULL DEFAULT 'expense',
         suggested_category_id TEXT NOT NULL DEFAULT 'other',
         suggested_account_id INTEGER,
@@ -104,6 +109,44 @@ class AppDatabase extends _$AppDatabase {
         status TEXT NOT NULL DEFAULT 'pending',
         detected_at INTEGER NOT NULL,
         resolved_at INTEGER
+      )
+    ''');
+    final pendingCols =
+        (await customSelect('PRAGMA table_info(pending_transactions)').get())
+            .map((row) => row.read<String>('name'))
+            .toSet();
+    if (!pendingCols.contains('original_currency')) {
+      await customStatement(
+        "ALTER TABLE pending_transactions ADD COLUMN original_currency TEXT NOT NULL DEFAULT 'MYR'",
+      );
+    }
+    if (!pendingCols.contains('original_amount')) {
+      await customStatement(
+        'ALTER TABLE pending_transactions ADD COLUMN original_amount REAL',
+      );
+    }
+    if (!pendingCols.contains('fx_rate')) {
+      await customStatement(
+        'ALTER TABLE pending_transactions ADD COLUMN fx_rate REAL',
+      );
+    }
+    if (!pendingCols.contains('fx_rate_updated_at')) {
+      await customStatement(
+        'ALTER TABLE pending_transactions ADD COLUMN fx_rate_updated_at INTEGER',
+      );
+    }
+    if (!pendingCols.contains('fx_source')) {
+      await customStatement(
+        'ALTER TABLE pending_transactions ADD COLUMN fx_source TEXT',
+      );
+    }
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS exchange_rates_cache (
+        currency_code TEXT PRIMARY KEY NOT NULL,
+        myr_per_unit REAL NOT NULL,
+        provider TEXT NOT NULL,
+        fetched_at INTEGER NOT NULL,
+        rate_updated_at INTEGER NOT NULL
       )
     ''');
     await customStatement('''

@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/ledger.dart';
 import '../../../core/widgets/surface_card.dart';
 import '../../../data/providers/automation_providers.dart';
 import '../../../data/providers/database_providers.dart';
+import '../../../data/services/exchange_rate_service.dart';
+import '../../../domain/engine/currency_catalog.dart';
 import '../../home/widgets/pending_triage_sheet.dart';
 
 class NotificationSettings extends ConsumerStatefulWidget {
@@ -166,9 +169,25 @@ class _NotificationSettingsState extends ConsumerState<NotificationSettings>
   Widget build(BuildContext context) {
     final service = ref.watch(notificationCaptureServiceProvider);
     if (!service.isSupportedPlatform) {
-      return const SurfaceCard(
-        child: Text(
-          'Notification access is available only on Android. Frequent presets and smart categories work on this device.',
+      return SurfaceCard(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 8),
+              child: Text(
+                'Notification access is available only on Android. Live currency conversion, frequent presets and smart categories work on this device.',
+              ),
+            ),
+            const Divider(),
+            LedgerRow(
+              'Live currency rates (MYR)',
+              'View rates',
+              detail: 'USD, SGD, EUR, GBP, JPY & 150+ currencies',
+              onTap: () => _showRatesSheet(context),
+            ),
+          ],
         ),
       );
     }
@@ -186,7 +205,7 @@ class _NotificationSettingsState extends ConsumerState<NotificationSettings>
             contentPadding: EdgeInsets.zero,
             title: const Text('Detect bank & e-wallet notifications'),
             subtitle: const Text(
-              'Review transactions on Home. There’s no confirmation deadline. Notifications stay on this device.',
+              'Review MYR & foreign-currency alerts on Home. Notifications stay on this device; only live FX rates are fetched.',
             ),
             value: _enabled,
             onChanged: _loaded && !_busy ? _toggle : null,
@@ -240,10 +259,123 @@ class _NotificationSettingsState extends ConsumerState<NotificationSettings>
           ),
           const Divider(),
           LedgerRow(
+            'Live currency rates (MYR)',
+            'View rates',
+            detail: 'Auto-converts USD & foreign transactions to MYR',
+            onTap: () => _showRatesSheet(context),
+          ),
+          const Divider(),
+          LedgerRow(
             'Test notification detector',
             'Try sample',
             onTap: _busy ? null : _simulate,
           ),
+        ],
+      ),
+    );
+  }
+
+  void _showRatesSheet(BuildContext context) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => const _LiveRatesSheet(),
+    );
+  }
+}
+
+class _LiveRatesSheet extends ConsumerStatefulWidget {
+  const _LiveRatesSheet();
+
+  @override
+  ConsumerState<_LiveRatesSheet> createState() => _LiveRatesSheetState();
+}
+
+class _LiveRatesSheetState extends ConsumerState<_LiveRatesSheet> {
+  FxRatesSnapshot? _snapshot;
+  bool _loading = true;
+  bool _failed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load(forceRefresh: false);
+  }
+
+  Future<void> _load({required bool forceRefresh}) async {
+    setState(() {
+      _loading = true;
+      _failed = false;
+    });
+    final service = ref.read(exchangeRateServiceProvider);
+    final snapshot = await service.getLatestRates(forceRefresh: forceRefresh);
+    if (!mounted) return;
+    setState(() {
+      _snapshot = snapshot ?? _snapshot;
+      _loading = false;
+      _failed = snapshot == null;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final colors = AppColors.of(context);
+    final codes =
+        CurrencyCatalog.quickCodes
+            .where((c) => c != CurrencyCatalog.baseCurrency)
+            .toList();
+
+    return SafeArea(
+      child: ListView(
+        shrinkWrap: true,
+        padding: const EdgeInsets.all(16),
+        children: [
+          LedgerHeading(
+            'Live MYR rates',
+            action: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  tooltip: 'Refresh rates',
+                  onPressed: _loading ? null : () => _load(forceRefresh: true),
+                  icon: const Icon(Icons.refresh),
+                ),
+                IconButton(
+                  tooltip: 'Close',
+                  onPressed: () => Navigator.pop(context),
+                  icon: const Icon(Icons.close),
+                ),
+              ],
+            ),
+          ),
+          if (_loading) const LinearProgressIndicator(),
+          if (_snapshot != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(
+                '${_snapshot!.provider} · Updated ${DateFormat('d MMM yyyy').format(_snapshot!.rateUpdatedAt)}',
+                style: text.bodySmall,
+              ),
+            ),
+          if (_failed && _snapshot == null)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Text(
+                'Couldn’t reach the live currency API. Check your internet connection and tap refresh.',
+                style: TextStyle(color: colors.warning),
+              ),
+            ),
+          if (_snapshot != null)
+            for (final code in codes)
+              if (_snapshot!.myrPerUnit[code] case final rate?) ...[
+                LedgerRow(
+                  '$code · ${CurrencyCatalog.info(code).name}',
+                  CurrencyCatalog.formatRate(code, rate),
+                ),
+                const Divider(),
+              ],
         ],
       ),
     );
@@ -326,6 +458,8 @@ class _MerchantRulesSheet extends ConsumerWidget {
 
 const _mae = 'com.maybank2u.life';
 const _tng = 'my.com.tngdigital.ewallet';
+const _wise = 'com.transferwise.android';
+const _paypal = 'com.paypal.android.p2pmobile';
 
 class _Sample {
   const _Sample(
@@ -343,6 +477,30 @@ class _Sample {
 }
 
 const _samples = [
+  _Sample(
+    'MAE Card (USD — ChatGPT Plus)',
+    _mae,
+    'Maybank2u: Card Transaction',
+    "You've just spent USD 20.00 at OPENAI *CHATGPT SUBSCR with your Maybank Debit Card Visa ending XXXX. View your receipt now.",
+  ),
+  _Sample(
+    'Wise Card (SGD)',
+    _wise,
+    'Card payment',
+    'You spent 18.50 SGD at YA KUN KAYA TOAST.',
+  ),
+  _Sample(
+    'MAE Card (JPY)',
+    _mae,
+    'Maybank2u: Card Transaction',
+    "You've just spent JPY 1,500 at LAWSON TOKYO with your Maybank Debit Card Visa ending XXXX.",
+  ),
+  _Sample(
+    'PayPal incoming (USD)',
+    _paypal,
+    'PayPal',
+    "You've received \$50.00 USD from Acme Client.",
+  ),
   _Sample(
     'MAE incoming transfer',
     _mae,

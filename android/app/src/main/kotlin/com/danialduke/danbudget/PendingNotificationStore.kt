@@ -25,7 +25,9 @@ object PendingNotificationStore {
         "my.com.hongleong.hlbconnect",
         "com.publicbank.pbengage",
         "my.com.bankrakyat.irakyat",
-        "my.com.aeonbank.mobile"
+        "my.com.aeonbank.mobile",
+        "com.transferwise.android",
+        "com.paypal.android.p2pmobile"
     )
 
     private const val QUEUE = "queue"

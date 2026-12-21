@@ -4,15 +4,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/money.dart';
+import '../../../core/widgets/currency_converter.dart';
 import '../../../core/widgets/ledger.dart';
 import '../../../core/widgets/transaction_chips.dart';
 import '../../../data/models/expense_with_category.dart';
 import '../../../data/providers/automation_providers.dart';
-import '../../../data/repositories/pending_transaction_repository.dart';
-import '../../../domain/engine/notification_transaction_parser.dart';
 import '../../../data/providers/database_providers.dart';
 import '../../../data/providers/tax_provider.dart';
+import '../../../data/repositories/pending_transaction_repository.dart';
+import '../../../data/services/exchange_rate_service.dart';
+import '../../../domain/engine/currency_catalog.dart';
 import '../../../domain/engine/lhdn_tax_engine.dart';
+import '../../../domain/engine/notification_transaction_parser.dart';
 
 class AddExpenseSheet extends ConsumerStatefulWidget {
   final ExpenseWithCategory? existingExpense;
@@ -46,7 +49,13 @@ class AddExpenseSheet extends ConsumerStatefulWidget {
 
 class _AddExpenseSheetState extends ConsumerState<AddExpenseSheet> {
   final _amountController = TextEditingController();
+  final _customMyrController = TextEditingController();
   final _noteController = TextEditingController();
+  String _selectedCurrency = CurrencyCatalog.baseCurrency;
+  FxQuote? _fxQuote;
+  bool _loadingFx = false;
+  bool _editingCustomMyr = false;
+  List<String>? _availableCurrencies;
   String _selectedCategoryId = 'food';
   int? _selectedAccountId;
   DateTime _selectedDate = DateTime.now();
@@ -54,6 +63,9 @@ class _AddExpenseSheetState extends ConsumerState<AddExpenseSheet> {
   bool _categoryManuallyPicked = false;
 
   static const _quickAmounts = [5, 10, 15, 25, 50, 100];
+  static const _largeQuickAmounts = [100, 500, 1000, 5000, 10000];
+
+  bool get _isForeign => _selectedCurrency != CurrencyCatalog.baseCurrency;
 
   @override
   void initState() {
@@ -71,17 +83,72 @@ class _AddExpenseSheetState extends ConsumerState<AddExpenseSheet> {
   @override
   void dispose() {
     _amountController.dispose();
+    _customMyrController.dispose();
     _noteController.dispose();
     super.dispose();
   }
 
-  void _onQuickAmountTap(int ringgit) {
-    final currentSen = Money.tryParse(_amountController.text)?.sen ?? 0;
-    final newRinggit = (currentSen / 100) + ringgit;
+  Future<void> _selectCurrency(String code, {bool forceRefresh = false}) async {
+    final normalized = CurrencyCatalog.normalizeCode(code);
     setState(() {
-      _amountController.text = newRinggit.toStringAsFixed(
-        newRinggit.truncateToDouble() == newRinggit ? 0 : 2,
+      _selectedCurrency = normalized;
+      _error = null;
+      if (normalized == CurrencyCatalog.baseCurrency) {
+        _fxQuote = null;
+        _loadingFx = false;
+        _editingCustomMyr = false;
+        _customMyrController.clear();
+      } else {
+        _loadingFx = true;
+        if (!forceRefresh) {
+          _fxQuote = null;
+          _editingCustomMyr = false;
+          _customMyrController.clear();
+        }
+      }
+    });
+    if (normalized == CurrencyCatalog.baseCurrency) return;
+
+    final service = ref.read(exchangeRateServiceProvider);
+    final quote = await service.getQuote(
+      normalized,
+      forceRefresh: forceRefresh,
+    );
+    final codes = await service.getAvailableCurrencyCodes();
+    if (!mounted || _selectedCurrency != normalized) return;
+    setState(() {
+      _fxQuote = quote;
+      _availableCurrencies = codes;
+      _loadingFx = false;
+      if (quote == null) {
+        _editingCustomMyr = true;
+      }
+    });
+  }
+
+  Money? _resolvedMyrAmount() {
+    if (!_isForeign) {
+      return Money.tryParse(_amountController.text);
+    }
+    if (_editingCustomMyr) {
+      final custom = Money.tryParse(_customMyrController.text);
+      if (custom != null && custom.sen > 0) return custom;
+    }
+    final foreign = CurrencyCatalog.tryParseAmount(_amountController.text);
+    if (foreign == null || foreign <= 0 || _fxQuote == null) return null;
+    final sen = _fxQuote!.convertToMyrSen(foreign);
+    return sen > 0 ? Money(sen) : null;
+  }
+
+  void _onQuickAmountTap(int value) {
+    final current =
+        CurrencyCatalog.tryParseAmount(_amountController.text) ?? 0;
+    final next = current + value;
+    setState(() {
+      _amountController.text = next.toStringAsFixed(
+        next.truncateToDouble() == next ? 0 : 2,
       );
+      _error = null;
     });
   }
 
@@ -98,6 +165,11 @@ class _AddExpenseSheetState extends ConsumerState<AddExpenseSheet> {
   void _usePreset(FrequentExpensePreset preset) {
     final accounts = ref.read(accountsStreamProvider).value ?? [];
     setState(() {
+      _selectedCurrency = CurrencyCatalog.baseCurrency;
+      _fxQuote = null;
+      _loadingFx = false;
+      _editingCustomMyr = false;
+      _customMyrController.clear();
       _amountController.text = Money(
         preset.amountSen,
       ).ringgit.toStringAsFixed(2);
@@ -124,12 +196,34 @@ class _AddExpenseSheetState extends ConsumerState<AddExpenseSheet> {
       );
       return;
     }
-    final amount = Money.tryParse(_amountController.text);
-    if (amount == null || amount.sen <= 0) {
+    final foreignAmount =
+        _isForeign
+            ? CurrencyCatalog.tryParseAmount(_amountController.text)
+            : null;
+    if (_isForeign && (foreignAmount == null || foreignAmount <= 0)) {
       setState(() => _error = 'Enter an amount greater than zero.');
       return;
     }
-    final note = _noteController.text.trim();
+    final amount = _resolvedMyrAmount();
+    if (amount == null || amount.sen <= 0) {
+      setState(
+        () =>
+            _error =
+                _isForeign
+                    ? 'Wait for the live rate or enter the MYR amount.'
+                    : 'Enter an amount greater than zero.',
+      );
+      return;
+    }
+    final rawNote = _noteController.text.trim();
+    final note =
+        _isForeign && foreignAmount != null
+            ? CurrencyCatalog.appendForeignTag(
+              rawNote,
+              currencyCode: _selectedCurrency,
+              amount: foreignAmount,
+            )
+            : rawNote;
     final repo = ref.read(expenseRepositoryProvider);
     final taxRepo = ref.read(taxRepositoryProvider);
     final claim =
@@ -140,8 +234,14 @@ class _AddExpenseSheetState extends ConsumerState<AddExpenseSheet> {
       _saving = true;
       _error = null;
     });
+    final foreignLabel =
+        _isForeign && foreignAmount != null
+            ? ' (${CurrencyCatalog.formatAmount(foreignAmount, _selectedCurrency)})'
+            : '';
     var message =
-        widget.isEditing ? 'Changes saved' : 'Logged ${amount.formatted}';
+        widget.isEditing
+            ? 'Changes saved'
+            : 'Logged ${amount.formatted}$foreignLabel';
     try {
       if (widget.isEditing) {
         var syncReceipt = false;
@@ -266,6 +366,23 @@ class _AddExpenseSheetState extends ConsumerState<AddExpenseSheet> {
     }
     final inset = MediaQuery.viewInsetsOf(context).bottom;
     final colors = AppColors.of(context);
+    final currencyInfo = CurrencyCatalog.info(_selectedCurrency);
+    final quickAmounts =
+        currencyInfo.decimalDigits == 0 ? _largeQuickAmounts : _quickAmounts;
+    final foreignAmount =
+        _isForeign
+            ? CurrencyCatalog.tryParseAmount(_amountController.text)
+            : null;
+    final resolvedMyr = _resolvedMyrAmount();
+    final saveLabel =
+        _saving
+            ? 'Saving…'
+            : widget.isEditing
+            ? 'Save changes'
+            : _isForeign && resolvedMyr != null && resolvedMyr.sen > 0
+            ? 'Save ${resolvedMyr.formatted}'
+            : 'Save expense';
+
     return PopScope(
       canPop: !_saving,
       child: SafeArea(
@@ -301,17 +418,82 @@ class _AddExpenseSheetState extends ConsumerState<AddExpenseSheet> {
                             decimal: true,
                           ),
                           style: Theme.of(context).textTheme.headlineSmall,
-                          decoration: const InputDecoration(
-                            labelText: 'Amount',
-                            prefixText: 'RM ',
-                            hintText: '0.00',
+                          decoration: InputDecoration(
+                            labelText:
+                                _isForeign
+                                    ? 'Amount ($_selectedCurrency)'
+                                    : 'Amount',
+                            prefixText:
+                                _isForeign ? '$_selectedCurrency ' : 'RM ',
+                            hintText:
+                                currencyInfo.decimalDigits == 0 ? '0' : '0.00',
                           ),
                         ),
+                        const SizedBox(height: 8),
+                        CurrencySelectorRow(
+                          selectedCode: _selectedCurrency,
+                          availableCodes: _availableCurrencies,
+                          onChanged: (code) => _selectCurrency(code),
+                        ),
+                        if (_isForeign) ...[
+                          const SizedBox(height: 10),
+                          LiveFxConversionCard(
+                            currencyCode: _selectedCurrency,
+                            foreignAmount: foreignAmount,
+                            quote: _fxQuote,
+                            loading: _loadingFx,
+                            customMyrSen:
+                                _editingCustomMyr
+                                    ? Money.tryParse(
+                                      _customMyrController.text,
+                                    )?.sen
+                                    : null,
+                            editingCustomMyr: _editingCustomMyr,
+                            onRefresh:
+                                () => _selectCurrency(
+                                  _selectedCurrency,
+                                  forceRefresh: true,
+                                ),
+                            onToggleCustomMyr: () {
+                              setState(() {
+                                _editingCustomMyr = !_editingCustomMyr;
+                                if (_editingCustomMyr &&
+                                    _customMyrController.text.isEmpty &&
+                                    foreignAmount != null &&
+                                    _fxQuote != null) {
+                                  final sen = _fxQuote!.convertToMyrSen(
+                                    foreignAmount,
+                                  );
+                                  _customMyrController.text = (sen / 100)
+                                      .toStringAsFixed(2);
+                                } else if (!_editingCustomMyr) {
+                                  _customMyrController.clear();
+                                }
+                              });
+                            },
+                          ),
+                          if (_editingCustomMyr) ...[
+                            const SizedBox(height: 8),
+                            TextField(
+                              controller: _customMyrController,
+                              onChanged: (_) => setState(() => _error = null),
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                    decimal: true,
+                                  ),
+                              decoration: const InputDecoration(
+                                labelText: 'Billed MYR amount',
+                                prefixText: 'RM ',
+                                hintText: '0.00',
+                              ),
+                            ),
+                          ],
+                        ],
                         const SizedBox(height: 8),
                         Wrap(
                           spacing: 4,
                           children: [
-                            for (final value in _quickAmounts)
+                            for (final value in quickAmounts)
                               TextButton(
                                 onPressed: () => _onQuickAmountTap(value),
                                 child: Text('+$value'),
@@ -420,13 +602,7 @@ class _AddExpenseSheetState extends ConsumerState<AddExpenseSheet> {
                                 !accountsAsync.hasValue
                             ? null
                             : _saveExpense,
-                    child: Text(
-                      _saving
-                          ? 'Saving…'
-                          : widget.isEditing
-                          ? 'Save changes'
-                          : 'Save expense',
-                    ),
+                    child: Text(saveLabel),
                   ),
                 ),
               ],
@@ -451,7 +627,7 @@ class _AddExpenseSheetState extends ConsumerState<AddExpenseSheet> {
       return const SizedBox.shrink();
     }
 
-    final amount = Money.tryParse(_amountController.text);
+    final amount = _resolvedMyrAmount();
     final data = ref.watch(taxDashboardProvider).value;
     final impact =
         amount != null &&

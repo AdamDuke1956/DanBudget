@@ -30,6 +30,8 @@ abstract final class MalaysianBankApps {
         'Public Bank' => 'com.publicbank.pbengage',
         'Bank Rakyat' => 'my.com.bankrakyat.irakyat',
         'AEON Bank' => 'my.com.aeonbank.mobile',
+        'Wise' => 'com.transferwise.android',
+        'PayPal' => 'com.paypal.android.p2pmobile',
         _ => null,
       };
 
