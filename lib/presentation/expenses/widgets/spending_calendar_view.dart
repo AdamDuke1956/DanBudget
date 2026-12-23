@@ -99,14 +99,22 @@ class _SpendingCalendarViewState extends ConsumerState<SpendingCalendarView> {
     });
   }
 
-  void _openPlanDay(BuildContext context, DateTime date) {
+  Future<void> _openPlanDay(BuildContext context, DateTime date) async {
     SoundFx.play(Sfx.select);
     if (widget.onPlanDay != null) {
       widget.onPlanDay!(date);
-    } else {
-      // TODO(v1.9.6): wire to DailySpendingCalendarSheet.showEditDaySheet on merge
-      DailySpendingCalendarSheet.show(context, initialTab: 1);
+      return;
     }
+    final existingPlan = await ref
+        .read(dailyPlanRepositoryProvider)
+        .getPlanForDate(date);
+    if (!context.mounted) return;
+    await DailySpendingCalendarSheet.showEditDaySheet(
+      context,
+      ref,
+      date: date,
+      existingPlan: existingPlan,
+    );
   }
 
   void _selectDate(DateTime date) {
