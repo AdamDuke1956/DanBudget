@@ -10,6 +10,7 @@ import '../../core/utils/money.dart';
 import '../../core/widgets/form_kit.dart';
 import '../../core/widgets/glass.dart';
 import '../../core/widgets/ledger.dart';
+import '../../core/widgets/motion.dart';
 import '../../core/widgets/surface_card.dart';
 import '../../data/local/app_database.dart';
 import '../../data/models/cycle_budget.dart';
@@ -305,7 +306,7 @@ class _CommitmentsScreenState extends ConsumerState<CommitmentsScreen> {
         child: ref
             .watch(dashboardStateProvider)
             .when(
-              loading: () => const Center(child: CircularProgressIndicator()),
+              loading: () => const ListSkeleton(),
               error:
                   (_, __) => LoadFailure(
                     'Couldn’t load commitments.',
@@ -356,38 +357,41 @@ class _CommitmentsScreenState extends ConsumerState<CommitmentsScreen> {
                     const SizedBox(height: 6),
                     FadeSlideIn(
                       index: 1,
-                      child: GlassPanel(
+                      child: GlassSheenOverlay(
                         radius: 24,
-                        padding: const EdgeInsets.all(20),
-                        gradient: LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: [
-                            colors.primary.withValues(
-                              alpha: colors.isDark ? 0.14 : 0.10,
-                            ),
-                            colors.accent.withValues(
-                              alpha: colors.isDark ? 0.08 : 0.06,
-                            ),
-                            colors.glassFill,
-                          ],
-                        ),
-                        borderColor: colors.primary.withValues(alpha: 0.28),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Text('Planned this cycle', style: text.bodySmall),
-                            const SizedBox(height: 4),
-                            LedgerAmount(
-                              state.allocation.totalCommitments.sen,
-                              primary: true,
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              '${outstanding.formatted} outstanding',
-                              style: text.bodySmall,
-                            ),
-                          ],
+                        child: GlassPanel(
+                          radius: 24,
+                          padding: const EdgeInsets.all(20),
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [
+                              colors.primary.withValues(
+                                alpha: colors.isDark ? 0.14 : 0.10,
+                              ),
+                              colors.accent.withValues(
+                                alpha: colors.isDark ? 0.08 : 0.06,
+                              ),
+                              colors.glassFill,
+                            ],
+                          ),
+                          borderColor: colors.primary.withValues(alpha: 0.28),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Text('Planned this cycle', style: text.bodySmall),
+                              const SizedBox(height: 4),
+                              LedgerAmount(
+                                state.allocation.totalCommitments.sen,
+                                primary: true,
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                '${outstanding.formatted} outstanding',
+                                style: text.bodySmall,
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -395,54 +399,69 @@ class _CommitmentsScreenState extends ConsumerState<CommitmentsScreen> {
                     FadeSlideIn(
                       index: 2,
                       child: SurfaceCard(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Wrap(
-                              alignment: WrapAlignment.spaceBetween,
-                              spacing: 8,
+                        child: TweenAnimationBuilder<Color?>(
+                          tween: ColorTween(end: color),
+                          duration:
+                              MediaQuery.disableAnimationsOf(context)
+                                  ? Duration.zero
+                                  : const Duration(milliseconds: 280),
+                          curve: Curves.easeOutCubic,
+                          builder: (context, animatedColor, _) {
+                            final toneColor = animatedColor ?? color;
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                Text(
-                                  'Debt service ratio',
-                                  style: text.titleMedium,
+                                Wrap(
+                                  alignment: WrapAlignment.spaceBetween,
+                                  spacing: 8,
+                                  children: [
+                                    Text(
+                                      'Debt service ratio',
+                                      style: text.titleMedium,
+                                    ),
+                                    AnimatedCountText(
+                                      value: ratio * 100,
+                                      builder:
+                                          (v) =>
+                                              '${v.toStringAsFixed(1)}% · $status',
+                                      style: text.titleMedium?.copyWith(
+                                        color: toneColor,
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                                Text(
-                                  '${(ratio * 100).toStringAsFixed(1)}% · $status',
-                                  style: text.titleMedium?.copyWith(
-                                    color: color,
+                                const SizedBox(height: 12),
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(6),
+                                  child: TweenAnimationBuilder<double>(
+                                    tween: Tween(
+                                      begin: 0,
+                                      end: ratio.clamp(0.0, 1.0),
+                                    ),
+                                    duration:
+                                        MediaQuery.disableAnimationsOf(context)
+                                            ? Duration.zero
+                                            : const Duration(milliseconds: 350),
+                                    curve: Curves.easeOutCubic,
+                                    builder:
+                                        (_, value, __) =>
+                                            LinearProgressIndicator(
+                                              value: value,
+                                              minHeight: 7,
+                                              backgroundColor: colors.outline
+                                                  .withValues(alpha: 0.45),
+                                              color: toneColor,
+                                            ),
                                   ),
                                 ),
-                              ],
-                            ),
-                            const SizedBox(height: 12),
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(6),
-                              child: TweenAnimationBuilder<double>(
-                                tween: Tween(
-                                  begin: 0,
-                                  end: ratio.clamp(0.0, 1.0),
+                                const SizedBox(height: 8),
+                                Text(
+                                  'Of ${state.netSalary.netSalary.formatted} net pay',
+                                  style: text.bodySmall,
                                 ),
-                                duration:
-                                    MediaQuery.disableAnimationsOf(context)
-                                        ? Duration.zero
-                                        : const Duration(milliseconds: 350),
-                                curve: Curves.easeOutCubic,
-                                builder:
-                                    (_, value, __) => LinearProgressIndicator(
-                                      value: value,
-                                      minHeight: 7,
-                                      backgroundColor: colors.outline
-                                          .withValues(alpha: 0.45),
-                                      color: color,
-                                    ),
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              'Of ${state.netSalary.netSalary.formatted} net pay',
-                              style: text.bodySmall,
-                            ),
-                          ],
+                              ],
+                            );
+                          },
                         ),
                       ),
                     ),
@@ -541,125 +560,165 @@ class _CommitmentsScreenState extends ConsumerState<CommitmentsScreen> {
                       ),
                     ),
                     const SizedBox(height: 12),
-                    if ((_filterTab == 'all' || _filterTab == 'necessities') &&
-                        (bills.isNotEmpty || paused.isNotEmpty)) ...[
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 10),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Semantics(
-                              header: true,
-                              child: Text(
-                                'Monthly necessities',
-                                style: text.titleLarge,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              'Reserved monthly · Not counted as debt',
-                              style: text.bodySmall,
-                            ),
-                          ],
-                        ),
-                      ),
-                      for (final c in bills) _payment(c, false, state.budget),
-                      for (final c in paused)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: GlassPanel(
-                            radius: 18,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 6,
-                            ),
-                            child: ListTile(
-                              contentPadding: EdgeInsets.zero,
-                              title: Text(CommitmentLabels.display(c)),
-                              subtitle: const Text('Paused'),
-                              trailing: TextButton(
-                                onPressed: () {
-                                  SoundFx.play(Sfx.select);
-                                  ref
-                                      .read(commitmentRepositoryProvider)
-                                      .setBillActive(c.id, true);
-                                },
-                                child: const Text('Resume'),
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
-                    if (_filterTab == 'necessities' &&
-                        bills.isEmpty &&
-                        paused.isEmpty)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 20),
-                        child: GlassPanel(
-                          radius: 20,
-                          padding: const EdgeInsets.all(20),
-                          child: Column(
+                    AnimatedSwitcher(
+                      duration:
+                          MediaQuery.disableAnimationsOf(context)
+                              ? Duration.zero
+                              : const Duration(milliseconds: 220),
+                      switchInCurve: Curves.easeOutCubic,
+                      switchOutCurve: Curves.easeInCubic,
+                      layoutBuilder:
+                          (currentChild, previousChildren) => Stack(
+                            alignment: Alignment.topCenter,
                             children: [
-                              Text(
-                                'No monthly necessities yet',
-                                style: text.titleMedium,
-                                textAlign: TextAlign.center,
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                'Add recurring costs like My50 Pass, internet, or rent without counting them as debt.',
-                                style: text.bodySmall,
-                                textAlign: TextAlign.center,
-                              ),
+                              ...previousChildren,
+                              if (currentChild != null) currentChild,
                             ],
                           ),
-                        ),
-                      ),
-                    if ((_filterTab == 'all' &&
-                            commitments.isEmpty &&
-                            bills.isEmpty &&
-                            paused.isEmpty) ||
-                        (_filterTab == 'loans' && loans.isEmpty) ||
-                        (_filterTab == 'spaylater' && spay.isEmpty))
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 20),
-                        child: GlassPanel(
-                          radius: 20,
-                          padding: const EdgeInsets.all(20),
-                          child: Text(
-                            commitments.isEmpty && _filterTab == 'all'
-                                ? 'No active commitments'
-                                : 'No payments in this group',
-                            style: text.bodySmall,
-                            textAlign: TextAlign.center,
+                      transitionBuilder: (child, animation) {
+                        if (MediaQuery.disableAnimationsOf(context)) {
+                          return child;
+                        }
+                        return FadeTransition(
+                          opacity: animation,
+                          child: SlideTransition(
+                            position: Tween<Offset>(
+                              begin: const Offset(0, 0.025),
+                              end: Offset.zero,
+                            ).animate(animation),
+                            child: child,
                           ),
-                        ),
+                        );
+                      },
+                      child: Column(
+                        key: ValueKey(_filterTab),
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if ((_filterTab == 'all' ||
+                                  _filterTab == 'necessities') &&
+                              (bills.isNotEmpty || paused.isNotEmpty)) ...[
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 10),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Semantics(
+                                    header: true,
+                                    child: Text(
+                                      'Monthly necessities',
+                                      style: text.titleLarge,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    'Reserved monthly · Not counted as debt',
+                                    style: text.bodySmall,
+                                  ),
+                                ],
+                              ),
+                            ),
+                            for (final c in bills)
+                              _payment(c, false, state.budget),
+                            for (final c in paused)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 10),
+                                child: GlassPanel(
+                                  radius: 18,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 14,
+                                    vertical: 6,
+                                  ),
+                                  child: ListTile(
+                                    contentPadding: EdgeInsets.zero,
+                                    title: Text(CommitmentLabels.display(c)),
+                                    subtitle: const Text('Paused'),
+                                    trailing: TextButton(
+                                      onPressed: () {
+                                        SoundFx.play(Sfx.select);
+                                        ref
+                                            .read(commitmentRepositoryProvider)
+                                            .setBillActive(c.id, true);
+                                      },
+                                      child: const Text('Resume'),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                          if (_filterTab == 'necessities' &&
+                              bills.isEmpty &&
+                              paused.isEmpty)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 20),
+                              child: GlassPanel(
+                                radius: 20,
+                                padding: const EdgeInsets.all(20),
+                                child: Column(
+                                  children: [
+                                    Text(
+                                      'No monthly necessities yet',
+                                      style: text.titleMedium,
+                                      textAlign: TextAlign.center,
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      'Add recurring costs like My50 Pass, internet, or rent without counting them as debt.',
+                                      style: text.bodySmall,
+                                      textAlign: TextAlign.center,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          if ((_filterTab == 'all' &&
+                                  commitments.isEmpty &&
+                                  bills.isEmpty &&
+                                  paused.isEmpty) ||
+                              (_filterTab == 'loans' && loans.isEmpty) ||
+                              (_filterTab == 'spaylater' && spay.isEmpty))
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 20),
+                              child: GlassPanel(
+                                radius: 20,
+                                padding: const EdgeInsets.all(20),
+                                child: Text(
+                                  commitments.isEmpty && _filterTab == 'all'
+                                      ? 'No active commitments'
+                                      : 'No payments in this group',
+                                  style: text.bodySmall,
+                                  textAlign: TextAlign.center,
+                                ),
+                              ),
+                            ),
+                          if ((_filterTab == 'all' ||
+                                  _filterTab == 'spaylater') &&
+                              spay.isNotEmpty) ...[
+                            _spaySummary(spay, state),
+                            const SizedBox(height: 10),
+                            for (final item in spay)
+                              _payment(item, true, state.budget),
+                          ],
+                          if ((_filterTab == 'all' || _filterTab == 'loans') &&
+                              loans.isNotEmpty) ...[
+                            const SizedBox(height: 10),
+                            Padding(
+                              padding: const EdgeInsets.only(
+                                left: 4,
+                                bottom: 8,
+                              ),
+                              child: Text(
+                                'Loans & instalments',
+                                style: text.bodySmall?.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            for (final item in loans)
+                              _payment(item, false, state.budget),
+                          ],
+                        ],
                       ),
-                    if ((_filterTab == 'all' || _filterTab == 'spaylater') &&
-                        spay.isNotEmpty) ...[
-                      _spaySummary(
-                        spay,
-                        state,
-                      ),
-                      const SizedBox(height: 10),
-                      for (final item in spay)
-                        _payment(item, true, state.budget),
-                    ],
-                    if ((_filterTab == 'all' || _filterTab == 'loans') &&
-                        loans.isNotEmpty) ...[
-                      const SizedBox(height: 10),
-                      Padding(
-                        padding: const EdgeInsets.only(left: 4, bottom: 8),
-                        child: Text(
-                          'Loans & instalments',
-                          style: text.bodySmall?.copyWith(
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                      for (final item in loans)
-                        _payment(item, false, state.budget),
-                    ],
+                    ),
                   ],
                 );
               },

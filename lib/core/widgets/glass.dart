@@ -214,8 +214,12 @@ class _PressableScaleState extends State<PressableScale> {
       child: AnimatedScale(
         scale: _pressed && !reduceMotion ? widget.scale : 1.0,
         duration:
-            reduceMotion ? Duration.zero : const Duration(milliseconds: 120),
-        curve: Curves.easeOutCubic,
+            reduceMotion
+                ? Duration.zero
+                : (_pressed
+                    ? const Duration(milliseconds: 90)
+                    : const Duration(milliseconds: 180)),
+        curve: _pressed ? Curves.easeOutCubic : Curves.easeOutBack,
         child: inner,
       ),
     );
@@ -369,6 +373,7 @@ Future<T?> showGlassSheet<T>(
   bool enableDrag = true,
 }) {
   SoundFx.play(Sfx.sheet);
+  final reduceMotion = MediaQuery.disableAnimationsOf(context);
   return showModalBottomSheet<T>(
     context: context,
     isScrollControlled: true,
@@ -378,8 +383,10 @@ Future<T?> showGlassSheet<T>(
     backgroundColor: Colors.transparent,
     barrierColor: Colors.black.withValues(alpha: 0.35),
     sheetAnimationStyle: AnimationStyle(
-      duration: const Duration(milliseconds: 400),
-      reverseDuration: const Duration(milliseconds: 260),
+      duration:
+          reduceMotion ? Duration.zero : const Duration(milliseconds: 360),
+      reverseDuration:
+          reduceMotion ? Duration.zero : const Duration(milliseconds: 240),
     ),
     builder: builder,
   );
@@ -387,7 +394,7 @@ Future<T?> showGlassSheet<T>(
 
 /// Standard frosted glass bottom-sheet layout with grabber, header, scrollable
 /// content, and an optional pinned footer that rides smoothly above the keyboard.
-class GlassSheetScaffold extends StatelessWidget {
+class GlassSheetScaffold extends StatefulWidget {
   const GlassSheetScaffold({
     super.key,
     required this.title,
@@ -406,13 +413,125 @@ class GlassSheetScaffold extends StatelessWidget {
   final Widget? bottom;
 
   @override
+  State<GlassSheetScaffold> createState() => _GlassSheetScaffoldState();
+}
+
+class _GlassSheetScaffoldState extends State<GlassSheetScaffold>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final Animation<double> _grabberAnim;
+  late final Animation<double> _headerAnim;
+  late final Animation<double> _contentAnim;
+  bool _started = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 320),
+    );
+    _grabberAnim = CurvedAnimation(
+      parent: _controller,
+      curve: const Interval(0.0, 0.55, curve: Curves.easeOutCubic),
+    );
+    _headerAnim = CurvedAnimation(
+      parent: _controller,
+      curve: const Interval(0.05, 0.72, curve: Curves.easeOutCubic),
+    );
+    _contentAnim = CurvedAnimation(
+      parent: _controller,
+      curve: const Interval(0.14, 1.0, curve: Curves.easeOutCubic),
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    if (reduceMotion) {
+      _started = true;
+      _controller.value = 1.0;
+    } else if (!_started) {
+      _started = true;
+      _controller.forward();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
     final text = Theme.of(context).textTheme;
     final media = MediaQuery.of(context);
+    final reduceMotion = media.disableAnimations;
     final bottomInset = media.viewInsets.bottom;
     final maxHeight = media.size.height * 0.92;
     const topRadius = BorderRadius.vertical(top: Radius.circular(28));
+
+    final grabberPill = Container(
+      width: 40,
+      height: 4,
+      decoration: BoxDecoration(
+        color: colors.textSecondary.withValues(alpha: 0.35),
+        borderRadius: BorderRadius.circular(10),
+      ),
+    );
+
+    final headerContent = Padding(
+      padding: const EdgeInsets.fromLTRB(20, 14, 20, 12),
+      child: Row(
+        children: [
+          if (widget.leadingIcon != null) ...[
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: colors.primary.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(13),
+                border: Border.all(
+                  color: colors.primary.withValues(alpha: 0.25),
+                ),
+              ),
+              child: Icon(widget.leadingIcon, color: colors.primary, size: 20),
+            ),
+            const SizedBox(width: 12),
+          ],
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(widget.title, style: text.titleLarge),
+                if (widget.subtitle != null && widget.subtitle!.isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(widget.subtitle!, style: text.bodySmall),
+                ],
+              ],
+            ),
+          ),
+          if (widget.trailing != null) widget.trailing!,
+        ],
+      ),
+    );
+
+    final bodyContent = SingleChildScrollView(
+      padding: EdgeInsets.fromLTRB(
+        20,
+        16,
+        20,
+        widget.bottom == null ? 24 + bottomInset : 16,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: widget.children,
+      ),
+    );
 
     return ConstrainedBox(
       constraints: BoxConstraints(maxHeight: maxHeight),
@@ -436,71 +555,62 @@ class GlassSheetScaffold extends StatelessWidget {
               children: [
                 const SizedBox(height: 10),
                 Center(
-                  child: Container(
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: colors.textSecondary.withValues(alpha: 0.35),
-                      borderRadius: BorderRadius.circular(10),
+                  child:
+                      reduceMotion
+                          ? grabberPill
+                          : AnimatedBuilder(
+                            animation: _grabberAnim,
+                            child: grabberPill,
+                            builder: (context, child) {
+                              final t = _grabberAnim.value;
+                              return Opacity(
+                                opacity: 0.35 + 0.65 * t,
+                                child: Transform.scale(
+                                  scaleX: 0.65 + 0.35 * t,
+                                  scaleY: 1.0,
+                                  child: child,
+                                ),
+                              );
+                            },
+                          ),
+                ),
+                reduceMotion
+                    ? headerContent
+                    : AnimatedBuilder(
+                      animation: _headerAnim,
+                      child: headerContent,
+                      builder: (context, child) {
+                        final t = _headerAnim.value;
+                        return Opacity(
+                          opacity: t,
+                          child: Transform.translate(
+                            offset: Offset(0, 8 * (1 - t)),
+                            child: child,
+                          ),
+                        );
+                      },
                     ),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 14, 20, 12),
-                  child: Row(
-                    children: [
-                      if (leadingIcon != null) ...[
-                        Container(
-                          width: 40,
-                          height: 40,
-                          decoration: BoxDecoration(
-                            color: colors.primary.withValues(alpha: 0.14),
-                            borderRadius: BorderRadius.circular(13),
-                            border: Border.all(
-                              color: colors.primary.withValues(alpha: 0.25),
-                            ),
-                          ),
-                          child: Icon(
-                            leadingIcon,
-                            color: colors.primary,
-                            size: 20,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                      ],
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(title, style: text.titleLarge),
-                            if (subtitle != null && subtitle!.isNotEmpty) ...[
-                              const SizedBox(height: 2),
-                              Text(subtitle!, style: text.bodySmall),
-                            ],
-                          ],
-                        ),
-                      ),
-                      if (trailing != null) trailing!,
-                    ],
-                  ),
-                ),
                 const Divider(height: 1),
                 Flexible(
-                  child: SingleChildScrollView(
-                    padding: EdgeInsets.fromLTRB(
-                      20,
-                      16,
-                      20,
-                      bottom == null ? 24 + bottomInset : 16,
-                    ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: children,
-                    ),
-                  ),
+                  child:
+                      reduceMotion
+                          ? bodyContent
+                          : AnimatedBuilder(
+                            animation: _contentAnim,
+                            child: bodyContent,
+                            builder: (context, child) {
+                              final t = _contentAnim.value;
+                              return Opacity(
+                                opacity: t,
+                                child: Transform.translate(
+                                  offset: Offset(0, 12 * (1 - t)),
+                                  child: child,
+                                ),
+                              );
+                            },
+                          ),
                 ),
-                if (bottom != null)
+                if (widget.bottom != null)
                   Container(
                     decoration: BoxDecoration(
                       color: colors.sheetFill.withValues(alpha: 0.65),
@@ -522,7 +632,7 @@ class GlassSheetScaffold extends StatelessWidget {
                           20,
                           14 + bottomInset,
                         ),
-                        child: bottom!,
+                        child: widget.bottom!,
                       ),
                     ),
                   ),

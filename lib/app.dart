@@ -92,21 +92,141 @@ class AppRoot extends ConsumerWidget {
   }
 }
 
-class _SplashScreen extends StatelessWidget {
+class _SplashScreen extends StatefulWidget {
   const _SplashScreen({super.key});
+
+  @override
+  State<_SplashScreen> createState() => _SplashScreenState();
+}
+
+class _SplashScreenState extends State<_SplashScreen>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final Animation<double> _pulse;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1300),
+    );
+    _pulse = CurvedAnimation(parent: _controller, curve: Curves.easeInOutSine);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    if (reduceMotion) {
+      if (_controller.isAnimating) {
+        _controller.stop();
+      }
+      _controller.value = 0.5;
+    } else if (!_controller.isAnimating) {
+      _controller.repeat(reverse: true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
+    final text = Theme.of(context).textTheme;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+
+    final emblemCore = GlassPanel(
+      blur: true,
+      radius: 26,
+      padding: const EdgeInsets.all(22),
+      borderColor: colors.primary.withValues(alpha: 0.34),
+      gradient: LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [
+          colors.primary.withValues(alpha: colors.isDark ? 0.22 : 0.16),
+          colors.accent.withValues(alpha: colors.isDark ? 0.14 : 0.10),
+          colors.glassFill,
+        ],
+      ),
+      child: Icon(
+        Icons.account_balance_wallet_rounded,
+        size: 36,
+        color: colors.primary,
+      ),
+    );
+
     return AuroraBackground(
       child: Scaffold(
         backgroundColor: Colors.transparent,
         body: Center(
-          child: GlassPanel(
-            blur: true,
-            radius: 24,
-            padding: const EdgeInsets.all(24),
-            child: CircularProgressIndicator(color: colors.primary),
+          child: Semantics(
+            label: 'Loading DanBudget',
+            excludeSemantics: true,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                RepaintBoundary(
+                  child:
+                      reduceMotion
+                          ? emblemCore
+                          : AnimatedBuilder(
+                            animation: _pulse,
+                            child: emblemCore,
+                            builder: (context, child) {
+                              final t = _pulse.value;
+                              return Stack(
+                                alignment: Alignment.center,
+                                children: [
+                                  Opacity(
+                                    opacity: (0.14 + 0.24 * t).clamp(0.0, 1.0),
+                                    child: Transform.scale(
+                                      scale: 0.94 + 0.18 * t,
+                                      child: Container(
+                                        width: 96,
+                                        height: 96,
+                                        decoration: BoxDecoration(
+                                          borderRadius: BorderRadius.circular(
+                                            32,
+                                          ),
+                                          border: Border.all(
+                                            color: colors.primary.withValues(
+                                              alpha: 0.55,
+                                            ),
+                                            width: 1.5,
+                                          ),
+                                          color: colors.primary.withValues(
+                                            alpha: 0.12,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  Transform.scale(
+                                    scale: 0.97 + 0.04 * t,
+                                    child: child,
+                                  ),
+                                ],
+                              );
+                            },
+                          ),
+                ),
+                const SizedBox(height: 18),
+                Text(
+                  'DanBudget',
+                  style: text.titleLarge?.copyWith(
+                    color: colors.textPrimary,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.3,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -125,6 +245,7 @@ class AppShell extends ConsumerStatefulWidget {
 class _AppShellState extends ConsumerState<AppShell>
     with WidgetsBindingObserver {
   int _index = 0;
+  int _previousIndex = 0;
   Timer? _midnight;
 
   void _refreshDay() {
@@ -197,7 +318,10 @@ class _AppShellState extends ConsumerState<AppShell>
   void _select(int index) {
     if (_index == index) return;
     SoundFx.play(Sfx.select);
-    setState(() => _index = index);
+    setState(() {
+      _previousIndex = _index;
+      _index = index;
+    });
   }
 
   @override
@@ -209,6 +333,8 @@ class _AppShellState extends ConsumerState<AppShell>
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final animDuration =
         reduceMotion ? Duration.zero : const Duration(milliseconds: 220);
+    final tabDirection =
+        _index == _previousIndex ? 0 : (_index > _previousIndex ? 1 : -1);
 
     return AuroraBackground(
       child: Scaffold(
@@ -241,39 +367,150 @@ class _AppShellState extends ConsumerState<AppShell>
                             ),
                           ),
                           for (final (i, item) in destinations.indexed)
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 4),
-                              child: ListTile(
-                                selected: i == _index,
-                                selectedTileColor: colors.primary.withValues(
-                                  alpha: 0.14,
-                                ),
-                                selectedColor: colors.primary,
-                                iconColor: colors.textSecondary,
-                                textColor: colors.textSecondary,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(16),
-                                ),
-                                leading: Icon(
-                                  i == _index ? item.$4 : item.$3,
-                                  size: 21,
-                                ),
-                                contentPadding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                ),
-                                title: Text(
-                                  item.$1,
-                                  style: TextStyle(
-                                    fontSize: 14,
-                                    fontWeight:
-                                        i == _index
-                                            ? FontWeight.w700
-                                            : FontWeight.w600,
+                            () {
+                              final selected = i == _index;
+                              return Padding(
+                                padding: const EdgeInsets.only(bottom: 4),
+                                child: Semantics(
+                                  selected: selected,
+                                  button: true,
+                                  label: item.$1,
+                                  onTap: () => _select(i),
+                                  excludeSemantics: true,
+                                  child: Material(
+                                    type: MaterialType.transparency,
+                                    child: InkWell(
+                                      borderRadius: BorderRadius.circular(16),
+                                      onTap: () => _select(i),
+                                      child: AnimatedContainer(
+                                        duration: animDuration,
+                                        curve: Curves.easeOutCubic,
+                                        constraints: const BoxConstraints(
+                                          minHeight: 48,
+                                        ),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 10,
+                                          vertical: 10,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          borderRadius: BorderRadius.circular(
+                                            16,
+                                          ),
+                                          gradient:
+                                              selected
+                                                  ? LinearGradient(
+                                                    begin: Alignment.topLeft,
+                                                    end: Alignment.bottomRight,
+                                                    colors: [
+                                                      colors.primary.withValues(
+                                                        alpha:
+                                                            colors.isDark
+                                                                ? 0.22
+                                                                : 0.16,
+                                                      ),
+                                                      colors.primary.withValues(
+                                                        alpha:
+                                                            colors.isDark
+                                                                ? 0.10
+                                                                : 0.08,
+                                                      ),
+                                                    ],
+                                                  )
+                                                  : null,
+                                          border: Border.all(
+                                            color:
+                                                selected
+                                                    ? colors.primary.withValues(
+                                                      alpha:
+                                                          colors.isDark
+                                                              ? 0.34
+                                                              : 0.26,
+                                                    )
+                                                    : Colors.transparent,
+                                          ),
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            AnimatedContainer(
+                                              duration: animDuration,
+                                              curve: Curves.easeOutCubic,
+                                              width: 3,
+                                              height: selected ? 18 : 0,
+                                              margin: const EdgeInsets.only(
+                                                right: 9,
+                                              ),
+                                              decoration: BoxDecoration(
+                                                color: colors.primary,
+                                                borderRadius:
+                                                    BorderRadius.circular(999),
+                                              ),
+                                            ),
+                                            AnimatedScale(
+                                              scale:
+                                                  selected && !reduceMotion
+                                                      ? 1.12
+                                                      : 1.0,
+                                              duration:
+                                                  reduceMotion
+                                                      ? Duration.zero
+                                                      : (selected
+                                                          ? const Duration(
+                                                            milliseconds: 260,
+                                                          )
+                                                          : const Duration(
+                                                            milliseconds: 160,
+                                                          )),
+                                              curve:
+                                                  selected
+                                                      ? Curves.easeOutBack
+                                                      : Curves.easeOutCubic,
+                                              child: Icon(
+                                                selected ? item.$4 : item.$3,
+                                                size: 21,
+                                                color:
+                                                    selected
+                                                        ? colors.primary
+                                                        : colors.textSecondary,
+                                              ),
+                                            ),
+                                            const SizedBox(width: 12),
+                                            Expanded(
+                                              child: AnimatedDefaultTextStyle(
+                                                duration: animDuration,
+                                                curve: Curves.easeOutCubic,
+                                                style: TextStyle(
+                                                  fontFamily:
+                                                      Theme.of(context)
+                                                          .textTheme
+                                                          .bodyMedium
+                                                          ?.fontFamily,
+                                                  fontSize: 14,
+                                                  fontWeight:
+                                                      selected
+                                                          ? FontWeight.w700
+                                                          : FontWeight.w600,
+                                                  color:
+                                                      selected
+                                                          ? colors.primary
+                                                          : colors
+                                                              .textSecondary,
+                                                ),
+                                                child: Text(
+                                                  item.$1,
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
                                   ),
                                 ),
-                                onTap: () => _select(i),
-                              ),
-                            ),
+                              );
+                            }(),
                         ],
                       ),
                     ),
@@ -290,22 +527,27 @@ class _AppShellState extends ConsumerState<AppShell>
                     children: [
                       _TabTransition(
                         active: _index == 0,
+                        direction: tabDirection,
                         child: HomeScreen(onNavigateToTab: _select),
                       ),
                       _TabTransition(
                         active: _index == 1,
+                        direction: tabDirection,
                         child: const ExpensesScreen(),
                       ),
                       _TabTransition(
                         active: _index == 2,
+                        direction: tabDirection,
                         child: const PlanScreen(),
                       ),
                       _TabTransition(
                         active: _index == 3,
+                        direction: tabDirection,
                         child: const CommitmentsScreen(),
                       ),
                       _TabTransition(
                         active: _index == 4,
+                        direction: tabDirection,
                         child: const MoreScreen(),
                       ),
                     ],
@@ -373,9 +615,24 @@ class _AppShellState extends ConsumerState<AppShell>
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
                                       AnimatedScale(
-                                        scale: selected ? 1.08 : 1.0,
-                                        duration: animDuration,
-                                        curve: Curves.easeOutCubic,
+                                        scale:
+                                            selected && !reduceMotion
+                                                ? 1.12
+                                                : 1.0,
+                                        duration:
+                                            reduceMotion
+                                                ? Duration.zero
+                                                : (selected
+                                                    ? const Duration(
+                                                      milliseconds: 260,
+                                                    )
+                                                    : const Duration(
+                                                      milliseconds: 160,
+                                                    )),
+                                        curve:
+                                            selected
+                                                ? Curves.easeOutBack
+                                                : Curves.easeOutCubic,
                                         child: Icon(
                                           selected ? item.$4 : item.$3,
                                           size: 22,
@@ -506,31 +763,96 @@ class _AppShellState extends ConsumerState<AppShell>
   }
 }
 
-class _TabTransition extends StatelessWidget {
-  const _TabTransition({required this.active, required this.child});
+class _TabTransition extends StatefulWidget {
+  const _TabTransition({
+    required this.active,
+    required this.direction,
+    required this.child,
+  });
 
   final bool active;
+  final int direction;
   final Widget child;
 
   @override
+  State<_TabTransition> createState() => _TabTransitionState();
+}
+
+class _TabTransitionState extends State<_TabTransition>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final Animation<double> _curved;
+  int _enterDirection = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 240),
+    );
+    _curved = CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic);
+    if (widget.active) {
+      _controller.value = 1.0;
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context) && widget.active) {
+      _controller.value = 1.0;
+    }
+  }
+
+  @override
+  void didUpdateWidget(_TabTransition oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    if (widget.active && !oldWidget.active) {
+      _enterDirection = widget.direction.sign;
+      if (reduceMotion) {
+        _controller.value = 1.0;
+      } else {
+        _controller.forward(from: 0.0);
+      }
+    } else if (!widget.active && oldWidget.active) {
+      _controller.value = 0.0;
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final duration =
-        MediaQuery.disableAnimationsOf(context)
-            ? Duration.zero
-            : const Duration(milliseconds: 220);
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     return TabVisibilityScope(
-      isVisible: active,
-      child: AnimatedOpacity(
-        opacity: active ? 1.0 : 0.0,
-        duration: duration,
-        curve: Curves.easeOutCubic,
-        child: AnimatedSlide(
-          offset: active ? Offset.zero : const Offset(0, 0.015),
-          duration: duration,
-          curve: Curves.easeOutCubic,
-          child: child,
-        ),
-      ),
+      isVisible: widget.active,
+      child:
+          reduceMotion
+              ? widget.child
+              : AnimatedBuilder(
+                animation: _curved,
+                child: widget.child,
+                builder: (context, child) {
+                  final t = _curved.value;
+                  final dx = _enterDirection * 0.035 * (1.0 - t);
+                  return Opacity(
+                    opacity: t,
+                    child: FractionalTranslation(
+                      translation: Offset(dx, 0),
+                      child: Transform.scale(
+                        scale: 0.985 + 0.015 * t,
+                        child: child,
+                      ),
+                    ),
+                  );
+                },
+              ),
     );
   }
 }

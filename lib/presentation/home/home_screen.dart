@@ -9,6 +9,7 @@ import '../../core/utils/money.dart';
 import '../../core/utils/text_clean.dart';
 import '../../core/widgets/glass.dart';
 import '../../core/widgets/ledger.dart';
+import '../../core/widgets/motion.dart';
 import '../../core/widgets/surface_card.dart';
 import '../../data/providers/automation_providers.dart';
 import '../../data/providers/dashboard_provider.dart';
@@ -35,11 +36,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   bool _balancesHidden = false;
   _Activity _filter = _Activity.all;
   int _activityPage = 0;
+  int _activityDirection = 0;
 
   void _setActivityPage(int page) {
     if (page == _activityPage) return;
     SoundFx.play(Sfx.select);
-    setState(() => _activityPage = page);
+    setState(() {
+      _activityDirection = page > _activityPage ? 1 : -1;
+      _activityPage = page;
+    });
   }
 
   @override
@@ -60,7 +65,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         child: ref
             .watch(dashboardStateProvider)
             .when(
-              loading: () => const Center(child: CircularProgressIndicator()),
+              loading: () => const DashboardSkeleton(),
               error:
                   (_, __) => LoadFailure(
                     'Couldn’t load your budget.',
@@ -84,7 +89,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   items.length,
                 );
                 final pageItems = items.sublist(startIndex, endIndex);
-                final reduceMotion = MediaQuery.disableAnimationsOf(context);
                 return RefreshIndicator.adaptive(
                   color: colors.primary,
                   onRefresh: () async {
@@ -368,6 +372,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                 (value) => setState(() {
                                   _filter = value;
                                   _activityPage = 0;
+                                  _activityDirection = 0;
                                 }),
                           ),
                           const SizedBox(height: 12),
@@ -396,36 +401,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
-                                  AnimatedSwitcher(
-                                    duration:
-                                        reduceMotion
-                                            ? Duration.zero
-                                            : const Duration(milliseconds: 200),
-                                    switchInCurve: Curves.easeOutCubic,
-                                    switchOutCurve: Curves.easeInCubic,
-                                    layoutBuilder:
-                                        (currentChild, previousChildren) =>
-                                            Stack(
-                                              alignment: Alignment.topCenter,
-                                              children: [
-                                                ...previousChildren,
-                                                if (currentChild != null)
-                                                  currentChild,
-                                              ],
-                                            ),
-                                    transitionBuilder: (child, animation) {
-                                      if (reduceMotion) return child;
-                                      return FadeTransition(
-                                        opacity: animation,
-                                        child: SlideTransition(
-                                          position: Tween<Offset>(
-                                            begin: const Offset(0, 0.03),
-                                            end: Offset.zero,
-                                          ).animate(animation),
-                                          child: child,
-                                        ),
-                                      );
-                                    },
+                                  DirectionalSlideSwitcher(
+                                    direction: _activityDirection,
                                     child: Column(
                                       key: ValueKey((_filter, currentPage)),
                                       crossAxisAlignment:
@@ -594,9 +571,11 @@ class _SpendingSummaryState extends State<_SpendingSummary> {
     final animDuration =
         reduceMotion ? Duration.zero : const Duration(milliseconds: 240);
 
-    return GlassPanel(
+    return GlassSheenOverlay(
       radius: 24,
-      padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+      child: GlassPanel(
+        radius: 24,
+        padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
       gradient: LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
@@ -872,6 +851,7 @@ class _SpendingSummaryState extends State<_SpendingSummary> {
             ],
           ),
         ],
+      ),
       ),
     );
   }

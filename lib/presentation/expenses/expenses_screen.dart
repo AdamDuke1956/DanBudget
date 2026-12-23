@@ -10,6 +10,7 @@ import '../../core/utils/money.dart';
 import '../../core/utils/text_clean.dart';
 import '../../core/widgets/glass.dart';
 import '../../core/widgets/ledger.dart';
+import '../../core/widgets/motion.dart';
 import '../../core/widgets/surface_card.dart';
 import '../../data/models/expense_with_category.dart';
 import '../../data/providers/dashboard_provider.dart';
@@ -142,7 +143,7 @@ class _ExpensesScreenState extends ConsumerState<ExpensesScreen> {
         child: ref
             .watch(allExpensesStreamProvider)
             .when(
-              loading: () => const Center(child: CircularProgressIndicator()),
+              loading: () => const ListSkeleton(),
               error:
                   (_, __) => LoadFailure(
                     'Couldn’t load expenses.',
@@ -235,62 +236,65 @@ class _ExpensesScreenState extends ConsumerState<ExpensesScreen> {
                     if (_view != _ExpensesView.calendar) ...[
                       FadeSlideIn(
                         index: 1,
-                        child: GlassPanel(
+                        child: GlassSheenOverlay(
                           radius: 24,
-                          padding: const EdgeInsets.all(20),
-                          gradient: LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [
-                              colors.primary.withValues(
-                                alpha: colors.isDark ? 0.14 : 0.10,
-                              ),
-                              colors.accent.withValues(
-                                alpha: colors.isDark ? 0.08 : 0.06,
-                              ),
-                              colors.glassFill,
-                            ],
-                          ),
-                          borderColor: colors.primary.withValues(alpha: 0.28),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Text(
-                                '${filtering ? "Matching" : "Total"} · ${items.length} ${items.length == 1 ? "entry" : "entries"}',
-                                style: text.bodySmall,
-                              ),
-                              const SizedBox(height: 4),
-                              LedgerAmount(total, primary: true),
-                              if (dashboard != null && _period != 'last') ...[
-                                const SizedBox(height: 6),
-                                Row(
-                                  children: [
-                                    Icon(
-                                      Icons.speed_rounded,
-                                      size: 15,
-                                      color: colors.primary,
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Expanded(
-                                      child: Text(
-                                        'Safe pace · ${dashboard.safeToSpend.safeDailyAmount.formatted}/day',
-                                        style: text.bodySmall,
+                          child: GlassPanel(
+                            radius: 24,
+                            padding: const EdgeInsets.all(20),
+                            gradient: LinearGradient(
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                              colors: [
+                                colors.primary.withValues(
+                                  alpha: colors.isDark ? 0.14 : 0.10,
+                                ),
+                                colors.accent.withValues(
+                                  alpha: colors.isDark ? 0.08 : 0.06,
+                                ),
+                                colors.glassFill,
+                              ],
+                            ),
+                            borderColor: colors.primary.withValues(alpha: 0.28),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Text(
+                                  '${filtering ? "Matching" : "Total"} · ${items.length} ${items.length == 1 ? "entry" : "entries"}',
+                                  style: text.bodySmall,
+                                ),
+                                const SizedBox(height: 4),
+                                LedgerAmount(total, primary: true),
+                                if (dashboard != null && _period != 'last') ...[
+                                  const SizedBox(height: 6),
+                                  Row(
+                                    children: [
+                                      Icon(
+                                        Icons.speed_rounded,
+                                        size: 15,
+                                        color: colors.primary,
                                       ),
-                                    ),
-                                  ],
+                                      const SizedBox(width: 6),
+                                      Expanded(
+                                        child: Text(
+                                          'Safe pace · ${dashboard.safeToSpend.safeDailyAmount.formatted}/day',
+                                          style: text.bodySmall,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                                const SizedBox(height: 14),
+                                LedgerFilters(
+                                  options: const {
+                                    'this': 'This cycle',
+                                    'last': 'Last cycle',
+                                    'all': 'All time',
+                                  },
+                                  selected: _period,
+                                  onChanged: (v) => setState(() => _period = v),
                                 ),
                               ],
-                              const SizedBox(height: 14),
-                              LedgerFilters(
-                                options: const {
-                                  'this': 'This cycle',
-                                  'last': 'Last cycle',
-                                  'all': 'All time',
-                                },
-                                selected: _period,
-                                onChanged: (v) => setState(() => _period = v),
-                              ),
-                            ],
+                            ),
                           ),
                         ),
                       ),
