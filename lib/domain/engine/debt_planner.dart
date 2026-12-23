@@ -1,7 +1,7 @@
 import '../../core/utils/money.dart';
 
 enum CommitmentType {
-  spayLater('SPayLater', 'Shopee Buy-Now-Pay-Later', 0.015), // ~1.5% per month fee
+  spayLater('SPayLater', 'Shopee Buy-Now-Pay-Later', 0.18), // ~1.5%/mo (~18% p.a.)
   sLoan('Shopee SLoan', 'Cash loan facility', 0.18), // ~18% p.a.
   carLoan('Car Loan', 'Hire Purchase', 0.035), // ~3.5% flat rate
   pinjamanMara('Pinjaman MARA', 'MARA Education Loan', 0.0), // Low / zero interest with rebates
@@ -26,6 +26,8 @@ class CommitmentItem {
     required this.monthsPaid,
     this.totalOriginalAmount,
     this.dueDayOfMonth = 1,
+    this.interestRateAnnual,
+    this.remainingAmountSen,
   });
 
   final String id;
@@ -36,6 +38,8 @@ class CommitmentItem {
   final int monthsPaid;
   final Money? totalOriginalAmount;
   final int dueDayOfMonth;
+  final double? interestRateAnnual;
+  final int? remainingAmountSen;
 
   int get remainingMonths =>
       (totalTenureMonths - monthsPaid) > 0 ? (totalTenureMonths - monthsPaid) : 0;
@@ -43,10 +47,17 @@ class CommitmentItem {
   double get progressRatio =>
       totalTenureMonths > 0 ? (monthsPaid / totalTenureMonths).clamp(0.0, 1.0) : 1.0;
 
-  Money get remainingBalance =>
-      Money(monthlyAmount.sen * remainingMonths);
+  double get effectiveAnnualRate =>
+      interestRateAnnual ?? type.defaultAnnualRate;
 
-  bool get isPaidOff => remainingMonths == 0;
+  Money get remainingBalance =>
+      remainingAmountSen != null
+          ? Money(remainingAmountSen! > 0 ? remainingAmountSen! : 0)
+          : Money(monthlyAmount.sen * remainingMonths);
+
+  bool get isPaidOff =>
+      remainingMonths == 0 ||
+      (remainingAmountSen != null && remainingAmountSen! <= 0);
 }
 
 class DebtPayoffPlan {
@@ -94,10 +105,14 @@ abstract final class DebtPlanner {
   }
 
   /// Simulates Debt Avalanche strategy: prioritizes highest interest/fee rate first
-  /// (e.g. SLoan / Credit Card before PTPTN / MARA) to save the most money.
+  /// (e.g. SPayLater / SLoan / Credit Card before PTPTN / MARA) to save the most money.
   static DebtPayoffPlan calculateAvalanche(List<CommitmentItem> activeItems) {
     final active = activeItems.where((c) => !c.isPaidOff).toList();
-    active.sort((a, b) => b.type.defaultAnnualRate.compareTo(a.type.defaultAnnualRate));
+    active.sort((a, b) {
+      final rateCmp = b.effectiveAnnualRate.compareTo(a.effectiveAnnualRate);
+      if (rateCmp != 0) return rateCmp;
+      return a.remainingBalance.sen.compareTo(b.remainingBalance.sen);
+    });
 
     int totalDebtSen = 0;
     int totalMonthlySen = 0;

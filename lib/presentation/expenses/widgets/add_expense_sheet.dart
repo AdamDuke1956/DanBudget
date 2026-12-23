@@ -84,7 +84,8 @@ class _AddExpenseSheetState extends ConsumerState<AddExpenseSheet> {
     } else if (widget.initialDate != null) {
       final d = widget.initialDate!;
       final now = DateTime.now();
-      _selectedDate = DateTime(d.year, d.month, d.day, now.hour, now.minute);
+      final candidate = DateTime(d.year, d.month, d.day, now.hour, now.minute);
+      _selectedDate = candidate.isAfter(now) ? now : candidate;
     }
   }
 
