@@ -88,7 +88,7 @@ class AnimatedProgressBar extends StatelessWidget {
       child: LayoutBuilder(
         builder: (context, constraints) {
           return TweenAnimationBuilder<double>(
-            tween: Tween<double>(begin: clamped, end: clamped),
+            tween: Tween<double>(begin: 0.0, end: clamped),
             duration:
                 MediaQuery.disableAnimationsOf(context)
                     ? Duration.zero

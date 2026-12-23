@@ -155,6 +155,18 @@ final todayPlanStreamProvider = StreamProvider<DailySpendingPlansTableData?>((
   return ref.watch(dailyPlanRepositoryProvider).watchPlanForDate(now);
 });
 
+final dailyPlansRangeStreamProvider = StreamProvider.family<
+  List<DailySpendingPlansTableData>,
+  ({int startMs, int endMs})
+>((ref, range) {
+  return ref
+      .watch(dailyPlanRepositoryProvider)
+      .watchPlansForRange(
+        DateTime.fromMillisecondsSinceEpoch(range.startMs),
+        DateTime.fromMillisecondsSinceEpoch(range.endMs),
+      );
+});
+
 final commitmentsProvider = StreamProvider((ref) {
   final db = ref.watch(databaseProvider);
   return db.select(db.commitmentsTable).watch();
