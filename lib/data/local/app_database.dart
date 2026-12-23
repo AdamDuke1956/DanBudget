@@ -10,6 +10,7 @@ import 'tables/accounts_table.dart';
 import 'tables/account_transfers_table.dart';
 import 'tables/daily_spending_plans_table.dart';
 import 'default_seeds.dart';
+import '../../domain/engine/commitment_classifier.dart';
 
 part 'app_database.g.dart';
 
@@ -316,7 +317,39 @@ class AppDatabase extends _$AppDatabase {
         await (update(expenseCategoriesTable)..where(
           (tbl) => tbl.id.equals('giving') & tbl.name.isNotValue('Charity'),
         )).write(const ExpenseCategoriesTableCompanion(name: Value('Charity')));
+        await _normalizeRecurringNecessities();
       },
     );
+  }
+
+  /// Idempotently converts legacy `other` recurring necessities (e.g. My50 Pass)
+  /// to `bill` and zeros debt-only balance/tenure/rate fields on all `bill` rows.
+  Future<void> _normalizeRecurringNecessities() async {
+    final rows = await select(commitmentsTable).get();
+    for (final row in rows) {
+      final isLegacyNecessity =
+          CommitmentClassifier.shouldAutoConvertLegacyCommitment(row);
+      final isUnnormalizedBill =
+          CommitmentClassifier.isRecurringBillType(row.type) &&
+          (row.type != 'bill' ||
+              row.totalAmountSen != 0 ||
+              row.remainingAmountSen != 0 ||
+              row.totalTenureMonths != 0 ||
+              row.remainingTenureMonths != 0 ||
+              row.interestRateAnnual != 0.0);
+      if (isLegacyNecessity || isUnnormalizedBill) {
+        await (update(commitmentsTable)..where((t) => t.id.equals(row.id)))
+            .write(
+              const CommitmentsTableCompanion(
+                type: Value('bill'),
+                totalAmountSen: Value(0),
+                remainingAmountSen: Value(0),
+                totalTenureMonths: Value(0),
+                remainingTenureMonths: Value(0),
+                interestRateAnnual: Value(0.0),
+              ),
+            );
+      }
+    }
   }
 }

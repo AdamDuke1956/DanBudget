@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:drift/drift.dart';
+import '../../domain/engine/commitment_classifier.dart';
 import '../../domain/engine/employment_type.dart';
 import '../local/app_database.dart';
 import '../repositories/expense_repository.dart';
@@ -613,27 +614,44 @@ abstract final class BackupService {
                   ? (DateTime.tryParse(item['createdAt'] as String) ??
                       DateTime.now())
                   : DateTime.now();
+          final title = (item['title'] as String?) ?? 'Commitment';
+          final rawType = (item['type'] as String?) ?? 'other';
+          final normalizeToBill =
+              CommitmentClassifier.isRecurringBillType(rawType) ||
+              (rawType.trim().toLowerCase() == 'other' &&
+                  CommitmentClassifier.isLikelyRecurringNecessity(title));
 
           final insertedId = await db
               .into(db.commitmentsTable)
               .insert(
                 CommitmentsTableCompanion.insert(
                   id: rawId != null ? Value(rawId) : const Value.absent(),
-                  title: (item['title'] as String?) ?? 'Commitment',
-                  type: (item['type'] as String?) ?? 'other',
+                  title: title,
+                  type: normalizeToBill ? 'bill' : rawType,
                   totalAmountSen:
-                      (item['totalAmountSen'] as num?)?.toInt() ?? remaining,
+                      normalizeToBill
+                          ? 0
+                          : ((item['totalAmountSen'] as num?)?.toInt() ??
+                              remaining),
                   monthlyPaymentSen:
                       (item['monthlyPaymentSen'] as num?)?.toInt() ?? 0,
-                  remainingAmountSen: remaining,
+                  remainingAmountSen: normalizeToBill ? 0 : remaining,
                   interestRateAnnual: Value(
-                    (item['interestRateAnnual'] as num?)?.toDouble() ?? 0.0,
+                    normalizeToBill
+                        ? 0.0
+                        : ((item['interestRateAnnual'] as num?)?.toDouble() ??
+                            0.0),
                   ),
                   totalTenureMonths: Value(
-                    (item['totalTenureMonths'] as num?)?.toInt() ?? 12,
+                    normalizeToBill
+                        ? 0
+                        : ((item['totalTenureMonths'] as num?)?.toInt() ?? 12),
                   ),
                   remainingTenureMonths: Value(
-                    (item['remainingTenureMonths'] as num?)?.toInt() ?? 1,
+                    normalizeToBill
+                        ? 0
+                        : ((item['remainingTenureMonths'] as num?)?.toInt() ??
+                            1),
                   ),
                   dueDayOfMonth: Value(
                     (item['dueDayOfMonth'] as num?)?.toInt() ?? 1,

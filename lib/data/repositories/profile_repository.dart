@@ -132,6 +132,9 @@ class ProfileRepository {
                 totalAmountSen: 0,
                 monthlyPaymentSen: c.monthlyPaymentSen,
                 remainingAmountSen: 0,
+                interestRateAnnual: const Value(0.0),
+                totalTenureMonths: const Value(0),
+                remainingTenureMonths: const Value(0),
                 dueDayOfMonth: Value(c.dueDayOfMonth),
               ),
             );

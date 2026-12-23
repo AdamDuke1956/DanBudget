@@ -1,5 +1,6 @@
 import 'dart:math';
 import 'package:danbudget/core/utils/commitment_labels.dart';
+import 'package:danbudget/domain/engine/commitment_classifier.dart';
 import 'package:danbudget/domain/engine/pay_cycle.dart';
 import '../models/cycle_budget.dart';
 import 'expense_repository.dart';
@@ -40,18 +41,19 @@ class CommitmentRepository {
     int dueDayOfMonth = 1,
     DateTime? firstDueDate,
   }) {
+    final isBill = CommitmentClassifier.isRecurringBillType(type);
     return _db
         .into(_db.commitmentsTable)
         .insert(
           CommitmentsTableCompanion.insert(
             title: title,
-            type: type,
-            totalAmountSen: totalAmountSen,
+            type: isBill ? 'bill' : type,
+            totalAmountSen: isBill ? 0 : totalAmountSen,
             monthlyPaymentSen: monthlyPaymentSen,
-            remainingAmountSen: remainingAmountSen,
-            interestRateAnnual: Value(interestRateAnnual),
-            totalTenureMonths: Value(totalTenureMonths),
-            remainingTenureMonths: Value(remainingTenureMonths),
+            remainingAmountSen: isBill ? 0 : remainingAmountSen,
+            interestRateAnnual: Value(isBill ? 0.0 : interestRateAnnual),
+            totalTenureMonths: Value(isBill ? 0 : totalTenureMonths),
+            remainingTenureMonths: Value(isBill ? 0 : remainingTenureMonths),
             dueDayOfMonth: Value(dueDayOfMonth),
             firstDueDate: Value(firstDueDate),
           ),
@@ -236,6 +238,24 @@ class CommitmentRepository {
     );
   }
 
+  /// Convert an existing commitment into a recurring monthly necessity (`bill`)
+  /// with zeroed-out finite debt balance, tenure, and interest fields.
+  Future<bool> convertToRecurringNecessity(int id) async {
+    final rows = await (_db.update(_db.commitmentsTable)
+      ..where((t) => t.id.equals(id))).write(
+      const CommitmentsTableCompanion(
+        type: Value('bill'),
+        totalAmountSen: Value(0),
+        remainingAmountSen: Value(0),
+        totalTenureMonths: Value(0),
+        remainingTenureMonths: Value(0),
+        interestRateAnnual: Value(0.0),
+        isActive: Value(true),
+      ),
+    );
+    return rows > 0;
+  }
+
   /// Update an existing commitment's details.
   Future<bool> updateCommitment({
     required int id,
@@ -251,17 +271,18 @@ class CommitmentRepository {
     DateTime? firstDueDate,
     bool isActive = true,
   }) async {
+    final isBill = CommitmentClassifier.isRecurringBillType(type);
     final rows = await (_db.update(_db.commitmentsTable)
       ..where((t) => t.id.equals(id))).write(
       CommitmentsTableCompanion(
         title: Value(title),
-        type: Value(type),
-        totalAmountSen: Value(totalAmountSen),
+        type: Value(isBill ? 'bill' : type),
+        totalAmountSen: Value(isBill ? 0 : totalAmountSen),
         monthlyPaymentSen: Value(monthlyPaymentSen),
-        remainingAmountSen: Value(remainingAmountSen),
-        interestRateAnnual: Value(interestRateAnnual),
-        totalTenureMonths: Value(totalTenureMonths),
-        remainingTenureMonths: Value(remainingTenureMonths),
+        remainingAmountSen: Value(isBill ? 0 : remainingAmountSen),
+        interestRateAnnual: Value(isBill ? 0.0 : interestRateAnnual),
+        totalTenureMonths: Value(isBill ? 0 : totalTenureMonths),
+        remainingTenureMonths: Value(isBill ? 0 : remainingTenureMonths),
         dueDayOfMonth: Value(dueDayOfMonth),
         firstDueDate: Value(firstDueDate),
         isActive: Value(isActive),
