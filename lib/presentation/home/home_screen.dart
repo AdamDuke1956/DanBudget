@@ -303,7 +303,23 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          const LedgerHeading('Recent activity'),
+                          LedgerHeading(
+                            'Recent activity',
+                            action: TextButton.icon(
+                              onPressed:
+                                  () => DailySpendingCalendarSheet.show(
+                                    context,
+                                  ),
+                              icon: const Icon(
+                                Icons.calendar_month_rounded,
+                                size: 17,
+                              ),
+                              label: const Text('Calendar'),
+                              style: TextButton.styleFrom(
+                                visualDensity: VisualDensity.compact,
+                              ),
+                            ),
+                          ),
                           LedgerFilters(
                             options: const {
                               _Activity.all: 'All',

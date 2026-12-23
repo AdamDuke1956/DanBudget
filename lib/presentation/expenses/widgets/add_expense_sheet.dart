@@ -24,13 +24,17 @@ import 'payment_review.dart';
 
 class AddExpenseSheet extends ConsumerStatefulWidget {
   final ExpenseWithCategory? existingExpense;
+  final DateTime? initialDate;
 
-  const AddExpenseSheet({super.key, this.existingExpense});
+  const AddExpenseSheet({super.key, this.existingExpense, this.initialDate});
 
   bool get isEditing => existingExpense != null;
 
-  static Future<void> show(BuildContext context) {
-    return showGlassSheet(context, builder: (_) => const AddExpenseSheet());
+  static Future<void> show(BuildContext context, {DateTime? initialDate}) {
+    return showGlassSheet(
+      context,
+      builder: (_) => AddExpenseSheet(initialDate: initialDate),
+    );
   }
 
   static Future<void> edit(BuildContext context, ExpenseWithCategory item) {
@@ -77,6 +81,10 @@ class _AddExpenseSheetState extends ConsumerState<AddExpenseSheet> {
       _selectedCategoryId = exp.categoryId;
       _selectedAccountId = exp.accountId;
       _selectedDate = exp.date;
+    } else if (widget.initialDate != null) {
+      final d = widget.initialDate!;
+      final now = DateTime.now();
+      _selectedDate = DateTime(d.year, d.month, d.day, now.hour, now.minute);
     }
   }
 

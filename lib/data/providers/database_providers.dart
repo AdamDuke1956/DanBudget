@@ -140,6 +140,14 @@ final recentTransfersStreamProvider =
       return ref.watch(accountRepositoryProvider).watchRecentTransfers();
     });
 
+final allTransfersStreamProvider = StreamProvider<List<TransferWithAccounts>>((
+  ref,
+) {
+  return ref
+      .watch(accountRepositoryProvider)
+      .watchRecentTransfers(limit: null);
+});
+
 final todayPlanStreamProvider = StreamProvider<DailySpendingPlansTableData?>((
   ref,
 ) {

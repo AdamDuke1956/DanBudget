@@ -16,6 +16,9 @@ import '../../data/providers/dashboard_provider.dart';
 import '../../data/providers/database_providers.dart';
 import '../tax/tax_optimizer_screen.dart';
 import 'widgets/add_expense_sheet.dart';
+import 'widgets/spending_calendar_view.dart';
+
+enum _ExpensesView { ledger, calendar, category }
 
 class ExpensesScreen extends ConsumerStatefulWidget {
   const ExpensesScreen({super.key});
@@ -24,7 +27,7 @@ class ExpensesScreen extends ConsumerStatefulWidget {
 }
 
 class _ExpensesScreenState extends ConsumerState<ExpensesScreen> {
-  bool _byCategory = false;
+  _ExpensesView _view = _ExpensesView.ledger;
   String _period = 'all';
   String _category = 'all';
   final _search = TextEditingController();
@@ -225,83 +228,91 @@ class _ExpensesScreenState extends ConsumerState<ExpensesScreen> {
                       ),
                     ),
                     const SizedBox(height: 6),
-                    FadeSlideIn(
-                      index: 1,
-                      child: GlassPanel(
-                        radius: 24,
-                        padding: const EdgeInsets.all(20),
-                        gradient: LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: [
-                            colors.primary.withValues(
-                              alpha: colors.isDark ? 0.14 : 0.10,
-                            ),
-                            colors.accent.withValues(
-                              alpha: colors.isDark ? 0.08 : 0.06,
-                            ),
-                            colors.glassFill,
-                          ],
-                        ),
-                        borderColor: colors.primary.withValues(alpha: 0.28),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Text(
-                              '${filtering ? "Matching expenses" : "Expenses in range"} · ${items.length} ${items.length == 1 ? "entry" : "entries"}',
-                              style: text.bodySmall,
-                            ),
-                            const SizedBox(height: 4),
-                            LedgerAmount(total, primary: true),
-                            if (dashboard != null && _period != 'last') ...[
-                              const SizedBox(height: 6),
-                              Row(
-                                children: [
-                                  Icon(
-                                    Icons.speed_rounded,
-                                    size: 15,
-                                    color: colors.primary,
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Expanded(
-                                    child: Text(
-                                      'This cycle · ${dashboard.safeToSpend.safeDailyAmount.formatted}/day safe pace',
-                                      style: text.bodySmall,
+                    if (_view != _ExpensesView.calendar) ...[
+                      FadeSlideIn(
+                        index: 1,
+                        child: GlassPanel(
+                          radius: 24,
+                          padding: const EdgeInsets.all(20),
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [
+                              colors.primary.withValues(
+                                alpha: colors.isDark ? 0.14 : 0.10,
+                              ),
+                              colors.accent.withValues(
+                                alpha: colors.isDark ? 0.08 : 0.06,
+                              ),
+                              colors.glassFill,
+                            ],
+                          ),
+                          borderColor: colors.primary.withValues(alpha: 0.28),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Text(
+                                '${filtering ? "Matching expenses" : "Expenses in range"} · ${items.length} ${items.length == 1 ? "entry" : "entries"}',
+                                style: text.bodySmall,
+                              ),
+                              const SizedBox(height: 4),
+                              LedgerAmount(total, primary: true),
+                              if (dashboard != null && _period != 'last') ...[
+                                const SizedBox(height: 6),
+                                Row(
+                                  children: [
+                                    Icon(
+                                      Icons.speed_rounded,
+                                      size: 15,
+                                      color: colors.primary,
                                     ),
-                                  ),
-                                ],
+                                    const SizedBox(width: 6),
+                                    Expanded(
+                                      child: Text(
+                                        'This cycle · ${dashboard.safeToSpend.safeDailyAmount.formatted}/day safe pace',
+                                        style: text.bodySmall,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                              const SizedBox(height: 14),
+                              LedgerFilters(
+                                options: const {
+                                  'this': 'This cycle',
+                                  'last': 'Last cycle',
+                                  'all': 'All time',
+                                },
+                                selected: _period,
+                                onChanged: (v) => setState(() => _period = v),
                               ),
                             ],
-                            const SizedBox(height: 14),
-                            LedgerFilters(
-                              options: const {
-                                'this': 'This cycle',
-                                'last': 'Last cycle',
-                                'all': 'All time',
-                              },
-                              selected: _period,
-                              onChanged: (v) => setState(() => _period = v),
-                            ),
-                          ],
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 16),
+                      const SizedBox(height: 16),
+                    ],
                     FadeSlideIn(
                       index: 2,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          LedgerFilters(
-                            options: const {
-                              false: 'Ledger',
-                              true: 'By category',
-                            },
-                            selected: _byCategory,
-                            onChanged:
-                                (value) => setState(() => _byCategory = value),
+                          SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            child: LedgerFilters<_ExpensesView>(
+                              options: const {
+                                _ExpensesView.ledger: 'Ledger',
+                                _ExpensesView.calendar: 'Calendar',
+                                _ExpensesView.category: 'By category',
+                              },
+                              selected: _view,
+                              onChanged:
+                                  (value) => setState(() => _view = value),
+                            ),
                           ),
-                          if (!_byCategory || filtering) ...[
+                          if (_view == _ExpensesView.ledger ||
+                              (_view == _ExpensesView.category &&
+                                  filtering)) ...[
                             const SizedBox(height: 12),
                             GlassPanel(
                               radius: 20,
@@ -381,7 +392,16 @@ class _ExpensesScreenState extends ConsumerState<ExpensesScreen> {
                         ],
                       ),
                     ),
-                    if (items.isEmpty)
+                    if (_view == _ExpensesView.calendar) ...[
+                      const SizedBox(height: 12),
+                      FadeSlideIn(
+                        index: 3,
+                        child: SpendingCalendarView(
+                          categoryFilterId:
+                              _category == 'all' ? null : _category,
+                        ),
+                      ),
+                    ] else if (items.isEmpty)
                       FadeSlideIn(
                         index: 3,
                         child: Padding(
@@ -429,7 +449,7 @@ class _ExpensesScreenState extends ConsumerState<ExpensesScreen> {
                           ),
                         ),
                       ),
-                    if (_byCategory && items.isNotEmpty) ...[
+                    if (_view == _ExpensesView.category && items.isNotEmpty) ...[
                       const SizedBox(height: 12),
                       if (categories.isLoading) const LinearProgressIndicator(),
                       for (final (idx, cat) in (categories.value ?? []).indexed)
@@ -447,7 +467,8 @@ class _ExpensesScreenState extends ConsumerState<ExpensesScreen> {
                             ),
                           ),
                         ),
-                    ] else if (items.isNotEmpty)
+                    ] else if (_view == _ExpensesView.ledger &&
+                        items.isNotEmpty)
                       for (final (idx, group) in groups.entries.indexed)
                         FadeSlideIn(
                           index: 3 + (idx > 4 ? 4 : idx),
@@ -536,7 +557,7 @@ class _ExpensesScreenState extends ConsumerState<ExpensesScreen> {
         SoundFx.play(Sfx.select);
         setState(() {
           _category = catId;
-          _byCategory = false;
+          _view = _ExpensesView.ledger;
         });
       },
       child: Column(

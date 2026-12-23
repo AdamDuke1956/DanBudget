@@ -6,6 +6,7 @@
 
 ## Features
 
+- **Interactive Spending Calendar & Upcoming Commitments Forecast (v1.9.5)**: Tap any day on the calendar (from Home or Spend → Calendar) to inspect that day's spends, debt payments, commitments due, transfers, and inflows without scrolling through long lists, and view month-by-month upcoming SPayLater, loan, and recurring bill schedules with payoff dates and remaining balance drop-offs in Commitments → Upcoming.
 - **Frosted Glass Redesign, Tactile Sound & Haptics, and SPayLater First-Payment Control (v1.9.0)**: Complete iOS-inspired frosted glass interface with static ambient aurora backdrops, floating blurred capsule navigation, smooth transitions, native Android sound effects and haptics (toggleable in More), redesigned inset-grouped forms, and statement-aware SPayLater billing cutoffs with one-tap first-payment month overrides.
 - **Safe-to-Spend & Smart Allocation**: Calculates realistic daily and monthly spending limits based on your actual income and fixed obligations.
 - **Commitments & Debt Tracking**: Track credit cards, personal loans, and buy-now-pay-later (e.g., SPayLater) installments with repayment simulations.
@@ -26,7 +27,7 @@
 ### Option 1: Install the Android APK (Quickest)
 You can directly download and install the pre-built APK without installing Flutter or Android Studio:
 1. Go to the [Releases](https://github.com/AdamDuke1956/DanBudget/releases) section.
-2. Download `DanBudget-v1.9.0.apk`.
+2. Download `DanBudget-v1.9.5.apk`.
 3. Open the downloaded `.apk` file on your Android device to install.
 
 ### Option 2: Run from Source

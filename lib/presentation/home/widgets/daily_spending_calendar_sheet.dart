@@ -15,14 +15,18 @@ import '../../../core/widgets/surface_card.dart';
 import '../../../data/local/app_database.dart';
 import '../../../data/providers/dashboard_provider.dart';
 import '../../../data/providers/database_providers.dart';
+import '../../expenses/widgets/spending_calendar_view.dart';
 
 class DailySpendingCalendarSheet extends ConsumerStatefulWidget {
-  const DailySpendingCalendarSheet({super.key});
+  const DailySpendingCalendarSheet({super.key, this.initialTab = 0});
 
-  static Future<void> show(BuildContext context) {
+  /// 0 = interactive spending calendar, 1 = cycle daily pace planner.
+  final int initialTab;
+
+  static Future<void> show(BuildContext context, {int initialTab = 0}) {
     return showGlassSheet<void>(
       context,
-      builder: (_) => const DailySpendingCalendarSheet(),
+      builder: (_) => DailySpendingCalendarSheet(initialTab: initialTab),
     );
   }
 
@@ -33,6 +37,14 @@ class DailySpendingCalendarSheet extends ConsumerStatefulWidget {
 
 class _DailySpendingCalendarSheetState
     extends ConsumerState<DailySpendingCalendarSheet> {
+  late int _tab;
+
+  @override
+  void initState() {
+    super.initState();
+    _tab = widget.initialTab;
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
@@ -108,114 +120,129 @@ class _DailySpendingCalendarSheetState
                     .toInt();
 
             return GlassSheetScaffold(
-              title: 'Daily spending',
+              title: _tab == 0 ? 'Spending calendar' : 'Daily pace',
               subtitle:
-                  'Payday · ${DateFormat('d MMM').format(payday)} · $daysUntil days left',
+                  _tab == 0
+                      ? 'Tap any day to inspect spends, debts due, and activity'
+                      : 'Payday · ${DateFormat('d MMM').format(payday)} · $daysUntil days left',
               leadingIcon: Icons.calendar_month_rounded,
-              trailing: IconButton(
-                tooltip: 'About your pay cycle',
-                icon: const Icon(Icons.info_outline_rounded),
-                onPressed:
-                    () => _showCycleExplanation(
-                      context,
-                      profile.paydayDayOfMonth,
-                      daysUntil,
-                      workdays,
-                      weekends,
-                    ),
-              ),
+              trailing:
+                  _tab == 1
+                      ? IconButton(
+                        tooltip: 'About your pay cycle',
+                        icon: const Icon(Icons.info_outline_rounded),
+                        onPressed:
+                            () => _showCycleExplanation(
+                              context,
+                              profile.paydayDayOfMonth,
+                              daysUntil,
+                              workdays,
+                              weekends,
+                            ),
+                      )
+                      : null,
               children: [
-                GlassPanel(
-                  radius: 20,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 6,
-                  ),
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [
-                      colors.primary.withValues(
-                        alpha: colors.isDark ? 0.13 : 0.09,
-                      ),
-                      colors.accent.withValues(
-                        alpha: colors.isDark ? 0.08 : 0.05,
-                      ),
-                      colors.glassFill,
-                    ],
-                  ),
-                  borderColor: colors.primary.withValues(alpha: 0.28),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      LedgerRow(
-                        'Remaining budget',
-                        safe.effectiveDisposable.formatted,
-                      ),
-                      const Divider(),
-                      LedgerRow('Planned', Money(totalPlannedSen).formatted),
-                      const Divider(),
-                      LedgerRow(
-                        'Unallocated',
-                        Money(remainingUnallocatedSen).formatted,
-                        color:
-                            remainingUnallocatedSen == 0
-                                ? colors.warning
-                                : colors.primary,
-                      ),
-                    ],
-                  ),
+                LedgerFilters<int>(
+                  options: const {0: 'Calendar', 1: 'Daily pace'},
+                  selected: _tab,
+                  onChanged: (value) => setState(() => _tab = value),
                 ),
-                const SizedBox(height: 16),
-                FormSection(
-                  title: 'Cycle preferences',
-                  children: [
-                    SwitchListTile.adaptive(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Workdays only'),
-                      value: profile.workdaysOnlySafeToSpend,
-                      activeColor: colors.primary,
-                      onChanged: (_) => _toggleWorkdaysOnlyPreference(profile),
-                    ),
-                    const SizedBox(height: 8),
-                    OutlinedButton.icon(
-                      onPressed:
-                          () => _bulkSetWorkdayLunch(context, today, payday),
-                      icon: const Icon(Icons.lunch_dining_outlined, size: 18),
-                      label: const Text('Set weekday lunch budget'),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 18),
-                if (snapshot.hasError)
-                  InlineNote(
-                    text: 'Couldn’t load daily plans.',
-                    icon: Icons.error_outline_rounded,
-                    color: colors.danger,
-                  )
-                else if (daysList.isNotEmpty)
-                  SurfaceCard(
+                const SizedBox(height: 14),
+                if (_tab == 0)
+                  const SpendingCalendarView()
+                else ...[
+                  GlassPanel(
+                    radius: 20,
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 4,
+                      horizontal: 16,
+                      vertical: 6,
                     ),
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        colors.primary.withValues(
+                          alpha: colors.isDark ? 0.13 : 0.09,
+                        ),
+                        colors.accent.withValues(
+                          alpha: colors.isDark ? 0.08 : 0.05,
+                        ),
+                        colors.glassFill,
+                      ],
+                    ),
+                    borderColor: colors.primary.withValues(alpha: 0.28),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        for (final (i, date) in daysList.indexed) ...[
-                          _day(
-                            context,
-                            date,
-                            today,
-                            payday,
-                            profile,
-                            planMap[date],
-                          ),
-                          if (i < daysList.length - 1) const Divider(),
-                        ],
+                        LedgerRow(
+                          'Remaining budget',
+                          safe.effectiveDisposable.formatted,
+                        ),
+                        const Divider(),
+                        LedgerRow('Planned', Money(totalPlannedSen).formatted),
+                        const Divider(),
+                        LedgerRow(
+                          'Unallocated',
+                          Money(remainingUnallocatedSen).formatted,
+                          color:
+                              remainingUnallocatedSen == 0
+                                  ? colors.warning
+                                  : colors.primary,
+                        ),
                       ],
                     ),
                   ),
+                  const SizedBox(height: 16),
+                  FormSection(
+                    title: 'Cycle preferences',
+                    children: [
+                      SwitchListTile.adaptive(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Workdays only'),
+                        value: profile.workdaysOnlySafeToSpend,
+                        activeColor: colors.primary,
+                        onChanged: (_) => _toggleWorkdaysOnlyPreference(profile),
+                      ),
+                      const SizedBox(height: 8),
+                      OutlinedButton.icon(
+                        onPressed:
+                            () => _bulkSetWorkdayLunch(context, today, payday),
+                        icon: const Icon(Icons.lunch_dining_outlined, size: 18),
+                        label: const Text('Set weekday lunch budget'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 18),
+                  if (snapshot.hasError)
+                    InlineNote(
+                      text: 'Couldn’t load daily plans.',
+                      icon: Icons.error_outline_rounded,
+                      color: colors.danger,
+                    )
+                  else if (daysList.isNotEmpty)
+                    SurfaceCard(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 4,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (final (i, date) in daysList.indexed) ...[
+                            _day(
+                              context,
+                              date,
+                              today,
+                              payday,
+                              profile,
+                              planMap[date],
+                            ),
+                            if (i < daysList.length - 1) const Divider(),
+                          ],
+                        ],
+                      ),
+                    ),
+                ],
               ],
             );
           },

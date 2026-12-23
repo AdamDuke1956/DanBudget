@@ -15,11 +15,13 @@ import '../../data/local/app_database.dart';
 import '../../data/models/cycle_budget.dart';
 import '../../data/providers/dashboard_provider.dart';
 import '../../data/providers/database_providers.dart';
+import '../../domain/engine/commitment_forecast.dart';
 import '../../domain/engine/pay_cycle.dart';
 import 'widgets/add_commitment_sheet.dart';
 import 'widgets/add_spaylater_sheet.dart';
 import 'widgets/affordability_simulator_sheet.dart';
 import 'widgets/debt_payoff_sheet.dart';
+import 'widgets/upcoming_commitments_sheet.dart';
 
 class CommitmentsScreen extends ConsumerStatefulWidget {
   const CommitmentsScreen({super.key});
@@ -405,6 +407,23 @@ class _CommitmentsScreenState extends ConsumerState<CommitmentsScreen> {
                         children: [
                           OutlinedButton.icon(
                             onPressed:
+                                () => UpcomingCommitmentsSheet.show(
+                                  context,
+                                  initialFilter:
+                                      _filterTab == 'spaylater'
+                                          ? CommitmentForecastFilter.spayLater
+                                          : _filterTab == 'loans'
+                                          ? CommitmentForecastFilter.loans
+                                          : CommitmentForecastFilter.all,
+                                ),
+                            icon: const Icon(
+                              Icons.calendar_month_outlined,
+                              size: 18,
+                            ),
+                            label: const Text('Upcoming'),
+                          ),
+                          OutlinedButton.icon(
+                            onPressed:
                                 () => AffordabilitySimulatorSheet.show(context),
                             icon: const Icon(
                               Icons.calculate_outlined,
@@ -505,8 +524,7 @@ class _CommitmentsScreenState extends ConsumerState<CommitmentsScreen> {
                     if (_filterTab != 'loans' && spay.isNotEmpty) ...[
                       _spaySummary(
                         spay,
-                        state.netSalary.netSalary,
-                        state.employmentType.isIntern,
+                        state,
                       ),
                       const SizedBox(height: 10),
                       for (final item in spay)
@@ -536,10 +554,12 @@ class _CommitmentsScreenState extends ConsumerState<CommitmentsScreen> {
 
   Widget _spaySummary(
     List<CommitmentsTableData> items,
-    Money salary,
-    bool intern,
+    DashboardState state,
   ) {
     final colors = AppColors.of(context);
+    final text = Theme.of(context).textTheme;
+    final salary = state.netSalary.netSalary;
+    final intern = state.employmentType.isIntern;
     final monthly = Money(
       items.fold<int>(0, (sum, c) => sum + c.monthlyPaymentSen),
     );
@@ -553,17 +573,84 @@ class _CommitmentsScreenState extends ConsumerState<CommitmentsScreen> {
             : ratio <= 20
             ? ('Moderate', colors.warning)
             : ('High burden', colors.danger);
+
+    final forecast = CommitmentForecast.build(
+      now: DateTime.now(),
+      cycle: state.cycle,
+      budget: state.budget,
+      commitments: items,
+      filter: CommitmentForecastFilter.spayLater,
+      includeCurrentMonth: false,
+      horizonMonths: 4,
+    );
+    final upcomingPreview = forecast.months.take(3).toList();
+
     return GlassPanel(
       radius: 18,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
       tint: tone.withValues(alpha: colors.isDark ? 0.10 : 0.07),
       borderColor: tone.withValues(alpha: 0.28),
-      child: LedgerRow(
-        'SPayLater · $status',
-        '${monthly.formatted}/mo',
-        color: tone,
-        detail:
-            '${ratio.toStringAsFixed(1)}% of ${intern ? "allowance" : "salary"} · ${balance.formatted} outstanding',
+      onTap:
+          () => UpcomingCommitmentsSheet.show(
+            context,
+            initialFilter: CommitmentForecastFilter.spayLater,
+          ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          LedgerRow(
+            'SPayLater · $status',
+            '${monthly.formatted}/mo',
+            color: tone,
+            detail:
+                '${ratio.toStringAsFixed(1)}% of ${intern ? "allowance" : "salary"} · ${balance.formatted} outstanding',
+          ),
+          if (upcomingPreview.isNotEmpty) ...[
+            const Divider(height: 1),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final m in upcomingPreview)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: colors.glassFill,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: colors.glassBorder),
+                          ),
+                          child: Text(
+                            '${DateFormat('MMM').format(m.month)} ${Money(m.totalRemainingDueSen).formatted}',
+                            style: text.bodySmall?.copyWith(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                              color:
+                                  m.totalRemainingDueSen == 0
+                                      ? colors.success
+                                      : colors.textPrimary,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Icon(
+                  Icons.chevron_right_rounded,
+                  size: 18,
+                  color: colors.textSecondary,
+                ),
+              ],
+            ),
+          ],
+        ],
       ),
     );
   }
