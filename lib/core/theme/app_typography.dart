@@ -8,9 +8,10 @@ abstract final class AppTypography {
       .copyWith(
         headlineSmall: TextStyle(
           fontFamily: family,
-          fontSize: 24,
-          fontWeight: FontWeight.w700,
-          letterSpacing: -0.8,
+          fontSize: 30,
+          fontWeight: FontWeight.w800,
+          letterSpacing: -1.0,
+          height: 1.15,
           color: ink,
         ),
         titleLarge: TextStyle(

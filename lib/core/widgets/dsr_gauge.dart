@@ -1,9 +1,10 @@
 import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
 
-/// Modern semicircular radial meter for Malaysian Debt Service Ratio (DSR).
+/// Semicircular radial meter for Malaysian Debt Service Ratio (DSR).
 ///
 /// Thresholds mirror the grading used on the Commitments screen:
 /// healthy up to 35%, moderate up to 50%, critical above.
@@ -24,10 +25,10 @@ class DsrGauge extends StatelessWidget {
   /// Hide when the parent already renders its own status badge.
   final bool showStatusLabel;
 
-  Color get statusColor {
-    if (dsrRatio <= 0.35) return AppColors.success;
-    if (dsrRatio <= 0.50) return AppColors.warning;
-    return AppColors.danger;
+  Color _statusColor(AppPalette colors) {
+    if (dsrRatio <= 0.35) return colors.success;
+    if (dsrRatio <= 0.50) return colors.warning;
+    return colors.danger;
   }
 
   String get statusLabel {
@@ -38,12 +39,15 @@ class DsrGauge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    final statusColor = _statusColor(colors);
     final clampedRatio = dsrRatio.clamp(0.0, 1.0);
     final pctText = '${(dsrRatio * 100).toStringAsFixed(1)}%';
 
     final double radius = (size - strokeWidth) / 2 - 2;
     final double centerY = radius + strokeWidth + 2;
-    final double maxY = centerY + (radius * math.sin(math.pi * 0.15)) + (strokeWidth / 2);
+    final double maxY =
+        centerY + (radius * math.sin(math.pi * 0.15)) + (strokeWidth / 2);
     final double widgetHeight = (maxY + 4).ceilToDouble();
 
     return SizedBox(
@@ -52,18 +56,28 @@ class DsrGauge extends StatelessWidget {
       child: Stack(
         alignment: Alignment.center,
         children: [
-          CustomPaint(
-            size: Size(size, widgetHeight),
-            painter: _DsrArcPainter(
-              progress: clampedRatio,
-              activeColor: statusColor,
-              trackColor: AppColors.isDark
-                  ? AppColors.surfaceHigh.withValues(alpha: 0.6)
-                  : AppColors.outline.withValues(alpha: 0.8),
-              strokeWidth: strokeWidth,
-              centerY: centerY,
-              radius: radius,
-            ),
+          TweenAnimationBuilder<double>(
+            tween: Tween(begin: 0, end: clampedRatio),
+            duration:
+                MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : const Duration(milliseconds: 350),
+            curve: Curves.easeOutCubic,
+            builder:
+                (_, animatedProgress, __) => CustomPaint(
+                  size: Size(size, widgetHeight),
+                  painter: _DsrArcPainter(
+                    progress: animatedProgress,
+                    activeColor: statusColor,
+                    trackColor:
+                        colors.isDark
+                            ? Colors.white.withValues(alpha: 0.10)
+                            : colors.outline.withValues(alpha: 0.7),
+                    strokeWidth: strokeWidth,
+                    centerY: centerY,
+                    radius: radius,
+                  ),
+                ),
           ),
           Positioned(
             top: centerY - (showStatusLabel ? (size * 0.22) : (size * 0.14)),
@@ -78,7 +92,8 @@ class DsrGauge extends StatelessWidget {
                     fontSize: size * 0.17,
                     fontWeight: FontWeight.w800,
                     letterSpacing: -0.5,
-                    color: AppColors.textPrimary,
+                    color: colors.textPrimary,
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
                 if (showStatusLabel) ...[
@@ -125,11 +140,12 @@ class _DsrArcPainter extends CustomPainter {
     const startAngle = math.pi * 0.85;
     const sweepAngle = math.pi * 1.3;
 
-    final trackPaint = Paint()
-      ..color = trackColor
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = strokeWidth
-      ..strokeCap = StrokeCap.round;
+    final trackPaint =
+        Paint()
+          ..color = trackColor
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = strokeWidth
+          ..strokeCap = StrokeCap.round;
 
     canvas.drawArc(
       Rect.fromCircle(center: center, radius: radius),
@@ -140,11 +156,12 @@ class _DsrArcPainter extends CustomPainter {
     );
 
     if (progress > 0) {
-      final activePaint = Paint()
-        ..color = activeColor
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = strokeWidth
-        ..strokeCap = StrokeCap.round;
+      final activePaint =
+          Paint()
+            ..color = activeColor
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = strokeWidth
+            ..strokeCap = StrokeCap.round;
 
       canvas.drawArc(
         Rect.fromCircle(center: center, radius: radius),

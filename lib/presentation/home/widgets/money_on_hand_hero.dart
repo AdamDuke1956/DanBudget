@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/feedback/sound_fx.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/app_icons.dart';
 import '../../../core/utils/money.dart';
+import '../../../core/utils/text_clean.dart';
+import '../../../core/widgets/glass.dart';
 import '../../../core/widgets/ledger.dart';
-import '../../../core/widgets/surface_card.dart';
 import '../../../data/local/app_database.dart';
 import 'account_details_history_sheet.dart';
 import 'add_edit_account_sheet.dart';
@@ -27,6 +29,7 @@ class MoneyOnHandHero extends StatelessWidget {
   final VoidCallback onToggle;
 
   void _explain(BuildContext context) {
+    SoundFx.play(Sfx.select);
     showDialog<void>(
       context: context,
       builder:
@@ -49,54 +52,91 @@ class MoneyOnHandHero extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
-    final liquid = accounts.where((a) => a.isLiquidOnHand);
-    return SurfaceCard(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+    final text = Theme.of(context).textTheme;
+    final liquid = accounts.where((a) => a.isLiquidOnHand).toList();
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+
+    return GlassPanel(
+      radius: 24,
+      padding: const EdgeInsets.fromLTRB(18, 12, 18, 12),
+      gradient: LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [
+          colors.primary.withValues(alpha: colors.isDark ? 0.13 : 0.09),
+          colors.accent.withValues(alpha: colors.isDark ? 0.10 : 0.07),
+          colors.glassFill,
+        ],
+      ),
+      borderColor: colors.primary.withValues(alpha: 0.26),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
-              Expanded(
-                child: Text(
-                  'Money on hand',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-              ),
+              Expanded(child: Text('Money on hand', style: text.titleMedium)),
               IconButton(
                 tooltip: 'About money on hand',
-                icon: const Icon(Icons.info_outline, size: 19),
+                icon: Icon(
+                  Icons.info_outline_rounded,
+                  size: 19,
+                  color: colors.textSecondary,
+                ),
                 onPressed: () => _explain(context),
               ),
               IconButton(
                 tooltip: hidden ? 'Show balances' : 'Hide balances',
-                onPressed: onToggle,
+                onPressed: () {
+                  SoundFx.play(Sfx.select);
+                  onToggle();
+                },
                 icon: Icon(
                   hidden
                       ? Icons.visibility_off_outlined
                       : Icons.visibility_outlined,
                   size: 21,
+                  color: colors.textSecondary,
                 ),
               ),
             ],
           ),
-          if (hidden)
-            Text(
-              'RM •••••',
-              semanticsLabel: 'Balance hidden',
-              style: Theme.of(context).textTheme.headlineSmall,
-            )
-          else
-            LedgerAmount(totalLiquidOnHand.sen),
-          const SizedBox(height: 8),
+          AnimatedSwitcher(
+            duration:
+                reduceMotion
+                    ? Duration.zero
+                    : const Duration(milliseconds: 180),
+            child:
+                hidden
+                    ? Align(
+                      key: const ValueKey('hidden'),
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        'RM •••••',
+                        semanticsLabel: 'Balance hidden',
+                        style: text.headlineSmall,
+                      ),
+                    )
+                    : KeyedSubtree(
+                      key: const ValueKey('visible'),
+                      child: LedgerAmount(totalLiquidOnHand.sen),
+                    ),
+          ),
+          const SizedBox(height: 10),
           for (final account in liquid) ...[
             LedgerRow(
-              account.name,
+              cleanLabel(account.name).isNotEmpty
+                  ? cleanLabel(account.name)
+                  : account.name,
               hidden ? 'Hidden' : Money(account.balanceSen).formatted,
-              icon: Icon(
-                AppIcons.getAccountIcon(account.type),
-                size: 20,
-                color: colors.textSecondary,
+              icon: AppIcons.badge(
+                icon: AppIcons.getAccountIcon(account.type),
+                color:
+                    account.colorHex != 0
+                        ? Color(account.colorHex)
+                        : colors.primary,
+                size: 18,
+                containerSize: 34,
+                borderRadius: 11,
               ),
               onTap:
                   () => AccountDetailsHistorySheet.show(
@@ -106,9 +146,12 @@ class MoneyOnHandHero extends StatelessWidget {
             ),
             const Divider(),
           ],
+          const SizedBox(height: 2),
           Wrap(
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 4,
+            runSpacing: 4,
             children: [
               if (accounts.isNotEmpty)
                 TextButton(
@@ -129,15 +172,17 @@ class MoneyOnHandHero extends StatelessWidget {
                   tooltip: 'Add account',
                   color: colors.primary,
                   onPressed: () => AddEditAccountSheet.show(context),
-                  icon: const Icon(Icons.add),
+                  icon: const Icon(Icons.add_rounded),
                 ),
             ],
           ),
-          if (liquid.isEmpty)
+          if (liquid.isEmpty) ...[
+            const SizedBox(height: 4),
             OutlinedButton(
               onPressed: () => AddEditAccountSheet.show(context),
               child: const Text('Add account'),
             ),
+          ],
         ],
       ),
     );

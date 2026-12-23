@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/feedback/sound_fx.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/money.dart';
+import '../../core/widgets/glass.dart';
 import '../../data/providers/database_providers.dart';
 import '../../domain/engine/employment_type.dart';
 import '../../domain/engine/net_salary_calculator.dart';
@@ -27,7 +28,7 @@ class OnboardingScreen extends ConsumerStatefulWidget {
 class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   static const int _totalSteps = 4;
   static const int _lastStep = _totalSteps - 1;
-  static const Duration _pageDuration = Duration(milliseconds: 180);
+  static const Duration _pageDuration = Duration(milliseconds: 220);
 
   final PageController _pageController = PageController();
   final TextEditingController _nameController = TextEditingController();
@@ -107,6 +108,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 
   Future<void> _goToStep(int step) async {
     FocusScope.of(context).unfocus();
+    SoundFx.play(Sfx.select);
     setState(() => _step = step);
     if (MediaQuery.disableAnimationsOf(context)) {
       _pageController.jumpToPage(step);
@@ -139,6 +141,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 
     final opening = Money.tryParse(_opening.text);
     if (_opening.text.trim().isNotEmpty && opening == null) {
+      SoundFx.play(Sfx.error);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Enter a valid balance or leave it blank.'),
@@ -147,7 +150,6 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       return;
     }
     setState(() => _saving = true);
-    HapticFeedback.mediumImpact();
 
     try {
       await ref
@@ -165,13 +167,17 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                     .map((o) => o.toCommitment())
                     .toList(),
           );
+      SoundFx.play(Sfx.success);
       // Success: the profile stream emits isOnboarded = true and AppRoot
       // swaps this screen out, so there is nothing else to do here.
-    } catch (e) {
+    } catch (_) {
+      SoundFx.play(Sfx.error);
       if (!mounted) return;
       setState(() => _saving = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text("Couldn't save your setup. Please try again.")),
+        const SnackBar(
+          content: Text("Couldn't save your setup. Please try again."),
+        ),
       );
     }
   }
@@ -183,62 +189,65 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _back();
       },
-      child: Scaffold(
-        backgroundColor: AppColors.background,
-        body: SafeArea(
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 600),
-              child: Column(
-                children: [
-                  _buildTopBar(),
-                  Expanded(
-                    child: PageView(
-                      controller: _pageController,
-                      physics: const NeverScrollableScrollPhysics(),
-                      children: [
-                        _StepPage(
-                          child: NameStep(
-                            controller: _nameController,
-                            onChanged: (_) => setState(() {}),
-                            onSubmitted: _next,
+      child: AuroraBackground(
+        child: Scaffold(
+          backgroundColor: Colors.transparent,
+          body: SafeArea(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 600),
+                child: Column(
+                  children: [
+                    _buildTopBar(context),
+                    Expanded(
+                      child: PageView(
+                        controller: _pageController,
+                        physics: const NeverScrollableScrollPhysics(),
+                        children: [
+                          _StepPage(
+                            child: NameStep(
+                              controller: _nameController,
+                              onChanged: (_) => setState(() {}),
+                              onSubmitted: _next,
+                            ),
                           ),
-                        ),
-                        _StepPage(
-                          child: EmploymentStep(
-                            selected: _employmentType,
-                            onSelected: _onEmploymentSelected,
+                          _StepPage(
+                            child: EmploymentStep(
+                              selected: _employmentType,
+                              onSelected: _onEmploymentSelected,
+                            ),
                           ),
-                        ),
-                        _StepPage(
-                          child: IncomeStep(
-                            employmentType:
-                                _employmentType ?? EmploymentType.intern,
-                            controller: _incomeController,
-                            onChanged: _onIncomeChanged,
-                            onPresetSelected: _onIncomePreset,
-                            epfRate: _epfRate,
-                            onEpfRateChanged:
-                                (v) => setState(() => _epfRate = v),
+                          _StepPage(
+                            child: IncomeStep(
+                              employmentType:
+                                  _employmentType ?? EmploymentType.intern,
+                              controller: _incomeController,
+                              onChanged: _onIncomeChanged,
+                              onPresetSelected: _onIncomePreset,
+                              epfRate: _epfRate,
+                              onEpfRateChanged:
+                                  (v) => setState(() => _epfRate = v),
+                            ),
                           ),
-                        ),
-                        _StepPage(
-                          child: PaydayStep(
-                            opening: _opening,
-                            employmentType:
-                                _employmentType ?? EmploymentType.intern,
-                            netIncome: _netIncome,
-                            payday: _payday,
-                            onPaydayChanged: (v) => setState(() => _payday = v),
-                            selectedStarterIds: _starterIds,
-                            onStarterToggled: _onStarterToggled,
+                          _StepPage(
+                            child: PaydayStep(
+                              opening: _opening,
+                              employmentType:
+                                  _employmentType ?? EmploymentType.intern,
+                              netIncome: _netIncome,
+                              payday: _payday,
+                              onPaydayChanged:
+                                  (v) => setState(() => _payday = v),
+                              selectedStarterIds: _starterIds,
+                              onStarterToggled: _onStarterToggled,
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
-                  _buildBottomBar(),
-                ],
+                    _buildBottomBar(context),
+                  ],
+                ),
               ),
             ),
           ),
@@ -247,27 +256,27 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     );
   }
 
-  Widget _buildTopBar() {
+  Widget _buildTopBar(BuildContext context) {
+    final colors = AppColors.of(context);
+    final animDuration =
+        MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 180);
+
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 8, 24, 0),
+      padding: const EdgeInsets.fromLTRB(12, 8, 20, 4),
       child: Row(
         children: [
           SizedBox(
             width: 48,
             child: AnimatedOpacity(
-              duration:
-                  MediaQuery.disableAnimationsOf(context)
-                      ? Duration.zero
-                      : const Duration(milliseconds: 180),
+              duration: animDuration,
               opacity: _step == 0 ? 0 : 1,
               child: IconButton(
                 key: const Key('onboarding_back_button'),
                 tooltip: 'Previous step',
                 onPressed: _step == 0 ? null : _back,
-                icon: Icon(
-                  Icons.arrow_back_rounded,
-                  color: AppColors.textPrimary,
-                ),
+                icon: Icon(Icons.arrow_back_rounded, color: colors.textPrimary),
               ),
             ),
           ),
@@ -278,12 +287,17 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
             ),
           ),
           const SizedBox(width: 12),
-          Text(
-            '${_step + 1}/$_totalSteps',
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-              color: AppColors.textSecondary,
+          AnimatedSwitcher(
+            duration: animDuration,
+            child: Text(
+              '${_step + 1}/$_totalSteps',
+              key: ValueKey(_step),
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                fontFeatures: const [FontFeature.tabularFigures()],
+                color: colors.textSecondary,
+              ),
             ),
           ),
         ],
@@ -291,42 +305,43 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     );
   }
 
-  Widget _buildBottomBar() {
+  Widget _buildBottomBar(BuildContext context) {
+    final colors = AppColors.of(context);
     final isLast = _step == _lastStep;
     final enabled = _canContinue && !_saving;
+    final animDuration =
+        MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 180);
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 8, 24, 20),
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 18),
       child: SizedBox(
         width: double.infinity,
-
-        child: ElevatedButton(
-          key: const Key('onboarding_continue_button'),
-          onPressed: enabled ? _next : null,
-          style: ElevatedButton.styleFrom(
-            backgroundColor: AppColors.primary,
-            foregroundColor: AppColors.onPrimary,
-            disabledBackgroundColor: AppColors.surfaceHigh,
-            disabledForegroundColor: AppColors.textSecondary,
-            elevation: 0,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(10),
+        child: PressableScale(
+          child: FilledButton(
+            key: const Key('onboarding_continue_button'),
+            onPressed: enabled ? _next : null,
+            child: AnimatedSwitcher(
+              duration: animDuration,
+              child:
+                  _saving
+                      ? SizedBox(
+                        key: const ValueKey('saving'),
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.5,
+                          color: colors.onPrimary,
+                        ),
+                      )
+                      : Text(
+                        isLast ? 'Create budget' : 'Continue',
+                        key: ValueKey(isLast),
+                        textAlign: TextAlign.center,
+                      ),
             ),
           ),
-          child:
-              _saving
-                  ? SizedBox(
-                    width: 22,
-                    height: 22,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2.5,
-                      color: AppColors.onPrimary,
-                    ),
-                  )
-                  : Text(
-                    isLast ? 'Create budget' : 'Continue',
-                    textAlign: TextAlign.center,
-                  ),
         ),
       ),
     );
@@ -343,7 +358,7 @@ class _StepPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return SingleChildScrollView(
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
+      padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
       child: child,
     );
   }

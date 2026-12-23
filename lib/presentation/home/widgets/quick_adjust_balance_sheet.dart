@@ -1,8 +1,14 @@
 import 'package:flutter/material.dart';
-import '../../../core/widgets/save_button.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/feedback/sound_fx.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/app_icons.dart';
 import '../../../core/utils/money.dart';
+import '../../../core/utils/text_clean.dart';
+import '../../../core/widgets/form_kit.dart';
+import '../../../core/widgets/glass.dart';
+import '../../../core/widgets/save_button.dart';
 import '../../../data/local/app_database.dart';
 import '../../../data/providers/database_providers.dart';
 
@@ -15,11 +21,8 @@ class QuickAdjustBalanceSheet extends ConsumerStatefulWidget {
     BuildContext context, {
     AccountsTableData? initialAccount,
   }) {
-    return showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
+    return showGlassSheet<void>(
+      context,
       builder: (_) => QuickAdjustBalanceSheet(initialAccount: initialAccount),
     );
   }
@@ -51,29 +54,53 @@ class _QuickAdjustBalanceSheetState
     super.dispose();
   }
 
+  String _accountLabel(AccountsTableData account) {
+    final cleaned = cleanLabel(account.name);
+    return cleaned.isNotEmpty ? cleaned : account.name;
+  }
+
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    final text = Theme.of(context).textTheme;
     final accountsAsync = ref.watch(accountsStreamProvider);
-    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
 
     return accountsAsync.when(
-      loading: () => const Center(child: CircularProgressIndicator()),
+      loading:
+          () => const GlassSheetScaffold(
+            title: 'Update balance',
+            leadingIcon: Icons.tune_rounded,
+            children: [
+              Padding(
+                padding: EdgeInsets.symmetric(vertical: 32),
+                child: Center(child: CircularProgressIndicator()),
+              ),
+            ],
+          ),
       error:
-          (_, __) => Center(
-            child: TextButton(
-              onPressed: () => ref.invalidate(accountsStreamProvider),
-              child: const Text('Reload accounts'),
-            ),
+          (_, __) => GlassSheetScaffold(
+            title: 'Update balance',
+            leadingIcon: Icons.tune_rounded,
+            children: [
+              Center(
+                child: TextButton(
+                  onPressed: () => ref.invalidate(accountsStreamProvider),
+                  child: const Text('Reload accounts'),
+                ),
+              ),
+            ],
           ),
       data: (accounts) {
         if (accounts.isEmpty) {
-          return Container(
-            padding: const EdgeInsets.all(24),
-            decoration: BoxDecoration(
-              color: AppColors.surface,
-              borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-            ),
-            child: const Text('No accounts available.'),
+          return const GlassSheetScaffold(
+            title: 'Update balance',
+            leadingIcon: Icons.tune_rounded,
+            children: [
+              Padding(
+                padding: EdgeInsets.symmetric(vertical: 16),
+                child: Text('No accounts available.'),
+              ),
+            ],
           );
         }
 
@@ -95,39 +122,108 @@ class _QuickAdjustBalanceSheetState
             Money.tryParse(_amountController.text)?.sen ?? currentSen;
         final deltaSen = inputSen - currentSen;
 
-        return Container(
-          padding: EdgeInsets.only(
-            left: 20,
-            right: 20,
-            top: 20,
-            bottom: 24 + bottomInset,
-          ),
-          decoration: BoxDecoration(
-            color: AppColors.surface,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-          ),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Center(
-                  child: Container(
-                    width: 44,
-                    height: 5,
-                    decoration: BoxDecoration(
-                      color: AppColors.outline,
-                      borderRadius: BorderRadius.circular(10),
+        return GlassSheetScaffold(
+          title: 'Update balance',
+          subtitle: 'Match your recorded balance to your bank or wallet.',
+          leadingIcon: Icons.tune_rounded,
+          bottom: SaveButton(
+            label: 'Save balance',
+            onValidate: () {
+              final parsed = Money.tryParse(_amountController.text.trim());
+              if (parsed == null) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Please enter a valid balance'),
+                  ),
+                );
+                return false;
+              }
+              return true;
+            },
+            onPressed: () async {
+              final parsedRinggit = Money.tryParse(
+                _amountController.text.trim(),
+              );
+              if (parsedRinggit == null) return;
+
+              final newSen = parsedRinggit.sen;
+              await ref
+                  .read(accountRepositoryProvider)
+                  .setAccountBalance(
+                    selectedAccount.id,
+                    newSen,
+                    reason: _reason,
+                  );
+
+              if (context.mounted) {
+                final displayName = _accountLabel(selectedAccount);
+                Navigator.of(context).pop();
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Row(
+                      children: [
+                        Icon(
+                          Icons.check_circle_rounded,
+                          color: colors.primary,
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            '$displayName updated to ${Money(newSen).formatted}',
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                ),
-                const SizedBox(height: 16),
-
-                Text(
-                  'Update balance',
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-                const SizedBox(height: 16),
+                );
+              }
+            },
+          ),
+          children: [
+            AmountHeroField(
+              controller: _amountController,
+              label: 'Actual balance',
+              hint: '0.00',
+              onChanged: (_) => setState(() {}),
+              footer: Column(
+                children: [
+                  Text(
+                    'Recorded balance · ${Money(currentSen).formatted}',
+                    textAlign: TextAlign.center,
+                    style: text.bodySmall,
+                  ),
+                  if (deltaSen != 0) ...[
+                    const SizedBox(height: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: (deltaSen > 0 ? colors.success : colors.danger)
+                            .withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: (deltaSen > 0 ? colors.success : colors.danger)
+                              .withValues(alpha: 0.3),
+                        ),
+                      ),
+                      child: Text(
+                        'Adjustment · ${deltaSen > 0 ? "+" : "−"}${Money(deltaSen.abs()).formatted}',
+                        style: text.bodySmall?.copyWith(
+                          color: deltaSen > 0 ? colors.success : colors.danger,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+            FormSection(
+              title: 'Account & reason',
+              children: [
                 DropdownButtonFormField<int>(
                   isExpanded: true,
                   itemHeight: null,
@@ -137,11 +233,27 @@ class _QuickAdjustBalanceSheetState
                     for (final account in accounts)
                       DropdownMenuItem(
                         value: account.id,
-                        child: Text(account.name),
+                        child: Row(
+                          children: [
+                            Icon(
+                              AppIcons.getAccountIcon(account.type),
+                              size: 18,
+                              color: colors.primary,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                _accountLabel(account),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                   ],
                   onChanged: (value) {
                     if (value == null) return;
+                    SoundFx.play(Sfx.select);
                     final account = accounts.firstWhere((a) => a.id == value);
                     setState(() {
                       _selectedAccountId = value;
@@ -150,21 +262,10 @@ class _QuickAdjustBalanceSheetState
                     });
                   },
                 ),
-                const SizedBox(height: 16),
-                TextField(
-                  controller: _amountController,
-                  onChanged: (_) => setState(() {}),
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  decoration: const InputDecoration(
-                    labelText: 'Actual balance',
-                    prefixText: 'RM ',
-                  ),
-                ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 14),
                 DropdownButtonFormField<String>(
                   value: _reason,
+                  isExpanded: true,
                   decoration: const InputDecoration(labelText: 'Reason'),
                   items: [
                     for (final reason in [
@@ -175,71 +276,19 @@ class _QuickAdjustBalanceSheetState
                     ])
                       DropdownMenuItem(value: reason, child: Text(reason)),
                   ],
-                  onChanged:
-                      (value) => setState(() => _reason = value ?? _reason),
-                ),
-                const Text(
-                  'This correction changes cash without adding a purchase.',
-                ),
-                Text('Recorded balance · ${Money(currentSen).formatted}'),
-                if (deltaSen != 0)
-                  Text(
-                    'Adjustment · ${deltaSen > 0 ? "+" : "−"}${Money(deltaSen.abs()).formatted}',
-                  ),
-                const SizedBox(height: 20),
-                SaveButton(
-                  label: 'Save balance',
-                  onPressed: () async {
-                    final text = _amountController.text.trim();
-                    final parsedRinggit = Money.tryParse(text);
-                    if (parsedRinggit == null) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Please enter a valid balance'),
-                        ),
-                      );
-                      return;
-                    }
-
-                    final newSen = parsedRinggit.sen;
-                    await ref
-                        .read(accountRepositoryProvider)
-                        .setAccountBalance(
-                          selectedAccount.id,
-                          newSen,
-                          reason: _reason,
-                        );
-
-                    if (context.mounted) {
-                      Navigator.of(context).pop();
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          backgroundColor: AppColors.surfaceHigh,
-                          content: Row(
-                            children: [
-                              Icon(
-                                Icons.check_circle_rounded,
-                                color: AppColors.primary,
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Text(
-                                  '${selectedAccount.name} updated to ${Money(newSen).formatted}',
-                                  style: TextStyle(
-                                    color: AppColors.textPrimary,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      );
-                    }
+                  onChanged: (value) {
+                    if (value == null) return;
+                    SoundFx.play(Sfx.select);
+                    setState(() => _reason = value);
                   },
                 ),
               ],
             ),
-          ),
+            const SizedBox(height: 14),
+            const InlineNote(
+              text: 'This correction changes cash without adding a purchase.',
+            ),
+          ],
         );
       },
     );

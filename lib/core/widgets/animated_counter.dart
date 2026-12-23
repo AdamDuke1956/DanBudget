@@ -8,7 +8,7 @@ class AnimatedMoneyCounter extends StatelessWidget {
     super.key,
     required this.sen,
     this.style,
-    this.duration = const Duration(milliseconds: 150),
+    this.duration = const Duration(milliseconds: 240),
     this.curve = Curves.easeOutCubic,
   });
 
@@ -64,7 +64,7 @@ class AnimatedProgressBar extends StatelessWidget {
     this.backgroundColor,
     this.height = 8,
     this.borderRadius = 8,
-    this.duration = const Duration(milliseconds: 180),
+    this.duration = const Duration(milliseconds: 280),
     this.curve = Curves.easeOutCubic,
   });
 

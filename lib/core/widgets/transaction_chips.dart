@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../../data/local/app_database.dart';
+import '../feedback/sound_fx.dart';
+import '../theme/app_colors.dart';
+import '../utils/app_icons.dart';
 
 class CategoryChips extends StatelessWidget {
   const CategoryChips({
@@ -17,28 +20,45 @@ class CategoryChips extends StatelessWidget {
   final String? caption;
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(
-        caption ?? 'Category',
-        style: Theme.of(context).textTheme.titleMedium,
-      ),
-      const SizedBox(height: 4),
-      Wrap(
-        spacing: 8,
-        children: [
-          for (final category in categories)
-            ChoiceChip(
-              label: Text('${category.icon} ${category.name}'),
-              selected: category.id == selected,
-              showCheckmark: false,
-              onSelected: (_) => onChanged(category.id),
-            ),
-        ],
-      ),
-    ],
-  );
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          caption ?? 'Category',
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final category in categories)
+              ChoiceChip(
+                avatar: Icon(
+                  AppIcons.getCategoryIcon(category.id),
+                  size: 16,
+                  color:
+                      category.id == selected
+                          ? colors.primary
+                          : colors.textSecondary,
+                ),
+                label: Text(category.name),
+                selected: category.id == selected,
+                showCheckmark: false,
+                onSelected: (_) {
+                  if (category.id != selected) {
+                    SoundFx.play(Sfx.select);
+                    onChanged(category.id);
+                  }
+                },
+              ),
+          ],
+        ),
+      ],
+    );
+  }
 }
 
 class AccountChips extends StatelessWidget {
@@ -58,36 +78,67 @@ class AccountChips extends StatelessWidget {
   final bool allowUnlinked;
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(label, style: Theme.of(context).textTheme.titleMedium),
-      const SizedBox(height: 4),
-      SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(
-          children: [
-            if (allowUnlinked)
-              Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: ChoiceChip(
-                  label: const Text('No linked account'),
-                  selected: selected == null,
-                  onSelected: (_) => onChanged(null),
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: 8),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              if (allowUnlinked)
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: ChoiceChip(
+                    avatar: Icon(
+                      Icons.link_off_rounded,
+                      size: 16,
+                      color:
+                          selected == null
+                              ? colors.primary
+                              : colors.textSecondary,
+                    ),
+                    label: const Text('No linked account'),
+                    selected: selected == null,
+                    showCheckmark: false,
+                    onSelected: (_) {
+                      if (selected != null) {
+                        SoundFx.play(Sfx.select);
+                        onChanged(null);
+                      }
+                    },
+                  ),
                 ),
-              ),
-            for (final account in accounts)
-              Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: ChoiceChip(
-                  label: Text('${account.icon} ${account.name}'),
-                  selected: account.id == selected,
-                  onSelected: (_) => onChanged(account.id),
+              for (final account in accounts)
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: ChoiceChip(
+                    avatar: Icon(
+                      AppIcons.getAccountIcon(account.type),
+                      size: 16,
+                      color:
+                          account.id == selected
+                              ? colors.primary
+                              : colors.textSecondary,
+                    ),
+                    label: Text(account.name),
+                    selected: account.id == selected,
+                    showCheckmark: false,
+                    onSelected: (_) {
+                      if (account.id != selected) {
+                        SoundFx.play(Sfx.select);
+                        onChanged(account.id);
+                      }
+                    },
+                  ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
-      ),
-    ],
-  );
+      ],
+    );
+  }
 }

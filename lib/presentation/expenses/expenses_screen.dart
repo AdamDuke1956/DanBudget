@@ -2,10 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../core/feedback/sound_fx.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/theme/app_typography.dart';
 import '../../core/utils/app_icons.dart';
 import '../../core/utils/money.dart';
+import '../../core/utils/text_clean.dart';
+import '../../core/widgets/glass.dart';
 import '../../core/widgets/ledger.dart';
+import '../../core/widgets/surface_card.dart';
 import '../../data/models/expense_with_category.dart';
 import '../../data/providers/dashboard_provider.dart';
 import '../../data/providers/database_providers.dart';
@@ -30,6 +35,30 @@ class _ExpensesScreenState extends ConsumerState<ExpensesScreen> {
     super.dispose();
   }
 
+  Color _bucketColor(AppPalette colors, String bucket) {
+    switch (bucket.toLowerCase()) {
+      case 'needs':
+        return colors.needs;
+      case 'wants':
+        return colors.wants;
+      case 'savings':
+        return colors.savings;
+      case 'giving':
+        return colors.giving;
+      default:
+        return colors.primary;
+    }
+  }
+
+  String _displayTitle(ExpenseWithCategory item) {
+    final raw = item.expense.note;
+    if (raw != null && raw.trim().isNotEmpty) {
+      final cleaned = cleanLabel(raw);
+      if (cleaned.isNotEmpty) return cleaned;
+    }
+    return cleanLabel(item.category.name);
+  }
+
   Future<void> _delete(ExpenseWithCategory item) async {
     if (item.expense.isCommitmentPayment) {
       return AddExpenseSheet.edit(context, item);
@@ -38,6 +67,7 @@ class _ExpensesScreenState extends ConsumerState<ExpensesScreen> {
         .read(expenseRepositoryProvider)
         .hasLinkedClaim(item.expense.id);
     if (!mounted) return;
+    final colors = AppColors.of(context);
     final confirmed = await showDialog<bool>(
       context: context,
       builder:
@@ -49,7 +79,7 @@ class _ExpensesScreenState extends ConsumerState<ExpensesScreen> {
                   : 'Delete expense?',
             ),
             content: Text(
-              '${item.expense.note ?? item.category.name} · ${Money(item.expense.amountSen).formatted}',
+              '${_displayTitle(item)} · ${Money(item.expense.amountSen).formatted}',
             ),
             actions: [
               TextButton(
@@ -60,7 +90,7 @@ class _ExpensesScreenState extends ConsumerState<ExpensesScreen> {
                 onPressed: () => Navigator.pop(context, true),
                 child: Text(
                   'Delete',
-                  style: TextStyle(color: AppColors.of(context).danger),
+                  style: TextStyle(color: colors.danger),
                 ),
               ),
             ],
@@ -69,12 +99,14 @@ class _ExpensesScreenState extends ConsumerState<ExpensesScreen> {
     if (!mounted || confirmed != true) return;
     try {
       await ref.read(expenseRepositoryProvider).deleteExpense(item.expense.id);
+      SoundFx.play(Sfx.delete);
       if (mounted) {
         ScaffoldMessenger.of(
           context,
         ).showSnackBar(const SnackBar(content: Text('Expense deleted')));
       }
     } catch (_) {
+      SoundFx.play(Sfx.error);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -93,6 +125,7 @@ class _ExpensesScreenState extends ConsumerState<ExpensesScreen> {
     final colors = AppColors.of(context);
     final gutter = pageGutter(context);
     return Scaffold(
+      backgroundColor: Colors.transparent,
       bottomNavigationBar: LedgerAction(
         'Log expense',
         onPressed: () => AddExpenseSheet.show(context),
@@ -158,179 +191,325 @@ class _ExpensesScreenState extends ConsumerState<ExpensesScreen> {
                   counts[id] = (counts[id] ?? 0) + 1;
                 }
                 return ListView(
-                  padding: EdgeInsets.fromLTRB(gutter, 12, gutter, 16),
+                  padding: EdgeInsets.fromLTRB(
+                    gutter,
+                    16,
+                    gutter,
+                    16 + MediaQuery.paddingOf(context).bottom,
+                  ),
                   children: [
-                    LedgerHeading(
-                      'Expenses',
-                      page: true,
-                      action:
-                          dashboard != null &&
-                                  !dashboard.employmentType.isIntern
-                              ? TextButton.icon(
-                                onPressed:
-                                    () => Navigator.push(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder:
-                                            (_) => const TaxOptimizerScreen(),
+                    FadeSlideIn(
+                      index: 0,
+                      child: LedgerHeading(
+                        'Expenses',
+                        page: true,
+                        action:
+                            dashboard != null &&
+                                    !dashboard.employmentType.isIntern
+                                ? TextButton.icon(
+                                  onPressed:
+                                      () => Navigator.push(
+                                        context,
+                                        MaterialPageRoute(
+                                          builder:
+                                              (_) => const TaxOptimizerScreen(),
+                                        ),
                                       ),
-                                    ),
-                                icon: const Icon(
-                                  Icons.account_balance_outlined,
-                                  size: 18,
-                                ),
-                                label: const Text('Income tax'),
-                              )
-                              : null,
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      '${filtering ? "Matching expenses" : "Expenses in range"} · ${items.length} ${items.length == 1 ? "entry" : "entries"}',
-                      style: text.bodySmall,
-                    ),
-                    LedgerAmount(total, primary: true),
-                    LedgerFilters(
-                      options: const {
-                        'this': 'This cycle',
-                        'last': 'Last cycle',
-                        'all': 'All time',
-                      },
-                      selected: _period,
-                      onChanged: (v) => setState(() => _period = v),
-                    ),
-                    if (dashboard != null && _period != 'last')
-                      Text(
-                        'This cycle · ${dashboard.safeToSpend.safeDailyAmount.formatted}/day safe pace',
-                        style: text.bodySmall,
-                      ),
-                    const SizedBox(height: 16),
-                    LedgerFilters(
-                      options: const {false: 'Ledger', true: 'By category'},
-                      selected: _byCategory,
-                      onChanged: (value) => setState(() => _byCategory = value),
-                    ),
-                    const SizedBox(height: 12),
-                    if (!_byCategory || filtering) ...[
-                      TextField(
-                        controller: _search,
-                        onChanged: (_) => setState(() {}),
-                        decoration: InputDecoration(
-                          hintText: 'Search expenses',
-                          prefixIcon: const Icon(Icons.search),
-                          suffixIcon:
-                              _search.text.isEmpty
-                                  ? null
-                                  : IconButton(
-                                    tooltip: 'Clear search',
-                                    onPressed: () => setState(_search.clear),
-                                    icon: const Icon(Icons.close),
+                                  icon: const Icon(
+                                    Icons.account_balance_outlined,
+                                    size: 18,
                                   ),
-                        ),
+                                  label: const Text('Income tax'),
+                                )
+                                : null,
                       ),
-                      const SizedBox(height: 8),
-                      if (categories.hasValue)
-                        DropdownButtonFormField<String>(
-                          value: _category,
-                          isExpanded: true,
-                          itemHeight: null,
-                          decoration: const InputDecoration(
-                            prefixIcon: Icon(Icons.tune_outlined),
-                          ),
-                          items: [
-                            const DropdownMenuItem(
-                              value: 'all',
-                              child: Text('All categories'),
+                    ),
+                    const SizedBox(height: 6),
+                    FadeSlideIn(
+                      index: 1,
+                      child: GlassPanel(
+                        radius: 24,
+                        padding: const EdgeInsets.all(20),
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [
+                            colors.primary.withValues(
+                              alpha: colors.isDark ? 0.14 : 0.10,
                             ),
-                            for (final cat in categories.requireValue)
-                              DropdownMenuItem(
-                                value: cat.id,
-                                child: Text(
-                                  '${cat.name} · ${Money(totals[cat.id] ?? 0).formatted}',
-                                ),
-                              ),
+                            colors.accent.withValues(
+                              alpha: colors.isDark ? 0.08 : 0.06,
+                            ),
+                            colors.glassFill,
                           ],
-                          onChanged:
-                              (value) =>
-                                  setState(() => _category = value ?? 'all'),
                         ),
-                    ],
-                    if (categories.hasError)
-                      TextButton(
-                        onPressed:
-                            () => ref.invalidate(categoriesStreamProvider),
-                        child: const Text('Retry loading categories'),
-                      ),
-                    if (items.isEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 32),
-                        child: Center(
-                          child: Text(
-                            filtering
-                                ? 'No matching expenses'
-                                : 'No expenses yet',
-                            style: text.titleMedium,
-                          ),
-                        ),
-                      ),
-                    if (filtering && items.isEmpty)
-                      TextButton(
-                        onPressed:
-                            () => setState(() {
-                              _search.clear();
-                              _category = 'all';
-                            }),
-                        child: const Text('Clear filters'),
-                      ),
-                    if (_byCategory && items.isNotEmpty) ...[
-                      if (categories.isLoading) const LinearProgressIndicator(),
-                      for (final cat in categories.value ?? []) ...[
-                        LedgerRow(
-                          cat.name,
-                          Money(totals[cat.id] ?? 0).formatted,
-                          icon: Icon(
-                            AppIcons.getCategoryIcon(cat.id),
-                            size: 20,
-                          ),
-                          detail:
-                              '${counts[cat.id] ?? 0} entries · ${total == 0 ? "0" : ((totals[cat.id] ?? 0) * 100 / total).toStringAsFixed(1)}%',
-                          onTap:
-                              () => setState(() {
-                                _category = cat.id;
-                                _byCategory = false;
-                              }),
-                        ),
-                        LinearProgressIndicator(
-                          value: total == 0 ? 0 : (totals[cat.id] ?? 0) / total,
-                          backgroundColor: colors.outline,
-                        ),
-                      ],
-                    ] else
-                      for (final group in groups.entries) ...[
-                        const SizedBox(height: 20),
-                        Wrap(
-                          alignment: WrapAlignment.spaceBetween,
-                          spacing: 8,
+                        borderColor: colors.primary.withValues(alpha: 0.28),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             Text(
-                              DateFormat('EEE, d MMM yyyy').format(group.key),
+                              '${filtering ? "Matching expenses" : "Expenses in range"} · ${items.length} ${items.length == 1 ? "entry" : "entries"}',
                               style: text.bodySmall,
                             ),
-                            Text(
-                              Money(
-                                group.value.fold<int>(
-                                  0,
-                                  (sum, e) => sum + e.expense.amountSen,
-                                ),
-                              ).formatted,
-                              style: text.bodySmall,
+                            const SizedBox(height: 4),
+                            LedgerAmount(total, primary: true),
+                            if (dashboard != null && _period != 'last') ...[
+                              const SizedBox(height: 6),
+                              Row(
+                                children: [
+                                  Icon(
+                                    Icons.speed_rounded,
+                                    size: 15,
+                                    color: colors.primary,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Expanded(
+                                    child: Text(
+                                      'This cycle · ${dashboard.safeToSpend.safeDailyAmount.formatted}/day safe pace',
+                                      style: text.bodySmall,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                            const SizedBox(height: 14),
+                            LedgerFilters(
+                              options: const {
+                                'this': 'This cycle',
+                                'last': 'Last cycle',
+                                'all': 'All time',
+                              },
+                              selected: _period,
+                              onChanged: (v) => setState(() => _period = v),
                             ),
                           ],
                         ),
-                        for (final item in group.value) ...[
-                          _expenseRow(item),
-                          const Divider(),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    FadeSlideIn(
+                      index: 2,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          LedgerFilters(
+                            options: const {
+                              false: 'Ledger',
+                              true: 'By category',
+                            },
+                            selected: _byCategory,
+                            onChanged:
+                                (value) => setState(() => _byCategory = value),
+                          ),
+                          if (!_byCategory || filtering) ...[
+                            const SizedBox(height: 12),
+                            GlassPanel(
+                              radius: 20,
+                              padding: const EdgeInsets.all(14),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  TextField(
+                                    controller: _search,
+                                    onChanged: (_) => setState(() {}),
+                                    decoration: InputDecoration(
+                                      hintText: 'Search expenses',
+                                      prefixIcon: const Icon(
+                                        Icons.search_rounded,
+                                      ),
+                                      suffixIcon:
+                                          _search.text.isEmpty
+                                              ? null
+                                              : IconButton(
+                                                tooltip: 'Clear search',
+                                                onPressed:
+                                                    () => setState(
+                                                      _search.clear,
+                                                    ),
+                                                icon: const Icon(
+                                                  Icons.close_rounded,
+                                                ),
+                                              ),
+                                    ),
+                                  ),
+                                  if (categories.hasValue) ...[
+                                    const SizedBox(height: 10),
+                                    DropdownButtonFormField<String>(
+                                      value: _category,
+                                      isExpanded: true,
+                                      itemHeight: null,
+                                      decoration: const InputDecoration(
+                                        prefixIcon: Icon(Icons.tune_rounded),
+                                      ),
+                                      items: [
+                                        const DropdownMenuItem(
+                                          value: 'all',
+                                          child: Text('All categories'),
+                                        ),
+                                        for (final cat
+                                            in categories.requireValue)
+                                          DropdownMenuItem(
+                                            value: cat.id,
+                                            child: Text(
+                                              '${cleanLabel(cat.name)} · ${Money(totals[cat.id] ?? 0).formatted}',
+                                            ),
+                                          ),
+                                      ],
+                                      onChanged: (value) {
+                                        SoundFx.play(Sfx.select);
+                                        setState(
+                                          () => _category = value ?? 'all',
+                                        );
+                                      },
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          ],
+                          if (categories.hasError)
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: TextButton(
+                                onPressed:
+                                    () => ref.invalidate(
+                                      categoriesStreamProvider,
+                                    ),
+                                child: const Text('Retry loading categories'),
+                              ),
+                            ),
                         ],
-                      ],
+                      ),
+                    ),
+                    if (items.isEmpty)
+                      FadeSlideIn(
+                        index: 3,
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 20),
+                          child: SurfaceCard(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 20,
+                              vertical: 28,
+                            ),
+                            child: Column(
+                              children: [
+                                AppIcons.badge(
+                                  icon:
+                                      filtering
+                                          ? Icons.search_off_rounded
+                                          : Icons.receipt_long_rounded,
+                                  color: colors.textSecondary,
+                                  size: 24,
+                                  containerSize: 48,
+                                  borderRadius: 16,
+                                ),
+                                const SizedBox(height: 12),
+                                Text(
+                                  filtering
+                                      ? 'No matching expenses'
+                                      : 'No expenses yet',
+                                  style: text.titleMedium,
+                                  textAlign: TextAlign.center,
+                                ),
+                                if (filtering) ...[
+                                  const SizedBox(height: 8),
+                                  TextButton(
+                                    onPressed: () {
+                                      SoundFx.play(Sfx.select);
+                                      setState(() {
+                                        _search.clear();
+                                        _category = 'all';
+                                      });
+                                    },
+                                    child: const Text('Clear filters'),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    if (_byCategory && items.isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      if (categories.isLoading) const LinearProgressIndicator(),
+                      for (final (idx, cat) in (categories.value ?? []).indexed)
+                        FadeSlideIn(
+                          index: 3 + (idx > 4 ? 4 : idx),
+                          child: Padding(
+                            padding: const EdgeInsets.only(bottom: 10),
+                            child: _categoryCard(
+                              catName: cleanLabel(cat.name),
+                              catId: cat.id,
+                              bucket: cat.bucket,
+                              spentSen: totals[cat.id] ?? 0,
+                              entryCount: counts[cat.id] ?? 0,
+                              totalSen: total,
+                            ),
+                          ),
+                        ),
+                    ] else if (items.isNotEmpty)
+                      for (final (idx, group) in groups.entries.indexed)
+                        FadeSlideIn(
+                          index: 3 + (idx > 4 ? 4 : idx),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              const SizedBox(height: 18),
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 4,
+                                ),
+                                child: Wrap(
+                                  alignment: WrapAlignment.spaceBetween,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  spacing: 8,
+                                  children: [
+                                    Text(
+                                      DateFormat(
+                                        'EEE, d MMM yyyy',
+                                      ).format(group.key),
+                                      style: text.bodySmall?.copyWith(
+                                        fontWeight: FontWeight.w700,
+                                        letterSpacing: 0.2,
+                                      ),
+                                    ),
+                                    Text(
+                                      Money(
+                                        group.value.fold<int>(
+                                          0,
+                                          (sum, e) => sum + e.expense.amountSen,
+                                        ),
+                                      ).formatted,
+                                      style: AppTypography.moneyAmount(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w700,
+                                        color: colors.textSecondary,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              GlassPanel(
+                                radius: 20,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 4,
+                                ),
+                                child: Column(
+                                  children: [
+                                    for (final (rowIdx, item)
+                                        in group.value.indexed) ...[
+                                      _expenseRow(item),
+                                      if (rowIdx < group.value.length - 1)
+                                        const Divider(height: 1),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                   ],
                 );
               },
@@ -339,14 +518,93 @@ class _ExpensesScreenState extends ConsumerState<ExpensesScreen> {
     );
   }
 
+  Widget _categoryCard({
+    required String catName,
+    required String catId,
+    required String bucket,
+    required int spentSen,
+    required int entryCount,
+    required int totalSen,
+  }) {
+    final colors = AppColors.of(context);
+    final accent = _bucketColor(colors, bucket);
+    final ratio = totalSen == 0 ? 0.0 : (spentSen / totalSen).clamp(0.0, 1.0);
+    return GlassPanel(
+      radius: 18,
+      padding: const EdgeInsets.fromLTRB(14, 6, 14, 14),
+      onTap: () {
+        SoundFx.play(Sfx.select);
+        setState(() {
+          _category = catId;
+          _byCategory = false;
+        });
+      },
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          LedgerRow(
+            catName,
+            Money(spentSen).formatted,
+            icon: AppIcons.badge(
+              icon: AppIcons.getCategoryIcon(catId),
+              color: accent,
+              size: 18,
+              containerSize: 36,
+              borderRadius: 11,
+            ),
+            detail:
+                '$entryCount ${entryCount == 1 ? "entry" : "entries"} · ${(ratio * 100).toStringAsFixed(1)}%',
+          ),
+          const SizedBox(height: 4),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(6),
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0, end: ratio),
+              duration:
+                  MediaQuery.disableAnimationsOf(context)
+                      ? Duration.zero
+                      : const Duration(milliseconds: 320),
+              curve: Curves.easeOutCubic,
+              builder:
+                  (_, value, __) => LinearProgressIndicator(
+                    value: value,
+                    minHeight: 6,
+                    backgroundColor: colors.outline.withValues(alpha: 0.4),
+                    color: accent,
+                  ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _expenseRow(ExpenseWithCategory item) {
     final colors = AppColors.of(context);
+    final hasNote =
+        item.expense.note != null && cleanLabel(item.expense.note!).isNotEmpty;
+    final title = _displayTitle(item);
+    final badgeColor =
+        item.expense.isCommitmentPayment
+            ? colors.accent
+            : _bucketColor(colors, item.category.bucket);
+    final detail = [
+      if (hasNote) cleanLabel(item.category.name),
+      if (item.account != null) cleanLabel(item.account!.name),
+    ].join(' · ');
+
     return Dismissible(
       key: ValueKey(item.expense.id),
       direction: DismissDirection.endToStart,
-      background: Align(
+      background: Container(
+        margin: const EdgeInsets.symmetric(vertical: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        decoration: BoxDecoration(
+          color: colors.danger.withValues(alpha: 0.14),
+          borderRadius: BorderRadius.circular(14),
+        ),
         alignment: Alignment.centerRight,
-        child: Icon(Icons.delete_outline, color: colors.danger),
+        child: Icon(Icons.delete_outline_rounded, color: colors.danger),
       ),
       // The database stream owns row removal, including during a slow delete.
       confirmDismiss: (_) async {
@@ -357,22 +615,29 @@ class _ExpensesScreenState extends ConsumerState<ExpensesScreen> {
         children: [
           Expanded(
             child: LedgerRow(
-              item.expense.note ?? item.category.name,
+              title,
               '−${Money(item.expense.amountSen).formatted}',
-              icon: Icon(
-                AppIcons.getCategoryIcon(item.category.id),
-                size: 20,
-                color: colors.textSecondary,
+              icon: AppIcons.badge(
+                icon:
+                    item.expense.isCommitmentPayment
+                        ? Icons.account_balance_rounded
+                        : AppIcons.getCategoryIcon(item.category.id),
+                color: badgeColor,
+                size: 18,
+                containerSize: 36,
+                borderRadius: 11,
               ),
-              detail: [
-                if (item.expense.note != null) item.category.name,
-                if (item.account != null) item.account!.name,
-              ].join(' · '),
+              detail: detail,
               onTap: () => AddExpenseSheet.edit(context, item),
             ),
           ),
           PopupMenuButton<String>(
             tooltip: 'Expense actions',
+            icon: Icon(
+              Icons.more_horiz_rounded,
+              color: colors.textSecondary,
+              size: 20,
+            ),
             onSelected: (action) {
               if (action == 'edit') {
                 AddExpenseSheet.edit(context, item);

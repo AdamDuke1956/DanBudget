@@ -3,6 +3,8 @@ package com.danialduke.danbudget
 import android.app.Activity
 import android.content.ContentValues
 import android.content.Intent
+import android.media.AudioAttributes
+import android.media.SoundPool
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -10,17 +12,21 @@ import android.os.PowerManager
 import android.provider.Settings
 import android.provider.MediaStore
 import android.provider.OpenableColumns
+import io.flutter.FlutterInjector
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.BufferedReader
+import java.io.File
+import java.io.FileOutputStream
 import java.io.InputStreamReader
 import java.nio.charset.StandardCharsets
 
 class MainActivity : FlutterFragmentActivity() {
     companion object {
         private const val CHANNEL = "com.danialduke.danbudget/backup_file"
+        private const val SFX_CHANNEL = "com.danialduke.danbudget/sfx"
         private const val REQ_CREATE_DOCUMENT = 9101
         private const val REQ_OPEN_DOCUMENT = 9102
     }
@@ -32,6 +38,9 @@ class MainActivity : FlutterFragmentActivity() {
         runOnUiThread { captureChannel?.invokeMethod("captureChanged", null) }
     }
     private var captureChannel: MethodChannel? = null
+    private var sfxChannel: MethodChannel? = null
+    private var soundPool: SoundPool? = null
+    private val soundIds = mutableMapOf<String, Int>()
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -39,6 +48,10 @@ class MainActivity : FlutterFragmentActivity() {
             flutterEngine.dartExecutor.binaryMessenger,
             "com.danialduke.danbudget/notification_capture"
         ).also { it.setMethodCallHandler(::handleCapture) }
+        sfxChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            SFX_CHANNEL
+        ).also { it.setMethodCallHandler(::handleSfx) }
         BankNotificationListenerService.onChange = captureChanged
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL).setMethodCallHandler { call, result ->
             when (call.method) {
@@ -67,7 +80,74 @@ class MainActivity : FlutterFragmentActivity() {
         }
         captureChannel?.setMethodCallHandler(null)
         captureChannel = null
+        sfxChannel?.setMethodCallHandler(null)
+        sfxChannel = null
         super.cleanUpFlutterEngine(flutterEngine)
+    }
+
+    override fun onDestroy() {
+        soundPool?.release()
+        soundPool = null
+        soundIds.clear()
+        super.onDestroy()
+    }
+
+    private fun ensureSoundPool(): SoundPool {
+        soundPool?.let { return it }
+        val attrs = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+        return SoundPool.Builder()
+            .setMaxStreams(4)
+            .setAudioAttributes(attrs)
+            .build()
+            .also { soundPool = it }
+    }
+
+    private fun handleSfx(call: MethodCall, result: MethodChannel.Result) {
+        when (call.method) {
+            "load" -> {
+                val assetPaths = call.argument<List<*>>("assets")?.filterIsInstance<String>().orEmpty()
+                val pool = ensureSoundPool()
+                val loader = FlutterInjector.instance().flutterLoader()
+                for (asset in assetPaths) {
+                    if (soundIds.containsKey(asset)) continue
+                    val key = loader.getLookupKeyForAsset(asset)
+                    try {
+                        assets.openFd(key).use { afd ->
+                            val id = pool.load(afd, 1)
+                            if (id != 0) soundIds[asset] = id
+                        }
+                    } catch (_: Exception) {
+                        try {
+                            val safeName = asset.replace('/', '_')
+                            val outFile = File(cacheDir, "sfx_$safeName")
+                            assets.open(key).use { input ->
+                                FileOutputStream(outFile).use { output ->
+                                    input.copyTo(output)
+                                }
+                            }
+                            val id = pool.load(outFile.absolutePath, 1)
+                            if (id != 0) soundIds[asset] = id
+                        } catch (_: Exception) {
+                        }
+                    }
+                }
+                result.success(true)
+            }
+            "play" -> {
+                val asset = call.argument<String>("asset")
+                val volume = (call.argument<Number>("volume")?.toFloat() ?: 0.5f).coerceIn(0f, 1f)
+                val pool = soundPool
+                val soundId = if (asset != null) soundIds[asset] else null
+                if (pool != null && soundId != null) {
+                    pool.play(soundId, volume, volume, 1, 0, 1.0f)
+                }
+                result.success(true)
+            }
+            else -> result.notImplemented()
+        }
     }
 
     override fun onResume() {

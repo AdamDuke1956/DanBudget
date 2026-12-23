@@ -6,7 +6,7 @@ enum AppThemeMode {
 
   bool get isDark => this == AppThemeMode.darkGreen;
   String get displayName =>
-      this == AppThemeMode.darkGreen ? 'Dark · Emerald' : 'Light · Crimson';
+      this == AppThemeMode.darkGreen ? 'Dark glass' : 'Light glass';
 }
 
 /// Palette tokens for a specific theme mode.
@@ -34,6 +34,15 @@ class AppPalette {
   final Color wants;
   final Color savings;
   final Color giving;
+
+  // Glass & Aurora tokens
+  final Color auroraA;
+  final Color auroraB;
+  final Color auroraC;
+  final Color glassFill;
+  final Color glassBorder;
+  final Color glassHighlight;
+  final Color sheetFill;
 
   final BoxShadow? cardShadow;
 
@@ -70,51 +79,77 @@ class AppPalette {
     required this.wants,
     required this.savings,
     required this.giving,
+    required this.auroraA,
+    required this.auroraB,
+    required this.auroraC,
+    required this.glassFill,
+    required this.glassBorder,
+    required this.glassHighlight,
+    required this.sheetFill,
     this.cardShadow,
   });
 
   static const dark = AppPalette(
     mode: AppThemeMode.darkGreen,
-    background: Color(0xFF101514),
-    surface: Color(0xFF181E1B),
-    surfaceHigh: Color(0xFF212925),
-    outline: Color(0xFF34413A),
-    controlOutline: Color(0xFF62766B),
-    primary: Color(0xFF75E2B1),
-    primaryDark: Color(0xFF49BD8A),
-    onPrimary: Color(0xFF10241B),
-    accent: Color(0xFF8BBBF4),
-    textPrimary: Color(0xFFF1F6F2),
-    textSecondary: Color(0xFFA9B8AE),
-    success: Color(0xFF8ADAA9),
-    warning: Color(0xFFF3CC76),
-    danger: Color(0xFFFFA19A),
-    needs: Color(0xFF8BBBF4),
-    wants: Color(0xFFC5AEF3),
-    savings: Color(0xFF83D5A1),
-    giving: Color(0xFFE9BE77),
+    background: Color(0xFF0B0F1A),
+    surface: Color(0xFF141A28),
+    surfaceHigh: Color(0xFF1C2436),
+    outline: Color(0xFF2A3449),
+    controlOutline: Color(0xFF4A5878),
+    primary: Color(0xFF6EE7C8),
+    primaryDark: Color(0xFF34C6A3),
+    onPrimary: Color(0xFF052019),
+    accent: Color(0xFF8AB4FF),
+    textPrimary: Color(0xFFF3F6FC),
+    textSecondary: Color(0xFF9AA6BF),
+    success: Color(0xFF6EE7A0),
+    warning: Color(0xFFFFD27A),
+    danger: Color(0xFFFF8A8A),
+    needs: Color(0xFF8AB4FF),
+    wants: Color(0xFFC4A1FF),
+    savings: Color(0xFF6EE7C8),
+    giving: Color(0xFFFFC48A),
+    auroraA: Color(0x593B82F6),
+    auroraB: Color(0x4D14B8A6),
+    auroraC: Color(0x47A855F7),
+    glassFill: Color(0x12FFFFFF),
+    glassBorder: Color(0x1FFFFFFF),
+    glassHighlight: Color(0x1AFFFFFF),
+    sheetFill: Color(0xD6141A28),
   );
 
   static const light = AppPalette(
     mode: AppThemeMode.whiteRed,
-    background: Color(0xFFF5F5F0),
+    background: Color(0xFFEEF2F8),
     surface: Color(0xFFFFFFFF),
-    surfaceHigh: Color(0xFFECEFE9),
-    outline: Color(0xFFD8DED6),
-    controlOutline: Color(0xFF718076),
-    primary: Color(0xFF9F2D46),
-    primaryDark: Color(0xFF792138),
+    surfaceHigh: Color(0xFFF3F5FA),
+    outline: Color(0xFFDCE2EC),
+    controlOutline: Color(0xFF8592A8),
+    primary: Color(0xFF0F766E),
+    primaryDark: Color(0xFF115E59),
     onPrimary: Color(0xFFFFFFFF),
-    accent: Color(0xFF285A96),
-    textPrimary: Color(0xFF18221D),
-    textSecondary: Color(0xFF506157),
-    success: Color(0xFF216445),
-    warning: Color(0xFF79520E),
-    danger: Color(0xFFA52A27),
-    needs: Color(0xFF285A96),
-    wants: Color(0xFF684B9E),
-    savings: Color(0xFF27694B),
-    giving: Color(0xFF805412),
+    accent: Color(0xFF3355D1),
+    textPrimary: Color(0xFF0E1525),
+    textSecondary: Color(0xFF556179),
+    success: Color(0xFF15803D),
+    warning: Color(0xFF92600A),
+    danger: Color(0xFFC2262E),
+    needs: Color(0xFF3355D1),
+    wants: Color(0xFF7444C9),
+    savings: Color(0xFF0F766E),
+    giving: Color(0xFFA2580F),
+    auroraA: Color(0x8C93C5FD),
+    auroraB: Color(0x8099F6E4),
+    auroraC: Color(0x8CDDD6FE),
+    glassFill: Color(0x9EFFFFFF),
+    glassBorder: Color(0xD9FFFFFF),
+    glassHighlight: Color(0xCCFFFFFF),
+    sheetFill: Color(0xD1FFFFFF),
+    cardShadow: BoxShadow(
+      color: Color(0x0D0E1525),
+      blurRadius: 20,
+      offset: Offset(0, 8),
+    ),
   );
 }
 
@@ -131,6 +166,15 @@ abstract final class AppColors {
   static Color get surface => current.surface;
   static Color get surfaceHigh => current.surfaceHigh;
   static Color get outline => current.outline;
+
+  // Glass & Aurora
+  static Color get auroraA => current.auroraA;
+  static Color get auroraB => current.auroraB;
+  static Color get auroraC => current.auroraC;
+  static Color get glassFill => current.glassFill;
+  static Color get glassBorder => current.glassBorder;
+  static Color get glassHighlight => current.glassHighlight;
+  static Color get sheetFill => current.sheetFill;
 
   // Brand
   static Color get primary => current.primary;
@@ -154,15 +198,12 @@ abstract final class AppColors {
   static Color get giving => current.giving;
 
   // Modern border and elevation tokens
-  static Color get cardBorder =>
-      isDark
-          ? current.outline.withValues(alpha: 0.45)
-          : current.outline.withValues(alpha: 0.7);
+  static Color get cardBorder => current.glassBorder;
 
   static Color get subtleBorder =>
       isDark
-          ? current.outline.withValues(alpha: 0.25)
-          : current.outline.withValues(alpha: 0.4);
+          ? current.glassBorder.withValues(alpha: 0.08)
+          : current.outline.withValues(alpha: 0.55);
 
   static Color get surfaceElevated => current.surfaceHigh;
 

@@ -2041,6 +2041,17 @@ class $CommitmentsTableTable extends CommitmentsTable
     requiredDuringInsert: false,
     defaultValue: const Constant(1),
   );
+  static const VerificationMeta _firstDueDateMeta = const VerificationMeta(
+    'firstDueDate',
+  );
+  @override
+  late final GeneratedColumn<DateTime> firstDueDate = GeneratedColumn<DateTime>(
+    'first_due_date',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _isActiveMeta = const VerificationMeta(
     'isActive',
   );
@@ -2080,6 +2091,7 @@ class $CommitmentsTableTable extends CommitmentsTable
     totalTenureMonths,
     remainingTenureMonths,
     dueDayOfMonth,
+    firstDueDate,
     isActive,
     createdAt,
   ];
@@ -2183,6 +2195,15 @@ class $CommitmentsTableTable extends CommitmentsTable
         ),
       );
     }
+    if (data.containsKey('first_due_date')) {
+      context.handle(
+        _firstDueDateMeta,
+        firstDueDate.isAcceptableOrUnknown(
+          data['first_due_date']!,
+          _firstDueDateMeta,
+        ),
+      );
+    }
     if (data.containsKey('is_active')) {
       context.handle(
         _isActiveMeta,
@@ -2254,6 +2275,10 @@ class $CommitmentsTableTable extends CommitmentsTable
             DriftSqlType.int,
             data['${effectivePrefix}due_day_of_month'],
           )!,
+      firstDueDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}first_due_date'],
+      ),
       isActive:
           attachedDatabase.typeMapping.read(
             DriftSqlType.bool,
@@ -2285,6 +2310,7 @@ class CommitmentsTableData extends DataClass
   final int totalTenureMonths;
   final int remainingTenureMonths;
   final int dueDayOfMonth;
+  final DateTime? firstDueDate;
   final bool isActive;
   final DateTime createdAt;
   const CommitmentsTableData({
@@ -2298,6 +2324,7 @@ class CommitmentsTableData extends DataClass
     required this.totalTenureMonths,
     required this.remainingTenureMonths,
     required this.dueDayOfMonth,
+    this.firstDueDate,
     required this.isActive,
     required this.createdAt,
   });
@@ -2314,6 +2341,9 @@ class CommitmentsTableData extends DataClass
     map['total_tenure_months'] = Variable<int>(totalTenureMonths);
     map['remaining_tenure_months'] = Variable<int>(remainingTenureMonths);
     map['due_day_of_month'] = Variable<int>(dueDayOfMonth);
+    if (!nullToAbsent || firstDueDate != null) {
+      map['first_due_date'] = Variable<DateTime>(firstDueDate);
+    }
     map['is_active'] = Variable<bool>(isActive);
     map['created_at'] = Variable<DateTime>(createdAt);
     return map;
@@ -2331,6 +2361,10 @@ class CommitmentsTableData extends DataClass
       totalTenureMonths: Value(totalTenureMonths),
       remainingTenureMonths: Value(remainingTenureMonths),
       dueDayOfMonth: Value(dueDayOfMonth),
+      firstDueDate:
+          firstDueDate == null && nullToAbsent
+              ? const Value.absent()
+              : Value(firstDueDate),
       isActive: Value(isActive),
       createdAt: Value(createdAt),
     );
@@ -2356,6 +2390,7 @@ class CommitmentsTableData extends DataClass
         json['remainingTenureMonths'],
       ),
       dueDayOfMonth: serializer.fromJson<int>(json['dueDayOfMonth']),
+      firstDueDate: serializer.fromJson<DateTime?>(json['firstDueDate']),
       isActive: serializer.fromJson<bool>(json['isActive']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
     );
@@ -2374,6 +2409,7 @@ class CommitmentsTableData extends DataClass
       'totalTenureMonths': serializer.toJson<int>(totalTenureMonths),
       'remainingTenureMonths': serializer.toJson<int>(remainingTenureMonths),
       'dueDayOfMonth': serializer.toJson<int>(dueDayOfMonth),
+      'firstDueDate': serializer.toJson<DateTime?>(firstDueDate),
       'isActive': serializer.toJson<bool>(isActive),
       'createdAt': serializer.toJson<DateTime>(createdAt),
     };
@@ -2390,6 +2426,7 @@ class CommitmentsTableData extends DataClass
     int? totalTenureMonths,
     int? remainingTenureMonths,
     int? dueDayOfMonth,
+    Value<DateTime?> firstDueDate = const Value.absent(),
     bool? isActive,
     DateTime? createdAt,
   }) => CommitmentsTableData(
@@ -2403,6 +2440,7 @@ class CommitmentsTableData extends DataClass
     totalTenureMonths: totalTenureMonths ?? this.totalTenureMonths,
     remainingTenureMonths: remainingTenureMonths ?? this.remainingTenureMonths,
     dueDayOfMonth: dueDayOfMonth ?? this.dueDayOfMonth,
+    firstDueDate: firstDueDate.present ? firstDueDate.value : this.firstDueDate,
     isActive: isActive ?? this.isActive,
     createdAt: createdAt ?? this.createdAt,
   );
@@ -2439,6 +2477,10 @@ class CommitmentsTableData extends DataClass
           data.dueDayOfMonth.present
               ? data.dueDayOfMonth.value
               : this.dueDayOfMonth,
+      firstDueDate:
+          data.firstDueDate.present
+              ? data.firstDueDate.value
+              : this.firstDueDate,
       isActive: data.isActive.present ? data.isActive.value : this.isActive,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
     );
@@ -2457,6 +2499,7 @@ class CommitmentsTableData extends DataClass
           ..write('totalTenureMonths: $totalTenureMonths, ')
           ..write('remainingTenureMonths: $remainingTenureMonths, ')
           ..write('dueDayOfMonth: $dueDayOfMonth, ')
+          ..write('firstDueDate: $firstDueDate, ')
           ..write('isActive: $isActive, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
@@ -2475,6 +2518,7 @@ class CommitmentsTableData extends DataClass
     totalTenureMonths,
     remainingTenureMonths,
     dueDayOfMonth,
+    firstDueDate,
     isActive,
     createdAt,
   );
@@ -2492,6 +2536,7 @@ class CommitmentsTableData extends DataClass
           other.totalTenureMonths == this.totalTenureMonths &&
           other.remainingTenureMonths == this.remainingTenureMonths &&
           other.dueDayOfMonth == this.dueDayOfMonth &&
+          other.firstDueDate == this.firstDueDate &&
           other.isActive == this.isActive &&
           other.createdAt == this.createdAt);
 }
@@ -2507,6 +2552,7 @@ class CommitmentsTableCompanion extends UpdateCompanion<CommitmentsTableData> {
   final Value<int> totalTenureMonths;
   final Value<int> remainingTenureMonths;
   final Value<int> dueDayOfMonth;
+  final Value<DateTime?> firstDueDate;
   final Value<bool> isActive;
   final Value<DateTime> createdAt;
   const CommitmentsTableCompanion({
@@ -2520,6 +2566,7 @@ class CommitmentsTableCompanion extends UpdateCompanion<CommitmentsTableData> {
     this.totalTenureMonths = const Value.absent(),
     this.remainingTenureMonths = const Value.absent(),
     this.dueDayOfMonth = const Value.absent(),
+    this.firstDueDate = const Value.absent(),
     this.isActive = const Value.absent(),
     this.createdAt = const Value.absent(),
   });
@@ -2534,6 +2581,7 @@ class CommitmentsTableCompanion extends UpdateCompanion<CommitmentsTableData> {
     this.totalTenureMonths = const Value.absent(),
     this.remainingTenureMonths = const Value.absent(),
     this.dueDayOfMonth = const Value.absent(),
+    this.firstDueDate = const Value.absent(),
     this.isActive = const Value.absent(),
     this.createdAt = const Value.absent(),
   }) : title = Value(title),
@@ -2552,6 +2600,7 @@ class CommitmentsTableCompanion extends UpdateCompanion<CommitmentsTableData> {
     Expression<int>? totalTenureMonths,
     Expression<int>? remainingTenureMonths,
     Expression<int>? dueDayOfMonth,
+    Expression<DateTime>? firstDueDate,
     Expression<bool>? isActive,
     Expression<DateTime>? createdAt,
   }) {
@@ -2569,6 +2618,7 @@ class CommitmentsTableCompanion extends UpdateCompanion<CommitmentsTableData> {
       if (remainingTenureMonths != null)
         'remaining_tenure_months': remainingTenureMonths,
       if (dueDayOfMonth != null) 'due_day_of_month': dueDayOfMonth,
+      if (firstDueDate != null) 'first_due_date': firstDueDate,
       if (isActive != null) 'is_active': isActive,
       if (createdAt != null) 'created_at': createdAt,
     });
@@ -2585,6 +2635,7 @@ class CommitmentsTableCompanion extends UpdateCompanion<CommitmentsTableData> {
     Value<int>? totalTenureMonths,
     Value<int>? remainingTenureMonths,
     Value<int>? dueDayOfMonth,
+    Value<DateTime?>? firstDueDate,
     Value<bool>? isActive,
     Value<DateTime>? createdAt,
   }) {
@@ -2600,6 +2651,7 @@ class CommitmentsTableCompanion extends UpdateCompanion<CommitmentsTableData> {
       remainingTenureMonths:
           remainingTenureMonths ?? this.remainingTenureMonths,
       dueDayOfMonth: dueDayOfMonth ?? this.dueDayOfMonth,
+      firstDueDate: firstDueDate ?? this.firstDueDate,
       isActive: isActive ?? this.isActive,
       createdAt: createdAt ?? this.createdAt,
     );
@@ -2640,6 +2692,9 @@ class CommitmentsTableCompanion extends UpdateCompanion<CommitmentsTableData> {
     if (dueDayOfMonth.present) {
       map['due_day_of_month'] = Variable<int>(dueDayOfMonth.value);
     }
+    if (firstDueDate.present) {
+      map['first_due_date'] = Variable<DateTime>(firstDueDate.value);
+    }
     if (isActive.present) {
       map['is_active'] = Variable<bool>(isActive.value);
     }
@@ -2662,6 +2717,7 @@ class CommitmentsTableCompanion extends UpdateCompanion<CommitmentsTableData> {
           ..write('totalTenureMonths: $totalTenureMonths, ')
           ..write('remainingTenureMonths: $remainingTenureMonths, ')
           ..write('dueDayOfMonth: $dueDayOfMonth, ')
+          ..write('firstDueDate: $firstDueDate, ')
           ..write('isActive: $isActive, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
@@ -6319,6 +6375,7 @@ typedef $$CommitmentsTableTableCreateCompanionBuilder =
       Value<int> totalTenureMonths,
       Value<int> remainingTenureMonths,
       Value<int> dueDayOfMonth,
+      Value<DateTime?> firstDueDate,
       Value<bool> isActive,
       Value<DateTime> createdAt,
     });
@@ -6334,6 +6391,7 @@ typedef $$CommitmentsTableTableUpdateCompanionBuilder =
       Value<int> totalTenureMonths,
       Value<int> remainingTenureMonths,
       Value<int> dueDayOfMonth,
+      Value<DateTime?> firstDueDate,
       Value<bool> isActive,
       Value<DateTime> createdAt,
     });
@@ -6432,6 +6490,11 @@ class $$CommitmentsTableTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<DateTime> get firstDueDate => $composableBuilder(
+    column: $table.firstDueDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<bool> get isActive => $composableBuilder(
     column: $table.isActive,
     builder: (column) => ColumnFilters(column),
@@ -6527,6 +6590,11 @@ class $$CommitmentsTableTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<DateTime> get firstDueDate => $composableBuilder(
+    column: $table.firstDueDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<bool> get isActive => $composableBuilder(
     column: $table.isActive,
     builder: (column) => ColumnOrderings(column),
@@ -6588,6 +6656,11 @@ class $$CommitmentsTableTableAnnotationComposer
 
   GeneratedColumn<int> get dueDayOfMonth => $composableBuilder(
     column: $table.dueDayOfMonth,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get firstDueDate => $composableBuilder(
+    column: $table.firstDueDate,
     builder: (column) => column,
   );
 
@@ -6670,6 +6743,7 @@ class $$CommitmentsTableTableTableManager
                 Value<int> totalTenureMonths = const Value.absent(),
                 Value<int> remainingTenureMonths = const Value.absent(),
                 Value<int> dueDayOfMonth = const Value.absent(),
+                Value<DateTime?> firstDueDate = const Value.absent(),
                 Value<bool> isActive = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
               }) => CommitmentsTableCompanion(
@@ -6683,6 +6757,7 @@ class $$CommitmentsTableTableTableManager
                 totalTenureMonths: totalTenureMonths,
                 remainingTenureMonths: remainingTenureMonths,
                 dueDayOfMonth: dueDayOfMonth,
+                firstDueDate: firstDueDate,
                 isActive: isActive,
                 createdAt: createdAt,
               ),
@@ -6698,6 +6773,7 @@ class $$CommitmentsTableTableTableManager
                 Value<int> totalTenureMonths = const Value.absent(),
                 Value<int> remainingTenureMonths = const Value.absent(),
                 Value<int> dueDayOfMonth = const Value.absent(),
+                Value<DateTime?> firstDueDate = const Value.absent(),
                 Value<bool> isActive = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
               }) => CommitmentsTableCompanion.insert(
@@ -6711,6 +6787,7 @@ class $$CommitmentsTableTableTableManager
                 totalTenureMonths: totalTenureMonths,
                 remainingTenureMonths: remainingTenureMonths,
                 dueDayOfMonth: dueDayOfMonth,
+                firstDueDate: firstDueDate,
                 isActive: isActive,
                 createdAt: createdAt,
               ),

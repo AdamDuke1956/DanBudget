@@ -1,12 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
+import 'glass.dart';
 
-/// Opaque card surface with a 1px outline. No blur, no gradient.
-///
-/// Radius defaults to 12 so cards read as tighter than the 20+ pill shapes
-/// used elsewhere. Set [raised] for the one card on a screen that should sit
-/// a level above its neighbours (it swaps to the higher surface tone).
+/// Frosted glass card surface built on [GlassPanel] (blur disabled for smooth
+/// list scrolling). Keeps its historical constructor API so existing callers
+/// upgrade seamlessly.
 class SurfaceCard extends StatelessWidget {
   const SurfaceCard({
     super.key,
@@ -14,7 +13,7 @@ class SurfaceCard extends StatelessWidget {
     this.padding = const EdgeInsets.all(16),
     this.color,
     this.borderColor,
-    this.borderRadius = 12.0,
+    this.borderRadius = 20.0,
     this.raised = false,
     this.onTap,
   });
@@ -30,22 +29,19 @@ class SurfaceCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
-    final radius = BorderRadius.circular(borderRadius);
+    final raisedTint =
+        colors.isDark
+            ? Colors.white.withValues(alpha: 0.10)
+            : Colors.white.withValues(alpha: 0.80);
 
-    return Material(
-      color: Colors.transparent,
-      child: Ink(
-        decoration: BoxDecoration(
-          color: color ?? (raised ? colors.surfaceHigh : colors.surface),
-          borderRadius: radius,
-          border: borderColor == null ? null : Border.all(color: borderColor!),
-        ),
-        child: InkWell(
-          borderRadius: radius,
-          onTap: onTap,
-          child: Padding(padding: padding, child: child),
-        ),
-      ),
+    return GlassPanel(
+      padding: padding,
+      radius: borderRadius,
+      blur: false,
+      tint: color ?? (raised ? raisedTint : null),
+      borderColor: borderColor,
+      onTap: onTap,
+      child: child,
     );
   }
 }

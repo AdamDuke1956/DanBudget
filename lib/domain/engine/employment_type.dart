@@ -3,15 +3,14 @@
 /// - [intern]: monthly allowance / stipend. Exempt from EPF, SOCSO, EIS & PCB.
 /// - [fullTime]: salaried employee with statutory deductions.
 enum EmploymentType {
-  intern('intern', 'Internship', '🎓'),
-  fullTime('fullTime', 'Full-Time', '💼');
+  intern('intern', 'Internship'),
+  fullTime('fullTime', 'Full-Time');
 
-  const EmploymentType(this.storageValue, this.label, this.emoji);
+  const EmploymentType(this.storageValue, this.label);
 
   /// Value persisted in the `user_profile.employment_type` column.
   final String storageValue;
   final String label;
-  final String emoji;
 
   bool get isIntern => this == EmploymentType.intern;
 

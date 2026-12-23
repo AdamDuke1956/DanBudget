@@ -1,20 +1,23 @@
 import 'dart:async';
-import 'data/providers/dashboard_provider.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'core/feedback/sound_fx.dart';
 import 'core/theme/app_colors.dart';
 import 'core/theme/app_theme.dart';
+import 'core/widgets/glass.dart';
 import 'data/providers/automation_providers.dart';
+import 'data/providers/dashboard_provider.dart';
 import 'data/providers/database_providers.dart';
 import 'data/services/notification_capture_service.dart';
-import 'presentation/home/home_screen.dart';
-import 'presentation/expenses/expenses_screen.dart';
-import 'presentation/onboarding/onboarding_screen.dart';
-import 'presentation/plan/plan_screen.dart';
 import 'presentation/commitments/commitments_screen.dart';
+import 'presentation/expenses/expenses_screen.dart';
+import 'presentation/home/home_screen.dart';
 import 'presentation/more/more_screen.dart';
 import 'presentation/more/widgets/biometric_guard.dart';
+import 'presentation/onboarding/onboarding_screen.dart';
+import 'presentation/plan/plan_screen.dart';
 
 class DanBudgetApp extends ConsumerWidget {
   const DanBudgetApp({super.key});
@@ -48,14 +51,19 @@ class AppRoot extends ConsumerWidget {
     final Widget screen = profileAsync.when(
       loading: () => const _SplashScreen(key: ValueKey('splash')),
       error:
-          (err, _) => Scaffold(
+          (err, _) => AuroraBackground(
             key: const ValueKey('error'),
-            backgroundColor: AppColors.background,
-            body: Center(
-              child: FilledButton.icon(
-                onPressed: () => ref.invalidate(userProfileStreamProvider),
-                icon: const Icon(Icons.refresh),
-                label: const Text('Retry loading profile'),
+            child: Scaffold(
+              backgroundColor: Colors.transparent,
+              body: Center(
+                child: GlassPanel(
+                  padding: const EdgeInsets.all(24),
+                  child: FilledButton.icon(
+                    onPressed: () => ref.invalidate(userProfileStreamProvider),
+                    icon: const Icon(Icons.refresh_rounded),
+                    label: const Text('Retry loading profile'),
+                  ),
+                ),
               ),
             ),
           ),
@@ -73,8 +81,8 @@ class AppRoot extends ConsumerWidget {
       duration:
           MediaQuery.disableAnimationsOf(context)
               ? Duration.zero
-              : const Duration(milliseconds: 180),
-      switchInCurve: Curves.easeOut,
+              : const Duration(milliseconds: 220),
+      switchInCurve: Curves.easeOutCubic,
       switchOutCurve: Curves.easeIn,
       child: screen,
     );
@@ -86,14 +94,24 @@ class _SplashScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      body: Center(child: CircularProgressIndicator(color: AppColors.primary)),
+    final colors = AppColors.of(context);
+    return AuroraBackground(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        body: Center(
+          child: GlassPanel(
+            blur: true,
+            radius: 24,
+            padding: const EdgeInsets.all(24),
+            child: CircularProgressIndicator(color: colors.primary),
+          ),
+        ),
+      ),
     );
   }
 }
 
-/// Bottom-navigation shell.
+/// Floating glass bottom-navigation shell.
 class AppShell extends ConsumerStatefulWidget {
   const AppShell({super.key});
 
@@ -105,6 +123,7 @@ class _AppShellState extends ConsumerState<AppShell>
     with WidgetsBindingObserver {
   int _index = 0;
   Timer? _midnight;
+
   void _refreshDay() {
     _midnight?.cancel();
     final now = DateTime.now();
@@ -122,6 +141,7 @@ class _AppShellState extends ConsumerState<AppShell>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    ref.read(feedbackSettingsProvider);
     _refreshDay();
     _capture = ref.read(notificationCaptureServiceProvider);
     _capture.setChangeHandler(() {
@@ -171,7 +191,11 @@ class _AppShellState extends ConsumerState<AppShell>
     ('More', 'More', Icons.grid_view_outlined, Icons.grid_view_rounded),
   ];
 
-  void _select(int index) => setState(() => _index = index);
+  void _select(int index) {
+    if (_index == index) return;
+    SoundFx.play(Sfx.select);
+    setState(() => _index = index);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -179,147 +203,243 @@ class _AppShellState extends ConsumerState<AppShell>
     final wide = width >= 840;
     final colors = AppColors.of(context);
     final scale = MediaQuery.textScalerOf(context).scale(12) / 12;
-    return Scaffold(
-      body: Row(
-        children: [
-          if (wide)
-            Material(
-              color: colors.surface,
-              child: SafeArea(
-                child: SizedBox(
-                  width: scale > 1.4 ? 226 : 190,
-                  child: ListView(
-                    padding: const EdgeInsets.symmetric(
-                      vertical: 24,
-                      horizontal: 12,
-                    ),
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(12, 8, 0, 32),
-                        child: Text(
-                          'DanBudget',
-                          style: Theme.of(context).textTheme.titleLarge,
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final animDuration =
+        reduceMotion ? Duration.zero : const Duration(milliseconds: 220);
+
+    return AuroraBackground(
+      child: Scaffold(
+        extendBody: true,
+        backgroundColor: Colors.transparent,
+        body: Row(
+          children: [
+            if (wide)
+              SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 12, 0, 12),
+                  child: GlassPanel(
+                    blur: true,
+                    radius: 26,
+                    tint: colors.sheetFill,
+                    padding: EdgeInsets.zero,
+                    child: SizedBox(
+                      width: scale > 1.4 ? 226 : 196,
+                      child: ListView(
+                        padding: const EdgeInsets.symmetric(
+                          vertical: 20,
+                          horizontal: 10,
                         ),
-                      ),
-                      for (final (i, item) in destinations.indexed)
-                        ListTile(
-                          selected: i == _index,
-                          selectedTileColor: colors.primary.withValues(
-                            alpha: 0.10,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          leading: Icon(
-                            i == _index ? item.$4 : item.$3,
-                            size: 21,
-                          ),
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                          ),
-                          title: Text(
-                            item.$1,
-                            style: const TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(12, 8, 0, 28),
+                            child: Text(
+                              'DanBudget',
+                              style: Theme.of(context).textTheme.titleLarge,
                             ),
                           ),
-                          onTap: () => _select(i),
-                        ),
+                          for (final (i, item) in destinations.indexed)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 4),
+                              child: ListTile(
+                                selected: i == _index,
+                                selectedTileColor: colors.primary.withValues(
+                                  alpha: 0.14,
+                                ),
+                                selectedColor: colors.primary,
+                                iconColor: colors.textSecondary,
+                                textColor: colors.textSecondary,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(16),
+                                ),
+                                leading: Icon(
+                                  i == _index ? item.$4 : item.$3,
+                                  size: 21,
+                                ),
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                ),
+                                title: Text(
+                                  item.$1,
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    fontWeight:
+                                        i == _index
+                                            ? FontWeight.w700
+                                            : FontWeight.w600,
+                                  ),
+                                ),
+                                onTap: () => _select(i),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            Expanded(
+              key: const ValueKey('content'),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: wide ? 1200 : 720),
+                  child: IndexedStack(
+                    index: _index,
+                    children: [
+                      _TabTransition(
+                        active: _index == 0,
+                        child: HomeScreen(onNavigateToTab: _select),
+                      ),
+                      _TabTransition(
+                        active: _index == 1,
+                        child: const ExpensesScreen(),
+                      ),
+                      _TabTransition(
+                        active: _index == 2,
+                        child: const PlanScreen(),
+                      ),
+                      _TabTransition(
+                        active: _index == 3,
+                        child: const CommitmentsScreen(),
+                      ),
+                      _TabTransition(
+                        active: _index == 4,
+                        child: const MoreScreen(),
+                      ),
                     ],
                   ),
                 ),
               ),
             ),
-          Expanded(
-            key: const ValueKey('content'),
-            child: Center(
-              child: ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: wide ? 1200 : 720),
-                child: IndexedStack(
-                  index: _index,
-                  children: [
-                    HomeScreen(onNavigateToTab: _select),
-                    ExpensesScreen(),
-                    PlanScreen(),
-                    CommitmentsScreen(),
-                    MoreScreen(),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-      bottomNavigationBar:
-          wide
-              ? null
-              : Material(
-                color: colors.surface,
-                child: SafeArea(
+          ],
+        ),
+        bottomNavigationBar:
+            wide
+                ? null
+                : SafeArea(
                   top: false,
-                  child: LayoutBuilder(
-                    builder: (context, constraints) {
-                      final compact = constraints.maxWidth / scale < 480;
-                      final columns =
-                          constraints.maxWidth / scale < 255 ? 3 : 5;
-                      return Wrap(
-                        alignment: WrapAlignment.center,
-                        children: [
-                          for (final (i, item) in destinations.indexed)
-                            SizedBox(
-                              width: constraints.maxWidth / columns,
-                              child: Semantics(
-                                selected: _index == i,
-                                button: true,
-                                label: item.$1,
-                                onTap: () => _select(i),
-                                excludeSemantics: true,
-                                child: InkWell(
-                                  onTap: () => _select(i),
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      vertical: 10,
-                                    ),
-                                    child: Column(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Icon(
-                                          i == _index ? item.$4 : item.$3,
-                                          size: 23,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                    child: GlassPanel(
+                      blur: true,
+                      radius: 28,
+                      tint: colors.sheetFill,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 6,
+                      ),
+                      child: LayoutBuilder(
+                        builder: (context, constraints) {
+                          final compact = constraints.maxWidth / scale < 480;
+                          final columns =
+                              constraints.maxWidth / scale < 255 ? 3 : 5;
+                          return Wrap(
+                            alignment: WrapAlignment.center,
+                            children: [
+                              for (final (i, item) in destinations.indexed)
+                                SizedBox(
+                                  width: constraints.maxWidth / columns,
+                                  child: Semantics(
+                                    selected: _index == i,
+                                    button: true,
+                                    label: item.$1,
+                                    onTap: () => _select(i),
+                                    excludeSemantics: true,
+                                    child: InkWell(
+                                      borderRadius: BorderRadius.circular(22),
+                                      onTap: () => _select(i),
+                                      child: AnimatedContainer(
+                                        duration: animDuration,
+                                        curve: Curves.easeOutCubic,
+                                        padding: const EdgeInsets.symmetric(
+                                          vertical: 8,
+                                          horizontal: 4,
+                                        ),
+                                        decoration: BoxDecoration(
                                           color:
                                               i == _index
-                                                  ? colors.primary
-                                                  : colors.textSecondary,
-                                        ),
-                                        const SizedBox(height: 4),
-                                        Text(
-                                          compact ? item.$2 : item.$1,
-                                          textAlign: TextAlign.center,
-                                          style: TextStyle(
-                                            fontSize: 12,
-                                            fontWeight:
-                                                i == _index
-                                                    ? FontWeight.w700
-                                                    : FontWeight.w500,
-                                            color:
-                                                i == _index
-                                                    ? colors.primary
-                                                    : colors.textSecondary,
+                                                  ? colors.primary.withValues(
+                                                    alpha:
+                                                        colors.isDark
+                                                            ? 0.16
+                                                            : 0.13,
+                                                  )
+                                                  : Colors.transparent,
+                                          borderRadius: BorderRadius.circular(
+                                            22,
                                           ),
                                         ),
-                                      ],
+                                        child: Column(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            AnimatedScale(
+                                              scale: i == _index ? 1.08 : 1.0,
+                                              duration: animDuration,
+                                              curve: Curves.easeOutCubic,
+                                              child: Icon(
+                                                i == _index ? item.$4 : item.$3,
+                                                size: 22,
+                                                color:
+                                                    i == _index
+                                                        ? colors.primary
+                                                        : colors.textSecondary,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 3),
+                                            Text(
+                                              compact ? item.$2 : item.$1,
+                                              textAlign: TextAlign.center,
+                                              style: TextStyle(
+                                                fontSize: 11.5,
+                                                fontWeight:
+                                                    i == _index
+                                                        ? FontWeight.w700
+                                                        : FontWeight.w500,
+                                                color:
+                                                    i == _index
+                                                        ? colors.primary
+                                                        : colors.textSecondary,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
                                     ),
                                   ),
                                 ),
-                              ),
-                            ),
-                        ],
-                      );
-                    },
+                            ],
+                          );
+                        },
+                      ),
+                    ),
                   ),
                 ),
-              ),
+      ),
+    );
+  }
+}
+
+class _TabTransition extends StatelessWidget {
+  const _TabTransition({required this.active, required this.child});
+
+  final bool active;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final duration =
+        MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 220);
+    return AnimatedOpacity(
+      opacity: active ? 1.0 : 0.0,
+      duration: duration,
+      curve: Curves.easeOutCubic,
+      child: AnimatedSlide(
+        offset: active ? Offset.zero : const Offset(0, 0.015),
+        duration: duration,
+        curve: Curves.easeOutCubic,
+        child: child,
+      ),
     );
   }
 }

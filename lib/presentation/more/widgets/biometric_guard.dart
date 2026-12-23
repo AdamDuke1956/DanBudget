@@ -4,7 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:local_auth/local_auth.dart';
+
+import '../../../core/feedback/sound_fx.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/form_kit.dart';
+import '../../../core/widgets/glass.dart';
 import '../../../data/local/app_database.dart';
 import '../../../data/providers/database_providers.dart';
 
@@ -62,12 +66,14 @@ class _BiometricGuardState extends ConsumerState<BiometricGuard> {
           ),
         );
         if (mounted && didAuth) {
+          SoundFx.play(Sfx.success);
           setState(() {
             _isUnlocked = true;
             _isAuthenticating = false;
           });
           return;
         } else if (mounted) {
+          SoundFx.play(Sfx.error);
           setState(() {
             _errorMessage =
                 'Authentication cancelled or unrecognized. Try again.';
@@ -75,6 +81,7 @@ class _BiometricGuardState extends ConsumerState<BiometricGuard> {
         }
       } else {
         if (mounted) {
+          SoundFx.play(Sfx.error);
           setState(() {
             _errorMessage =
                 'Device authentication is unavailable. Check your screen lock settings.';
@@ -83,12 +90,14 @@ class _BiometricGuardState extends ConsumerState<BiometricGuard> {
       }
     } on PlatformException catch (e) {
       if (mounted) {
+        SoundFx.play(Sfx.error);
         setState(() {
           _errorMessage = e.message ?? 'Authentication failed. Try again.';
         });
       }
     } catch (_) {
       if (mounted) {
+        SoundFx.play(Sfx.error);
         setState(() {
           _errorMessage = 'Unable to verify your identity. Try again.';
         });
@@ -110,10 +119,10 @@ class _BiometricGuardState extends ConsumerState<BiometricGuard> {
         ),
       );
       if (!didAuth) return;
-    } catch (e) {
+    } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Authenticate to disable the lock.')),
+          const SnackBar(content: Text('Authenticate to disable the lock.')),
         );
       }
       return;
@@ -126,34 +135,55 @@ class _BiometricGuardState extends ConsumerState<BiometricGuard> {
             biometricLockEnabled: drift.Value(false),
           ),
         );
+    SoundFx.play(Sfx.success);
     if (mounted) {
       setState(() => _isUnlocked = true);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          backgroundColor: AppColors.surfaceHigh,
-          content: Text(
-            'Biometric lock disabled.',
-            style: TextStyle(color: AppColors.textPrimary),
-          ),
-        ),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Biometric lock disabled.')));
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final profileAsync = ref.watch(userProfileStreamProvider);
+    final colors = AppColors.of(context);
+    final text = Theme.of(context).textTheme;
 
     return profileAsync.when(
       loading:
-          () =>
-              const Scaffold(body: Center(child: CircularProgressIndicator())),
+          () => AuroraBackground(
+            child: Scaffold(
+              backgroundColor: Colors.transparent,
+              body: Center(
+                child: GlassPanel(
+                  blur: true,
+                  radius: 24,
+                  padding: const EdgeInsets.all(24),
+                  child: CircularProgressIndicator(color: colors.primary),
+                ),
+              ),
+            ),
+          ),
       error:
-          (_, __) => Scaffold(
-            body: Center(
-              child: FilledButton(
-                onPressed: () => ref.invalidate(userProfileStreamProvider),
-                child: const Text('Retry loading profile'),
+          (_, __) => AuroraBackground(
+            child: Scaffold(
+              backgroundColor: Colors.transparent,
+              body: Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: GlassPanel(
+                    blur: true,
+                    radius: 28,
+                    padding: const EdgeInsets.all(24),
+                    child: FilledButton.icon(
+                      onPressed:
+                          () => ref.invalidate(userProfileStreamProvider),
+                      icon: const Icon(Icons.refresh_rounded),
+                      label: const Text('Retry loading profile'),
+                    ),
+                  ),
+                ),
               ),
             ),
           ),
@@ -162,60 +192,95 @@ class _BiometricGuardState extends ConsumerState<BiometricGuard> {
           return widget.child;
         }
 
-        return Scaffold(
-          backgroundColor: AppColors.background,
-          body: SafeArea(
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 440),
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Icon(
-                        Icons.fingerprint,
-                        size: 56,
-                        color: AppColors.of(context).primary,
+        return AuroraBackground(
+          child: Scaffold(
+            backgroundColor: Colors.transparent,
+            body: SafeArea(
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 440),
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.all(24),
+                    child: GlassPanel(
+                      blur: true,
+                      radius: 28,
+                      padding: const EdgeInsets.fromLTRB(24, 32, 24, 24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Center(
+                            child: Container(
+                              width: 76,
+                              height: 76,
+                              decoration: BoxDecoration(
+                                color: colors.primary.withValues(alpha: 0.14),
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: colors.primary.withValues(alpha: 0.35),
+                                ),
+                              ),
+                              child: Icon(
+                                Icons.fingerprint_rounded,
+                                size: 44,
+                                color: colors.primary,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 22),
+                          Text(
+                            'DanBudget is locked',
+                            textAlign: TextAlign.center,
+                            style: text.headlineSmall,
+                          ),
+                          const SizedBox(height: 12),
+                          if (_errorMessage != null)
+                            InlineNote(
+                              icon: Icons.warning_amber_rounded,
+                              color: colors.warning,
+                              text: _errorMessage!,
+                            )
+                          else
+                            Text(
+                              'Authenticate to see your finances.',
+                              textAlign: TextAlign.center,
+                              style: text.bodyMedium?.copyWith(
+                                color: colors.textSecondary,
+                              ),
+                            ),
+                          const SizedBox(height: 26),
+                          PressableScale(
+                            child: FilledButton.icon(
+                              onPressed:
+                                  _isAuthenticating ? null : _authenticate,
+                              icon: const Icon(
+                                Icons.lock_open_rounded,
+                                size: 18,
+                              ),
+                              label: Text(
+                                _isAuthenticating
+                                    ? 'Authenticating…'
+                                    : 'Unlock DanBudget',
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          if (kDebugMode)
+                            TextButton(
+                              onPressed:
+                                  () => setState(() => _isUnlocked = true),
+                              child: const Text('Bypass lock (debug only)'),
+                            ),
+                          TextButton(
+                            onPressed:
+                                _isAuthenticating
+                                    ? null
+                                    : _disableBiometricLock,
+                            child: const Text('Disable biometric lock'),
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: 24),
-                      Text(
-                        'DanBudget is locked',
-                        textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.headlineSmall,
-                      ),
-                      const SizedBox(height: 12),
-                      Text(
-                        _errorMessage ?? 'Authenticate to see your finances.',
-                        textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color:
-                              _errorMessage == null
-                                  ? AppColors.textSecondary
-                                  : AppColors.warning,
-                        ),
-                      ),
-                      const SizedBox(height: 32),
-                      FilledButton(
-                        onPressed: _isAuthenticating ? null : _authenticate,
-                        child: Text(
-                          _isAuthenticating
-                              ? 'Authenticating…'
-                              : 'Unlock DanBudget',
-                        ),
-                      ),
-                      if (kDebugMode)
-                        TextButton(
-                          onPressed: () => setState(() => _isUnlocked = true),
-                          child: const Text('Bypass lock (debug only)'),
-                        ),
-                      TextButton(
-                        onPressed:
-                            _isAuthenticating ? null : _disableBiometricLock,
-                        child: const Text('Disable biometric lock'),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
               ),

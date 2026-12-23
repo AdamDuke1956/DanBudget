@@ -43,10 +43,13 @@ class AppIcons {
 
   static IconData getAccountIcon(String typeOrName) {
     final lower = typeOrName.toLowerCase();
-    if (lower.contains('bank') || lower.contains('maybank') || lower.contains('cimb') || lower.contains('bimb') || lower.contains('bsn') || lower.contains('rhb') || lower.contains('public')) {
+    if (lower.contains('saving') || lower.contains('asb') || lower.contains('tabung') || lower.contains('stash')) {
+      return Icons.savings_rounded;
+    }
+    if (lower.contains('bank') || lower.contains('maybank') || lower.contains('cimb') || lower.contains('bimb') || lower.contains('bsn') || lower.contains('rhb') || lower.contains('public') || lower.contains('hong leong') || lower.contains('ambank') || lower.contains('gx') || lower.contains('aeon') || lower.contains('boost bank') || lower.contains('mae')) {
       return Icons.account_balance_rounded;
     }
-    if (lower.contains('wallet') || lower.contains('tng') || lower.contains('touch') || lower.contains('grab') || lower.contains('boost')) {
+    if (lower.contains('wallet') || lower.contains('tng') || lower.contains('touch') || lower.contains('grab') || lower.contains('boost') || lower.contains('shopee') || lower.contains('bigpay') || lower.contains('wise')) {
       return Icons.phone_android_rounded;
     }
     if (lower.contains('cash') || lower.contains('dompet') || lower.contains('tunai')) {

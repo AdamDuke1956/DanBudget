@@ -1,12 +1,16 @@
-import 'payment_review.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+
+import '../../../core/feedback/sound_fx.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/app_icons.dart';
 import '../../../core/utils/money.dart';
+import '../../../core/utils/text_clean.dart';
 import '../../../core/widgets/currency_converter.dart';
-import '../../../core/widgets/ledger.dart';
-import '../../../core/widgets/transaction_chips.dart';
+import '../../../core/widgets/form_kit.dart';
+import '../../../core/widgets/glass.dart';
+import '../../../data/local/app_database.dart';
 import '../../../data/models/expense_with_category.dart';
 import '../../../data/providers/automation_providers.dart';
 import '../../../data/providers/database_providers.dart';
@@ -16,6 +20,7 @@ import '../../../data/services/exchange_rate_service.dart';
 import '../../../domain/engine/currency_catalog.dart';
 import '../../../domain/engine/lhdn_tax_engine.dart';
 import '../../../domain/engine/notification_transaction_parser.dart';
+import 'payment_review.dart';
 
 class AddExpenseSheet extends ConsumerStatefulWidget {
   final ExpenseWithCategory? existingExpense;
@@ -25,20 +30,13 @@ class AddExpenseSheet extends ConsumerStatefulWidget {
   bool get isEditing => existingExpense != null;
 
   static Future<void> show(BuildContext context) {
-    return showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (_) => const AddExpenseSheet(),
-    );
+    return showGlassSheet(context, builder: (_) => const AddExpenseSheet());
   }
 
   static Future<void> edit(BuildContext context, ExpenseWithCategory item) {
     if (item.expense.isCommitmentPayment) return reviewPayment(context, item);
-    return showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
+    return showGlassSheet(
+      context,
       builder: (_) => AddExpenseSheet(existingExpense: item),
     );
   }
@@ -61,6 +59,8 @@ class _AddExpenseSheetState extends ConsumerState<AddExpenseSheet> {
   DateTime _selectedDate = DateTime.now();
   bool _autoClaimTaxRelief = true;
   bool _categoryManuallyPicked = false;
+  bool _saving = false;
+  String? _error;
 
   static const _quickAmounts = [5, 10, 15, 25, 50, 100];
   static const _largeQuickAmounts = [100, 500, 1000, 5000, 10000];
@@ -88,8 +88,26 @@ class _AddExpenseSheetState extends ConsumerState<AddExpenseSheet> {
     super.dispose();
   }
 
+  Color _bucketColor(AppPalette colors, String bucket) {
+    switch (bucket.toLowerCase()) {
+      case 'needs':
+        return colors.needs;
+      case 'wants':
+        return colors.wants;
+      case 'savings':
+        return colors.savings;
+      case 'giving':
+        return colors.giving;
+      default:
+        return colors.primary;
+    }
+  }
+
   Future<void> _selectCurrency(String code, {bool forceRefresh = false}) async {
     final normalized = CurrencyCatalog.normalizeCode(code);
+    if (!forceRefresh) {
+      SoundFx.play(Sfx.select);
+    }
     setState(() {
       _selectedCurrency = normalized;
       _error = null;
@@ -141,6 +159,7 @@ class _AddExpenseSheetState extends ConsumerState<AddExpenseSheet> {
   }
 
   void _onQuickAmountTap(int value) {
+    SoundFx.play(Sfx.tap);
     final current =
         CurrencyCatalog.tryParseAmount(_amountController.text) ?? 0;
     final next = current + value;
@@ -163,6 +182,7 @@ class _AddExpenseSheetState extends ConsumerState<AddExpenseSheet> {
   }
 
   void _usePreset(FrequentExpensePreset preset) {
+    SoundFx.play(Sfx.select);
     final accounts = ref.read(accountsStreamProvider).value ?? [];
     setState(() {
       _selectedCurrency = CurrencyCatalog.baseCurrency;
@@ -173,7 +193,7 @@ class _AddExpenseSheetState extends ConsumerState<AddExpenseSheet> {
       _amountController.text = Money(
         preset.amountSen,
       ).ringgit.toStringAsFixed(2);
-      _noteController.text = preset.note;
+      _noteController.text = cleanLabel(preset.note);
       _selectedCategoryId = preset.categoryId;
       _categoryManuallyPicked = true;
       if (accounts.any((account) => account.id == preset.accountId)) {
@@ -183,12 +203,10 @@ class _AddExpenseSheetState extends ConsumerState<AddExpenseSheet> {
     });
   }
 
-  bool _saving = false;
-  String? _error;
-
   Future<void> _saveExpense() async {
     if (_saving) return;
     if (_selectedDate.isAfter(DateTime.now())) {
+      SoundFx.play(Sfx.error);
       setState(
         () =>
             _error =
@@ -201,11 +219,13 @@ class _AddExpenseSheetState extends ConsumerState<AddExpenseSheet> {
             ? CurrencyCatalog.tryParseAmount(_amountController.text)
             : null;
     if (_isForeign && (foreignAmount == null || foreignAmount <= 0)) {
+      SoundFx.play(Sfx.error);
       setState(() => _error = 'Enter an amount greater than zero.');
       return;
     }
     final amount = _resolvedMyrAmount();
     if (amount == null || amount.sen <= 0) {
+      SoundFx.play(Sfx.error);
       setState(
         () =>
             _error =
@@ -318,6 +338,7 @@ class _AddExpenseSheetState extends ConsumerState<AddExpenseSheet> {
         }
       }
     } catch (_) {
+      SoundFx.play(Sfx.error);
       if (mounted) {
         setState(() {
           _saving = false;
@@ -327,23 +348,11 @@ class _AddExpenseSheetState extends ConsumerState<AddExpenseSheet> {
       return;
     }
     if (!mounted) return;
+    SoundFx.play(Sfx.success);
     ScaffoldMessenger.of(
       context,
     ).showSnackBar(SnackBar(content: Text(message)));
     Navigator.pop(context);
-  }
-
-  Future<void> _pickDate() async {
-    final now = DateTime.now();
-    final start = now.subtract(const Duration(days: 365));
-    final end = now;
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: _selectedDate.isAfter(end) ? end : _selectedDate,
-      firstDate: _selectedDate.isBefore(start) ? _selectedDate : start,
-      lastDate: end,
-    );
-    if (mounted && picked != null) setState(() => _selectedDate = picked);
   }
 
   @override
@@ -364,7 +373,7 @@ class _AddExpenseSheetState extends ConsumerState<AddExpenseSheet> {
               .firstWhere((a) => a.isDefault, orElse: () => accounts.first)
               .id;
     }
-    final inset = MediaQuery.viewInsetsOf(context).bottom;
+
     final colors = AppColors.of(context);
     final currencyInfo = CurrencyCatalog.info(_selectedCurrency);
     final quickAmounts =
@@ -383,232 +392,442 @@ class _AddExpenseSheetState extends ConsumerState<AddExpenseSheet> {
             ? 'Save ${resolvedMyr.formatted}'
             : 'Save expense';
 
+    final now = DateTime.now();
+    final minDate = now.subtract(const Duration(days: 365));
+
     return PopScope(
       canPop: !_saving,
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: EdgeInsets.only(bottom: inset),
-          child: AbsorbPointer(
-            absorbing: _saving,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Flexible(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
+      child: AbsorbPointer(
+        absorbing: _saving,
+        child: GlassSheetScaffold(
+          title: widget.isEditing ? 'Edit expense' : 'Log expense',
+          subtitle:
+              widget.isEditing
+                  ? 'Update amount, category, or linked account'
+                  : 'Track spending in MYR or live foreign currency',
+          leadingIcon:
+              widget.isEditing
+                  ? Icons.edit_note_rounded
+                  : Icons.receipt_long_rounded,
+          trailing: IconButton(
+            tooltip: 'Close',
+            onPressed: _saving ? null : () => Navigator.pop(context),
+            icon: const Icon(Icons.close_rounded),
+          ),
+          bottom: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (_error != null) ...[
+                InlineNote(
+                  text: _error!,
+                  icon: Icons.error_outline_rounded,
+                  color: colors.danger,
+                ),
+                const SizedBox(height: 10),
+              ],
+              PressableScale(
+                child: FilledButton(
+                  onPressed:
+                      _saving ||
+                              !categories.hasValue ||
+                              !accountsAsync.hasValue
+                          ? null
+                          : _saveExpense,
+                  child: Text(saveLabel),
+                ),
+              ),
+            ],
+          ),
+          children: [
+            AmountHeroField(
+              controller: _amountController,
+              prefix: _isForeign ? _selectedCurrency : 'RM',
+              label: _isForeign ? 'Amount ($_selectedCurrency)' : 'Amount',
+              hint: currencyInfo.decimalDigits == 0 ? '0' : '0.00',
+              onChanged: (_) => setState(() => _error = null),
+              footer: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final value in quickAmounts)
+                        _QuickAmountPill(
+                          label: '+$value',
+                          onTap: () => _onQuickAmountTap(value),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  CurrencySelectorRow(
+                    selectedCode: _selectedCurrency,
+                    availableCodes: _availableCurrencies,
+                    onChanged: (code) => _selectCurrency(code),
+                  ),
+                ],
+              ),
+            ),
+            if (_isForeign) ...[
+              const SizedBox(height: 12),
+              LiveFxConversionCard(
+                currencyCode: _selectedCurrency,
+                foreignAmount: foreignAmount,
+                quote: _fxQuote,
+                loading: _loadingFx,
+                customMyrSen:
+                    _editingCustomMyr
+                        ? Money.tryParse(_customMyrController.text)?.sen
+                        : null,
+                editingCustomMyr: _editingCustomMyr,
+                onRefresh:
+                    () => _selectCurrency(
+                      _selectedCurrency,
+                      forceRefresh: true,
+                    ),
+                onToggleCustomMyr: () {
+                  SoundFx.play(Sfx.select);
+                  setState(() {
+                    _editingCustomMyr = !_editingCustomMyr;
+                    if (_editingCustomMyr &&
+                        _customMyrController.text.isEmpty &&
+                        foreignAmount != null &&
+                        _fxQuote != null) {
+                      final sen = _fxQuote!.convertToMyrSen(foreignAmount);
+                      _customMyrController.text = (sen / 100).toStringAsFixed(
+                        2,
+                      );
+                    } else if (!_editingCustomMyr) {
+                      _customMyrController.clear();
+                    }
+                  });
+                },
+              ),
+              if (_editingCustomMyr) ...[
+                const SizedBox(height: 10),
+                FormSection(
+                  title: 'Billed amount',
+                  children: [
+                    TextField(
+                      controller: _customMyrController,
+                      onChanged: (_) => setState(() => _error = null),
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      decoration: const InputDecoration(
+                        labelText: 'Billed MYR amount',
+                        prefixText: 'RM ',
+                        hintText: '0.00',
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ],
+            if (presets.isNotEmpty) ...[
+              const SizedBox(height: 14),
+              FormSection(
+                title: 'Frequent',
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
+                children: [
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
                       children: [
-                        LedgerHeading(
-                          widget.isEditing ? 'Edit expense' : 'Log expense',
-                          action: IconButton(
-                            tooltip: 'Close',
-                            onPressed: () => Navigator.pop(context),
-                            icon: const Icon(Icons.close),
-                          ),
-                        ),
-                        TextField(
-                          controller: _amountController,
-                          autofocus: false,
-                          onChanged: (_) => setState(() => _error = null),
-                          keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true,
-                          ),
-                          style: Theme.of(context).textTheme.headlineSmall,
-                          decoration: InputDecoration(
-                            labelText:
-                                _isForeign
-                                    ? 'Amount ($_selectedCurrency)'
-                                    : 'Amount',
-                            prefixText:
-                                _isForeign ? '$_selectedCurrency ' : 'RM ',
-                            hintText:
-                                currencyInfo.decimalDigits == 0 ? '0' : '0.00',
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        CurrencySelectorRow(
-                          selectedCode: _selectedCurrency,
-                          availableCodes: _availableCurrencies,
-                          onChanged: (code) => _selectCurrency(code),
-                        ),
-                        if (_isForeign) ...[
-                          const SizedBox(height: 10),
-                          LiveFxConversionCard(
-                            currencyCode: _selectedCurrency,
-                            foreignAmount: foreignAmount,
-                            quote: _fxQuote,
-                            loading: _loadingFx,
-                            customMyrSen:
-                                _editingCustomMyr
-                                    ? Money.tryParse(
-                                      _customMyrController.text,
-                                    )?.sen
-                                    : null,
-                            editingCustomMyr: _editingCustomMyr,
-                            onRefresh:
-                                () => _selectCurrency(
-                                  _selectedCurrency,
-                                  forceRefresh: true,
+                        for (final preset in presets)
+                          if (categoryMap[preset.categoryId]
+                              case final category?)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 8),
+                              child: ActionChip(
+                                avatar: Icon(
+                                  AppIcons.getCategoryIcon(category.id),
+                                  size: 16,
+                                  color: _bucketColor(colors, category.bucket),
                                 ),
-                            onToggleCustomMyr: () {
-                              setState(() {
-                                _editingCustomMyr = !_editingCustomMyr;
-                                if (_editingCustomMyr &&
-                                    _customMyrController.text.isEmpty &&
-                                    foreignAmount != null &&
-                                    _fxQuote != null) {
-                                  final sen = _fxQuote!.convertToMyrSen(
-                                    foreignAmount,
-                                  );
-                                  _customMyrController.text = (sen / 100)
-                                      .toStringAsFixed(2);
-                                } else if (!_editingCustomMyr) {
-                                  _customMyrController.clear();
-                                }
-                              });
-                            },
-                          ),
-                          if (_editingCustomMyr) ...[
-                            const SizedBox(height: 8),
-                            TextField(
-                              controller: _customMyrController,
-                              onChanged: (_) => setState(() => _error = null),
-                              keyboardType:
-                                  const TextInputType.numberWithOptions(
-                                    decimal: true,
-                                  ),
-                              decoration: const InputDecoration(
-                                labelText: 'Billed MYR amount',
-                                prefixText: 'RM ',
-                                hintText: '0.00',
+                                onPressed: () => _usePreset(preset),
+                                label: Text(
+                                  '${cleanLabel(preset.note).isEmpty ? cleanLabel(category.name) : cleanLabel(preset.note)} · ${Money(preset.amountSen).formattedCompact}',
+                                ),
                               ),
                             ),
-                          ],
-                        ],
-                        const SizedBox(height: 8),
-                        Wrap(
-                          spacing: 4,
-                          children: [
-                            for (final value in quickAmounts)
-                              TextButton(
-                                onPressed: () => _onQuickAmountTap(value),
-                                child: Text('+$value'),
-                              ),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-                        if (presets.isNotEmpty)
-                          SingleChildScrollView(
-                            scrollDirection: Axis.horizontal,
-                            child: Row(
-                              children: [
-                                for (final preset in presets)
-                                  if (categoryMap[preset.categoryId]
-                                      case final category?)
-                                    Padding(
-                                      padding: const EdgeInsets.only(
-                                        right: 8,
-                                        bottom: 12,
-                                      ),
-                                      child: ActionChip(
-                                        onPressed: () => _usePreset(preset),
-                                        label: Text(
-                                          '${category.icon} ${preset.note.isEmpty ? category.name : preset.note} · ${Money(preset.amountSen).formattedCompact}',
-                                        ),
-                                      ),
-                                    ),
-                              ],
-                            ),
-                          ),
-                        categories.when(
-                          loading: () => const LinearProgressIndicator(),
-                          error:
-                              (_, __) => TextButton(
-                                onPressed:
-                                    () => ref.invalidate(
-                                      categoriesStreamProvider,
-                                    ),
-                                child: const Text('Reload categories'),
-                              ),
-                          data:
-                              (list) => CategoryChips(
-                                categories: list,
-                                selected: _selectedCategoryId,
-                                onChanged:
-                                    (id) => setState(() {
-                                      _categoryManuallyPicked = true;
-                                      _selectedCategoryId = id;
-                                    }),
-                              ),
-                        ),
-                        if (accounts.isNotEmpty) ...[
-                          const SizedBox(height: 16),
-                          AccountChips(
-                            label: 'Paid from',
-                            accounts: accounts,
-                            selected: _selectedAccountId,
-                            allowUnlinked:
-                                widget.isEditing &&
-                                widget.existingExpense!.expense.accountId ==
-                                    null,
-                            onChanged:
-                                (id) => setState(() => _selectedAccountId = id),
-                          ),
-                        ],
-                        if (accountsAsync.hasError)
-                          TextButton(
-                            onPressed:
-                                () => ref.invalidate(accountsStreamProvider),
-                            child: const Text('Reload accounts'),
-                          ),
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: TextButton.icon(
-                            onPressed: _pickDate,
-                            icon: const Icon(
-                              Icons.calendar_today_outlined,
-                              size: 18,
-                            ),
-                            label: Text(
-                              DateFormat('d MMM yyyy').format(_selectedDate),
-                            ),
-                          ),
-                        ),
-                        TextField(
-                          controller: _noteController,
-                          onChanged: _onNoteChanged,
-                          decoration: const InputDecoration(
-                            labelText: 'Note (optional)',
-                            hintText: 'Lunch, toll or groceries',
-                          ),
-                        ),
-                        _buildLhdnTaxPreviewBanner(),
-                        if (_error != null)
-                          Text(_error!, style: TextStyle(color: colors.danger)),
                       ],
                     ),
                   ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-                  child: FilledButton(
-                    onPressed:
-                        _saving ||
-                                !categories.hasValue ||
-                                !accountsAsync.hasValue
-                            ? null
-                            : _saveExpense,
-                    child: Text(saveLabel),
+                ],
+              ),
+            ],
+            const SizedBox(height: 16),
+            FormSection(
+              title: 'Details',
+              children: [
+                TextField(
+                  controller: _noteController,
+                  onChanged: _onNoteChanged,
+                  decoration: InputDecoration(
+                    labelText: 'Note (optional)',
+                    hintText: 'Lunch, toll or groceries',
+                    prefixIcon: Icon(
+                      Icons.notes_rounded,
+                      size: 20,
+                      color: colors.textSecondary,
+                    ),
                   ),
+                ),
+                _buildLhdnTaxPreviewBanner(),
+                const Divider(height: 22),
+                DateField(
+                  label: 'Date',
+                  date: _selectedDate,
+                  firstDate:
+                      _selectedDate.isBefore(minDate) ? _selectedDate : minDate,
+                  lastDate: now,
+                  onChanged: (picked) => setState(() => _selectedDate = picked),
                 ),
               ],
             ),
-          ),
+            const SizedBox(height: 16),
+            FormSection(
+              title: 'Category',
+              children: [
+                categories.when(
+                  loading: () => const LinearProgressIndicator(),
+                  error:
+                      (_, __) => TextButton(
+                        onPressed:
+                            () => ref.invalidate(categoriesStreamProvider),
+                        child: const Text('Reload categories'),
+                      ),
+                  data: (list) => _buildCategoryGrid(context, list),
+                ),
+              ],
+            ),
+            if (accounts.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              FormSection(
+                title: 'Paid from',
+                children: [
+                  _buildAccountPills(
+                    context,
+                    accounts: accounts,
+                    allowUnlinked:
+                        widget.isEditing &&
+                        widget.existingExpense!.expense.accountId == null,
+                  ),
+                ],
+              ),
+            ],
+            if (accountsAsync.hasError)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                  onPressed: () => ref.invalidate(accountsStreamProvider),
+                  child: const Text('Reload accounts'),
+                ),
+              ),
+          ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildCategoryGrid(
+    BuildContext context,
+    List<ExpenseCategoriesTableData> categories,
+  ) {
+    final colors = AppColors.of(context);
+    final text = Theme.of(context).textTheme;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final maxWidth = constraints.maxWidth;
+        final columns = maxWidth >= 420 ? 4 : (maxWidth >= 260 ? 3 : 2);
+        const spacing = 8.0;
+        final tileWidth = (maxWidth - spacing * (columns - 1)) / columns;
+        return Wrap(
+          spacing: spacing,
+          runSpacing: spacing,
+          children: [
+            for (final cat in categories)
+              Builder(
+                builder: (context) {
+                  final selected = cat.id == _selectedCategoryId;
+                  final tone = _bucketColor(colors, cat.bucket);
+                  final label = cleanLabel(cat.name);
+                  return SizedBox(
+                    width: tileWidth,
+                    child: Semantics(
+                      selected: selected,
+                      button: true,
+                      label: label,
+                      child: PressableScale(
+                        child: Material(
+                          type: MaterialType.transparency,
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(16),
+                            onTap: () {
+                              if (!selected) {
+                                SoundFx.play(Sfx.select);
+                                setState(() {
+                                  _categoryManuallyPicked = true;
+                                  _selectedCategoryId = cat.id;
+                                });
+                              }
+                            },
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 10,
+                              ),
+                              decoration: BoxDecoration(
+                                color:
+                                    selected
+                                        ? tone.withValues(
+                                          alpha: colors.isDark ? 0.22 : 0.14,
+                                        )
+                                        : colors.glassFill,
+                                borderRadius: BorderRadius.circular(16),
+                                border: Border.all(
+                                  color: selected ? tone : colors.glassBorder,
+                                  width: selected ? 1.4 : 1.0,
+                                ),
+                              ),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  AppIcons.badge(
+                                    icon: AppIcons.getCategoryIcon(cat.id),
+                                    color:
+                                        selected ? tone : colors.textSecondary,
+                                    size: 18,
+                                    containerSize: 34,
+                                    borderRadius: 11,
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    label,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    textAlign: TextAlign.center,
+                                    style: text.bodySmall?.copyWith(
+                                      fontSize: 11.5,
+                                      height: 1.2,
+                                      fontWeight:
+                                          selected
+                                              ? FontWeight.w700
+                                              : FontWeight.w500,
+                                      color:
+                                          selected
+                                              ? colors.textPrimary
+                                              : colors.textSecondary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildAccountPills(
+    BuildContext context, {
+    required List<AccountsTableData> accounts,
+    required bool allowUnlinked,
+  }) {
+    final colors = AppColors.of(context);
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          if (allowUnlinked)
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: ChoiceChip(
+                avatar: Icon(
+                  Icons.link_off_rounded,
+                  size: 16,
+                  color:
+                      _selectedAccountId == null
+                          ? colors.primary
+                          : colors.textSecondary,
+                ),
+                label: const Text('No linked account'),
+                selected: _selectedAccountId == null,
+                showCheckmark: false,
+                selectedColor: colors.primary.withValues(alpha: 0.18),
+                backgroundColor: colors.glassFill,
+                side: BorderSide(
+                  color:
+                      _selectedAccountId == null
+                          ? colors.primary
+                          : colors.glassBorder,
+                  width: _selectedAccountId == null ? 1.3 : 1.0,
+                ),
+                onSelected: (_) {
+                  if (_selectedAccountId != null) {
+                    SoundFx.play(Sfx.select);
+                    setState(() => _selectedAccountId = null);
+                  }
+                },
+              ),
+            ),
+          for (final account in accounts)
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: ChoiceChip(
+                avatar: Icon(
+                  AppIcons.getAccountIcon('${account.type} ${account.name}'),
+                  size: 16,
+                  color:
+                      account.id == _selectedAccountId
+                          ? colors.primary
+                          : colors.textSecondary,
+                ),
+                label: Text(cleanLabel(account.name)),
+                selected: account.id == _selectedAccountId,
+                showCheckmark: false,
+                selectedColor: colors.primary.withValues(alpha: 0.18),
+                backgroundColor: colors.glassFill,
+                labelStyle: TextStyle(
+                  fontSize: 13,
+                  fontWeight:
+                      account.id == _selectedAccountId
+                          ? FontWeight.w700
+                          : FontWeight.w500,
+                  color:
+                      account.id == _selectedAccountId
+                          ? colors.primary
+                          : colors.textPrimary,
+                ),
+                side: BorderSide(
+                  color:
+                      account.id == _selectedAccountId
+                          ? colors.primary
+                          : colors.glassBorder,
+                  width: account.id == _selectedAccountId ? 1.3 : 1.0,
+                ),
+                onSelected: (_) {
+                  if (_selectedAccountId != account.id) {
+                    SoundFx.play(Sfx.select);
+                    setState(() => _selectedAccountId = account.id);
+                  }
+                },
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -627,6 +846,7 @@ class _AddExpenseSheetState extends ConsumerState<AddExpenseSheet> {
       return const SizedBox.shrink();
     }
 
+    final colors = AppColors.of(context);
     final amount = _resolvedMyrAmount();
     final data = ref.watch(taxDashboardProvider).value;
     final impact =
@@ -640,22 +860,15 @@ class _AddExpenseSheetState extends ConsumerState<AddExpenseSheet> {
               amount: amount,
             )
             : null;
+    final tone = cls.isExcludedWarn ? colors.danger : colors.primary;
 
     return Container(
       margin: const EdgeInsets.only(top: 12),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color:
-            cls.isExcludedWarn
-                ? AppColors.danger.withValues(alpha: 0.12)
-                : AppColors.primary.withValues(alpha: 0.12),
+        color: tone.withValues(alpha: colors.isDark ? 0.14 : 0.09),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color:
-              cls.isExcludedWarn
-                  ? AppColors.danger.withValues(alpha: 0.45)
-                  : AppColors.primary.withValues(alpha: 0.45),
-        ),
+        border: Border.all(color: tone.withValues(alpha: 0.35)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -667,8 +880,7 @@ class _AddExpenseSheetState extends ConsumerState<AddExpenseSheet> {
                     ? Icons.warning_amber_rounded
                     : Icons.account_balance_rounded,
                 size: 16,
-                color:
-                    cls.isExcludedWarn ? AppColors.danger : AppColors.primary,
+                color: tone,
               ),
               const SizedBox(width: 6),
               Expanded(
@@ -677,30 +889,30 @@ class _AddExpenseSheetState extends ConsumerState<AddExpenseSheet> {
                       ? 'Excluded from tax relief'
                       : 'Tax relief · ${cls.subBucketTitle ?? cls.bucket?.shortTitle ?? "Zakat Rebate"}',
                   style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.textPrimary,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: colors.textPrimary,
                   ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 4),
           if (impact != null) ...[
+            const SizedBox(height: 6),
             Text(
               impact.capStatusSummary,
               style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
-                color: AppColors.success,
+                color: colors.success,
               ),
             ),
             const SizedBox(height: 4),
             Text(
               impact.marginalImpactStatement,
               style: TextStyle(
-                fontSize: 13,
-                color: AppColors.textSecondary,
+                fontSize: 12.5,
+                color: colors.textSecondary,
                 height: 1.35,
               ),
             ),
@@ -710,19 +922,59 @@ class _AddExpenseSheetState extends ConsumerState<AddExpenseSheet> {
               contentPadding: EdgeInsets.zero,
               dense: true,
               controlAffinity: ListTileControlAffinity.leading,
-              activeColor: AppColors.primary,
+              activeColor: colors.primary,
               value: _autoClaimTaxRelief,
-              onChanged: (v) => setState(() => _autoClaimTaxRelief = v ?? true),
+              onChanged: (v) {
+                SoundFx.play(Sfx.select);
+                setState(() => _autoClaimTaxRelief = v ?? true);
+              },
               title: Text(
                 'Include in tax relief',
                 style: TextStyle(
-                  fontSize: 12,
+                  fontSize: 12.5,
                   fontWeight: FontWeight.w600,
-                  color: AppColors.textPrimary,
+                  color: colors.textPrimary,
                 ),
               ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+class _QuickAmountPill extends StatelessWidget {
+  const _QuickAmountPill({required this.label, required this.onTap});
+
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    return PressableScale(
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(20),
+          onTap: onTap,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+            decoration: BoxDecoration(
+              color: colors.glassFill,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: colors.glassBorder),
+            ),
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+                color: colors.primary,
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

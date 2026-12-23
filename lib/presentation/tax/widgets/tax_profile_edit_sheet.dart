@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
-import '../../../core/widgets/save_button.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/feedback/sound_fx.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/money.dart';
+import '../../../core/widgets/form_kit.dart';
+import '../../../core/widgets/glass.dart';
+import '../../../core/widgets/save_button.dart';
 import '../../../data/providers/database_providers.dart';
 import '../../../data/repositories/tax_repository.dart';
 import '../../../domain/engine/lhdn_tax_engine.dart';
@@ -218,349 +221,221 @@ class _TaxProfileEditSheetState extends ConsumerState<TaxProfileEditSheet> {
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
-    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    final text = Theme.of(context).textTheme;
 
-    return DraggableScrollableSheet(
-      initialChildSize: 0.88,
-      minChildSize: 0.5,
-      maxChildSize: 0.95,
-      expand: false,
-      builder: (context, scrollController) {
-        return Container(
-          decoration: BoxDecoration(
-            color: colors.bgSecondary,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-          ),
-          padding: EdgeInsets.fromLTRB(20, 12, 20, 20 + bottomInset),
-          child: Column(
-            children: [
-              Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: colors.borderSubtle,
-                  borderRadius: BorderRadius.circular(2),
-                ),
+    return GlassSheetScaffold(
+      title: 'YA ${widget.initialProfile.assessmentYear} tax profile',
+      subtitle: 'Income adjustments, PCB override & statutory reliefs',
+      leadingIcon: Icons.tune_rounded,
+      trailing: IconButton(
+        tooltip: 'Close',
+        onPressed: () => Navigator.of(context).pop(),
+        icon: const Icon(Icons.close_rounded),
+      ),
+      bottom: SaveButton(label: 'Save tax profile', onPressed: _save),
+      children: [
+        FormSection(
+          title: '1. Annual Income, PCB & Zakat Rebate',
+          caption:
+              'Base salary & statutory EPF/SOCSO/EIS sync automatically from your Plan payslip.',
+          children: [
+            _MoneyField(
+              label: 'Annual Bonuses (RM)',
+              hint: '0.00',
+              controller: _bonusCtrl,
+            ),
+            _MoneyField(
+              label: 'Other Taxable Income (RM)',
+              hint: 'Freelance, commissions, side income',
+              controller: _otherIncomeCtrl,
+            ),
+            SwitchListTile.adaptive(
+              contentPadding: EdgeInsets.zero,
+              title: Text(
+                'Override Annual PCB Paid (Potongan Cukai Bulanan)',
+                style: text.titleMedium?.copyWith(fontSize: 13.5),
               ),
-              const SizedBox(height: 14),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Configure YA ${widget.initialProfile.assessmentYear} Tax & Reliefs',
-                      style: TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w700,
-                        color: colors.textPrimary,
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: Icon(Icons.close, color: colors.textMuted),
-                  ),
-                ],
+              subtitle: Text(
+                'Default from payslip: ${widget.defaultAnnualPcb.formatted}/year',
+                style: text.bodySmall,
               ),
+              value: _useCustomPcb,
+              onChanged: (val) {
+                SoundFx.play(Sfx.select);
+                setState(() => _useCustomPcb = val);
+              },
+            ),
+            if (_useCustomPcb) ...[
               const SizedBox(height: 8),
-              Expanded(
-                child: ListView(
-                  controller: scrollController,
-                  children: [
-                    _SectionHeader(
-                      title: '1. Annual Income, PCB & Zakat Rebate',
-                      subtitle:
-                          'Base salary & statutory EPF/SOCSO/EIS are synced automatically from your Plan payslip.',
-                      colors: colors,
-                    ),
-                    _MoneyField(
-                      label: 'Annual Bonuses (RM)',
-                      hint: '0.00',
-                      controller: _bonusCtrl,
-                      colors: colors,
-                    ),
-                    _MoneyField(
-                      label: 'Other Taxable Income (RM)',
-                      hint: 'Freelance, commissions, side income',
-                      controller: _otherIncomeCtrl,
-                      colors: colors,
-                    ),
-                    SwitchListTile.adaptive(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(
-                        'Override Annual PCB Paid (Potongan Cukai Bulanan)',
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: colors.textPrimary,
-                        ),
-                      ),
-                      subtitle: Text(
-                        'Default from payslip: ${widget.defaultAnnualPcb.formatted}/year',
-                        style: TextStyle(fontSize: 12, color: colors.textMuted),
-                      ),
-                      value: _useCustomPcb,
-                      activeColor: colors.accentPrimary,
-                      onChanged: (val) => setState(() => _useCustomPcb = val),
-                    ),
-                    if (_useCustomPcb)
-                      _MoneyField(
-                        label: 'Total PCB Deducted for the Year (EA Form) (RM)',
-                        hint: '0.00',
-                        controller: _pcbOverrideCtrl,
-                        colors: colors,
-                      ),
-                    _MoneyField(
-                      label: 'Zakat / Fitrah Paid (1:1 Direct Tax Rebate) (RM)',
-                      hint: 'Deducts 100% ringgit-for-ringgit from tax',
-                      controller: _zakatCtrl,
-                      colors: colors,
-                    ),
-                    const SizedBox(height: 16),
-                    _SectionHeader(
-                      title: '2. Insurance, Retirement & SSPN Reliefs',
-                      subtitle:
-                          'Strict statutory caps are automatically enforced by the engine.',
-                      colors: colors,
-                    ),
-                    _MoneyField(
-                      label: 'Voluntary EPF (KWSP i-Saraan / Self Top-Up) (RM)',
-                      hint: 'Shares RM4,000 EPF sub-cap with statutory EPF',
-                      controller: _volEpfCtrl,
-                      colors: colors,
-                    ),
-                    _MoneyField(
-                      label: 'Life Insurance / Family Takaful Premiums (RM)',
-                      hint:
-                          'Up to RM3,000 (+ unutilized EPF up to RM7,000 total)',
-                      controller: _lifeInsCtrl,
-                      colors: colors,
-                    ),
-                    _MoneyField(
-                      label: 'Medical & Education Insurance / Takaful (RM)',
-                      hint: 'Capped at RM4,000',
-                      controller: _medInsCtrl,
-                      colors: colors,
-                    ),
-                    _MoneyField(
-                      label:
-                          'Private Retirement Scheme (PRS) / Deferred Annuity (RM)',
-                      hint: 'Capped at RM3,000',
-                      controller: _prsCtrl,
-                      colors: colors,
-                    ),
-                    _MoneyField(
-                      label:
-                          'SSPN Net Savings (Deposits minus Withdrawals) (RM)',
-                      hint: 'Capped at RM8,000',
-                      controller: _sspnCtrl,
-                      colors: colors,
-                    ),
-                    const SizedBox(height: 16),
-                    _SectionHeader(
-                      title: '3. Self Education & First-Time Homebuyer Loan',
-                      subtitle:
-                          'Education capped at RM7,000 (Upskilling sub-cap RM2,000).',
-                      colors: colors,
-                    ),
-                    _MoneyField(
-                      label:
-                          'Higher Education / Professional Qualifications (RM)',
-                      hint: 'Masters, PhD, or approved courses (up to RM7,000)',
-                      controller: _higherEdCtrl,
-                      colors: colors,
-                    ),
-                    _MoneyField(
-                      label: 'Upskilling & Self-Enhancement Courses (RM)',
-                      hint:
-                          'Sub-capped at RM2,000 within RM7,000 Education pot',
-                      controller: _upskillingCtrl,
-                      colors: colors,
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      'First-Time Homebuyer Housing Loan Interest Tier',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: colors.textSecondary,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    DropdownButtonFormField<HousingLoanTier>(
-                      value: _housingTier,
-                      isExpanded: true,
-                      dropdownColor: colors.bgElevated,
-                      style: TextStyle(color: colors.textPrimary, fontSize: 13),
-                      decoration: InputDecoration(
-                        filled: true,
-                        fillColor: colors.bgPrimary,
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 10,
-                        ),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide: BorderSide(color: colors.borderSubtle),
-                        ),
-                      ),
-                      items:
-                          HousingLoanTier.values
-                              .map(
-                                (t) => DropdownMenuItem(
-                                  value: t,
-                                  child: Text(
-                                    t.label,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                              )
-                              .toList(),
-                      onChanged: (val) {
-                        if (val != null) {
-                          setState(() => _housingTier = val);
-                        }
-                      },
-                    ),
-                    if (_housingTier != HousingLoanTier.none) ...[
-                      const SizedBox(height: 10),
-                      _MoneyField(
-                        label: 'Annual Housing Loan Interest Paid (RM)',
-                        hint: 'Capped at ${_housingTier.annualCap.formatted}',
-                        controller: _housingInterestCtrl,
-                        colors: colors,
-                      ),
-                    ],
-                    const SizedBox(height: 16),
-                    _SectionHeader(
-                      title: '4. Direct Lifestyle, Sports & Medical Totals',
-                      subtitle:
-                          'Optional base totals in addition to itemized receipts logged in the Receipt Classifier.',
-                      colors: colors,
-                    ),
-                    _MoneyField(
-                      label:
-                          'Lifestyle: AI Subscriptions (ChatGPT, Claude, Copilot) (RM)',
-                      hint: 'Shares RM2,500 Gaya Hidup cap',
-                      controller: _aiCtrl,
-                      colors: colors,
-                    ),
-                    _MoneyField(
-                      label: 'Lifestyle: Home Broadband & Mobile Internet (RM)',
-                      hint: 'Shares RM2,500 Gaya Hidup cap',
-                      controller: _internetCtrl,
-                      colors: colors,
-                    ),
-                    _MoneyField(
-                      label: 'Lifestyle: Books, Journals & Magazines (RM)',
-                      hint: 'Shares RM2,500 Gaya Hidup cap',
-                      controller: _booksCtrl,
-                      colors: colors,
-                    ),
-                    _MoneyField(
-                      label: 'Lifestyle: Smartphone, Tablet, PC / Laptop (RM)',
-                      hint: 'Shares RM2,500 Gaya Hidup cap',
-                      controller: _devicesCtrl,
-                      colors: colors,
-                    ),
-                    _MoneyField(
-                      label: 'Lifestyle: Hobby / Self-Improvement Courses (RM)',
-                      hint: 'Shares RM2,500 Gaya Hidup cap',
-                      controller: _coursesCtrl,
-                      colors: colors,
-                    ),
-                    _MoneyField(
-                      label: 'Sports: Equipment (Excludes Shoes/Apparel) (RM)',
-                      hint: 'Shares RM1,000 Sports cap',
-                      controller: _sportsEqCtrl,
-                      colors: colors,
-                    ),
-                    _MoneyField(
-                      label: 'Sports: Gym Membership & Facility Rental (RM)',
-                      hint: 'Shares RM1,000 Sports cap',
-                      controller: _sportsGymCtrl,
-                      colors: colors,
-                    ),
-                    _MoneyField(
-                      label: 'Sports: Competition Registration Fees (RM)',
-                      hint: 'Shares RM1,000 Sports cap',
-                      controller: _sportsCompCtrl,
-                      colors: colors,
-                    ),
-                    _MoneyField(
-                      label: 'Medical: Serious Diseases & Fertility (RM)',
-                      hint: 'Shares RM10,000 Medical cap',
-                      controller: _medSeriousCtrl,
-                      colors: colors,
-                    ),
-                    _MoneyField(
-                      label:
-                          'Medical: Full Checkup / Mental Health / COVID (RM)',
-                      hint: 'Sub-capped at RM1,000',
-                      controller: _medCheckupCtrl,
-                      colors: colors,
-                    ),
-                    _MoneyField(
-                      label: 'Medical: Dental Treatment (RM)',
-                      hint: 'Sub-capped at RM1,000',
-                      controller: _medDentalCtrl,
-                      colors: colors,
-                    ),
-                    _MoneyField(
-                      label: 'Medical: Vaccinations (RM)',
-                      hint: 'Sub-capped at RM1,000',
-                      controller: _medVaccineCtrl,
-                      colors: colors,
-                    ),
-                    const SizedBox(height: 16),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 10),
-              SizedBox(
-                width: double.infinity,
-                child: SaveButton(label: 'Save tax profile', onPressed: _save),
+              _MoneyField(
+                label: 'Total PCB Deducted for the Year (EA Form) (RM)',
+                hint: '0.00',
+                controller: _pcbOverrideCtrl,
               ),
             ],
-          ),
-        );
-      },
-    );
-  }
-}
-
-class _SectionHeader extends StatelessWidget {
-  final String title;
-  final String subtitle;
-  final AppPalette colors;
-
-  const _SectionHeader({
-    required this.title,
-    required this.subtitle,
-    required this.colors,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            title,
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w700,
-              color: colors.accentPrimary,
+            const SizedBox(height: 4),
+            _MoneyField(
+              label: 'Zakat / Fitrah Paid (1:1 Direct Tax Rebate) (RM)',
+              hint: 'Deducts 100% ringgit-for-ringgit from tax',
+              controller: _zakatCtrl,
+              isLast: true,
             ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            subtitle,
-            style: TextStyle(fontSize: 11.5, color: colors.textMuted),
-          ),
-        ],
-      ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        FormSection(
+          title: '2. Insurance, Retirement & SSPN Reliefs',
+          caption:
+              'Strict statutory caps are automatically enforced by the engine.',
+          children: [
+            _MoneyField(
+              label: 'Voluntary EPF (KWSP i-Saraan / Self Top-Up) (RM)',
+              hint: 'Shares RM4,000 EPF sub-cap with statutory EPF',
+              controller: _volEpfCtrl,
+            ),
+            _MoneyField(
+              label: 'Life Insurance / Family Takaful Premiums (RM)',
+              hint: 'Up to RM3,000 (+ unutilized EPF up to RM7,000 total)',
+              controller: _lifeInsCtrl,
+            ),
+            _MoneyField(
+              label: 'Medical & Education Insurance / Takaful (RM)',
+              hint: 'Capped at RM4,000',
+              controller: _medInsCtrl,
+            ),
+            _MoneyField(
+              label: 'Private Retirement Scheme (PRS) / Deferred Annuity (RM)',
+              hint: 'Capped at RM3,000',
+              controller: _prsCtrl,
+            ),
+            _MoneyField(
+              label: 'SSPN Net Savings (Deposits minus Withdrawals) (RM)',
+              hint: 'Capped at RM8,000',
+              controller: _sspnCtrl,
+              isLast: true,
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        FormSection(
+          title: '3. Self Education & First-Time Homebuyer Loan',
+          caption: 'Education capped at RM7,000 (Upskilling sub-cap RM2,000).',
+          children: [
+            _MoneyField(
+              label: 'Higher Education / Professional Qualifications (RM)',
+              hint: 'Masters, PhD, or approved courses (up to RM7,000)',
+              controller: _higherEdCtrl,
+            ),
+            _MoneyField(
+              label: 'Upskilling & Self-Enhancement Courses (RM)',
+              hint: 'Sub-capped at RM2,000 within RM7,000 Education pot',
+              controller: _upskillingCtrl,
+            ),
+            DropdownButtonFormField<HousingLoanTier>(
+              value: _housingTier,
+              isExpanded: true,
+              dropdownColor: colors.surfaceHigh,
+              decoration: const InputDecoration(
+                labelText: 'First-Time Homebuyer Housing Loan Interest Tier',
+              ),
+              items:
+                  HousingLoanTier.values
+                      .map(
+                        (t) => DropdownMenuItem(
+                          value: t,
+                          child: Text(t.label, overflow: TextOverflow.ellipsis),
+                        ),
+                      )
+                      .toList(),
+              onChanged: (val) {
+                if (val != null) {
+                  SoundFx.play(Sfx.select);
+                  setState(() => _housingTier = val);
+                }
+              },
+            ),
+            if (_housingTier != HousingLoanTier.none) ...[
+              const SizedBox(height: 12),
+              _MoneyField(
+                label: 'Annual Housing Loan Interest Paid (RM)',
+                hint: 'Capped at ${_housingTier.annualCap.formatted}',
+                controller: _housingInterestCtrl,
+                isLast: true,
+              ),
+            ],
+          ],
+        ),
+        const SizedBox(height: 16),
+        FormSection(
+          title: '4. Direct Lifestyle, Sports & Medical Totals',
+          caption:
+              'Optional base totals in addition to itemized receipts logged in the Receipt Classifier.',
+          children: [
+            _MoneyField(
+              label:
+                  'Lifestyle: AI Subscriptions (ChatGPT, Claude, Copilot) (RM)',
+              hint: 'Shares RM2,500 Gaya Hidup cap',
+              controller: _aiCtrl,
+            ),
+            _MoneyField(
+              label: 'Lifestyle: Home Broadband & Mobile Internet (RM)',
+              hint: 'Shares RM2,500 Gaya Hidup cap',
+              controller: _internetCtrl,
+            ),
+            _MoneyField(
+              label: 'Lifestyle: Books, Journals & Magazines (RM)',
+              hint: 'Shares RM2,500 Gaya Hidup cap',
+              controller: _booksCtrl,
+            ),
+            _MoneyField(
+              label: 'Lifestyle: Smartphone, Tablet, PC / Laptop (RM)',
+              hint: 'Shares RM2,500 Gaya Hidup cap',
+              controller: _devicesCtrl,
+            ),
+            _MoneyField(
+              label: 'Lifestyle: Hobby / Self-Improvement Courses (RM)',
+              hint: 'Shares RM2,500 Gaya Hidup cap',
+              controller: _coursesCtrl,
+            ),
+            _MoneyField(
+              label: 'Sports: Equipment (Excludes Shoes/Apparel) (RM)',
+              hint: 'Shares RM1,000 Sports cap',
+              controller: _sportsEqCtrl,
+            ),
+            _MoneyField(
+              label: 'Sports: Gym Membership & Facility Rental (RM)',
+              hint: 'Shares RM1,000 Sports cap',
+              controller: _sportsGymCtrl,
+            ),
+            _MoneyField(
+              label: 'Sports: Competition Registration Fees (RM)',
+              hint: 'Shares RM1,000 Sports cap',
+              controller: _sportsCompCtrl,
+            ),
+            _MoneyField(
+              label: 'Medical: Serious Diseases & Fertility (RM)',
+              hint: 'Shares RM10,000 Medical cap',
+              controller: _medSeriousCtrl,
+            ),
+            _MoneyField(
+              label: 'Medical: Full Checkup / Mental Health / COVID (RM)',
+              hint: 'Sub-capped at RM1,000',
+              controller: _medCheckupCtrl,
+            ),
+            _MoneyField(
+              label: 'Medical: Dental Treatment (RM)',
+              hint: 'Sub-capped at RM1,000',
+              controller: _medDentalCtrl,
+            ),
+            _MoneyField(
+              label: 'Medical: Vaccinations (RM)',
+              hint: 'Sub-capped at RM1,000',
+              controller: _medVaccineCtrl,
+              isLast: true,
+            ),
+          ],
+        ),
+      ],
     );
   }
 }
@@ -569,47 +444,26 @@ class _MoneyField extends StatelessWidget {
   final String label;
   final String hint;
   final TextEditingController controller;
-  final AppPalette colors;
+  final bool isLast;
 
   const _MoneyField({
     required this.label,
     required this.hint,
     required this.controller,
-    required this.colors,
+    this.isLast = false,
   });
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
+      padding: EdgeInsets.only(bottom: isLast ? 0 : 12),
       child: TextField(
         controller: controller,
         keyboardType: const TextInputType.numberWithOptions(decimal: true),
-        style: TextStyle(color: colors.textPrimary, fontSize: 13.5),
         decoration: InputDecoration(
           labelText: label,
           hintText: hint,
-          labelStyle: TextStyle(color: colors.textSecondary, fontSize: 12.5),
-          hintStyle: TextStyle(color: colors.textMuted, fontSize: 12),
           prefixText: 'RM ',
-          prefixStyle: TextStyle(
-            color: colors.textPrimary,
-            fontWeight: FontWeight.w600,
-          ),
-          filled: true,
-          fillColor: colors.bgPrimary,
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 12,
-            vertical: 10,
-          ),
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide: BorderSide(color: colors.borderSubtle),
-          ),
-          enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide: BorderSide(color: colors.borderSubtle),
-          ),
         ),
       ),
     );

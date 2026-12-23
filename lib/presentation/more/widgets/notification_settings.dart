@@ -2,7 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../../core/feedback/sound_fx.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/text_clean.dart';
+import '../../../core/widgets/form_kit.dart';
+import '../../../core/widgets/glass.dart';
 import '../../../core/widgets/ledger.dart';
 import '../../../core/widgets/surface_card.dart';
 import '../../../data/providers/automation_providers.dart';
@@ -72,6 +76,7 @@ class _NotificationSettingsState extends ConsumerState<NotificationSettings>
   }
 
   Future<void> _openSettings({bool battery = false}) async {
+    SoundFx.play(Sfx.tap);
     final service = ref.read(notificationCaptureServiceProvider);
     final opened =
         battery
@@ -82,6 +87,7 @@ class _NotificationSettingsState extends ConsumerState<NotificationSettings>
 
   Future<void> _toggle(bool enabled) async {
     if (_busy) return;
+    SoundFx.play(Sfx.select);
     setState(() => _busy = true);
     final service = ref.read(notificationCaptureServiceProvider);
     await service.setCaptureEnabled(enabled);
@@ -90,6 +96,7 @@ class _NotificationSettingsState extends ConsumerState<NotificationSettings>
     if (!mounted) return;
     setState(() => _busy = false);
     if (_enabled != enabled) {
+      SoundFx.play(Sfx.error);
       _message('Couldn’t update detection. Try again.');
     } else if (enabled && !_granted) {
       await _openSettings();
@@ -98,31 +105,47 @@ class _NotificationSettingsState extends ConsumerState<NotificationSettings>
 
   Future<void> _simulate() async {
     if (_busy) return;
-    final sample = await showModalBottomSheet<_Sample>(
-      context: context,
-      useSafeArea: true,
-      isScrollControlled: true,
+    final sample = await showGlassSheet<_Sample>(
+      context,
       builder:
-          (context) => SafeArea(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const LedgerHeading('Test notification detector'),
-                  const Text(
+          (context) => GlassSheetScaffold(
+            title: 'Test notification detector',
+            subtitle: 'Try a sample Malaysian bank or e-wallet alert',
+            leadingIcon: Icons.notifications_active_outlined,
+            trailing: IconButton(
+              tooltip: 'Close',
+              onPressed: () => Navigator.pop(context),
+              icon: const Icon(Icons.close_rounded),
+            ),
+            children: [
+              const InlineNote(
+                text:
                     'Confirming a sample records it in your ledger. Choose Ignore to dismiss it.',
-                  ),
-                  for (final sample in _samples)
+              ),
+              const SizedBox(height: 14),
+              FormSection(
+                title: 'Sample alerts',
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 4,
+                ),
+                children: [
+                  for (final (i, sample) in _samples.indexed) ...[
                     ListTile(
                       contentPadding: EdgeInsets.zero,
                       title: Text(sample.label),
                       subtitle: Text(sample.text),
-                      onTap: () => Navigator.pop(context, sample),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: () {
+                        SoundFx.play(Sfx.select);
+                        Navigator.pop(context, sample);
+                      },
                     ),
+                    if (i < _samples.length - 1) const Divider(),
+                  ],
                 ],
               ),
-            ),
+            ],
           ),
     );
     if (!mounted || sample == null) return;
@@ -159,6 +182,7 @@ class _NotificationSettingsState extends ConsumerState<NotificationSettings>
       }
       await PendingTriageSheet.show(context);
     } catch (_) {
+      SoundFx.play(Sfx.error);
       _message('Couldn’t load the sample. Try again.');
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -170,12 +194,12 @@ class _NotificationSettingsState extends ConsumerState<NotificationSettings>
     final service = ref.watch(notificationCaptureServiceProvider);
     if (!service.isSupportedPlatform) {
       return SurfaceCard(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const Padding(
-              padding: EdgeInsets.symmetric(vertical: 8),
+              padding: EdgeInsets.symmetric(vertical: 6),
               child: Text(
                 'Notification access is available only on Android. Live currency conversion, frequent presets and smart categories work on this device.',
               ),
@@ -201,7 +225,7 @@ class _NotificationSettingsState extends ConsumerState<NotificationSettings>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SwitchListTile(
+          SwitchListTile.adaptive(
             contentPadding: EdgeInsets.zero,
             title: const Text('Detect bank & e-wallet notifications'),
             subtitle: const Text(
@@ -250,10 +274,8 @@ class _NotificationSettingsState extends ConsumerState<NotificationSettings>
             'Learned merchant rules',
             rules.hasError ? 'Retry' : '${rules.value?.length ?? 0} saved',
             onTap:
-                () => showModalBottomSheet<void>(
-                  context: context,
-                  isScrollControlled: true,
-                  useSafeArea: true,
+                () => showGlassSheet<void>(
+                  context,
                   builder: (_) => const _MerchantRulesSheet(),
                 ),
           ),
@@ -276,12 +298,7 @@ class _NotificationSettingsState extends ConsumerState<NotificationSettings>
   }
 
   void _showRatesSheet(BuildContext context) {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (_) => const _LiveRatesSheet(),
-    );
+    showGlassSheet<void>(context, builder: (_) => const _LiveRatesSheet());
   }
 }
 
@@ -320,64 +337,75 @@ class _LiveRatesSheetState extends ConsumerState<_LiveRatesSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
     final colors = AppColors.of(context);
     final codes =
         CurrencyCatalog.quickCodes
             .where((c) => c != CurrencyCatalog.baseCurrency)
             .toList();
 
-    return SafeArea(
-      child: ListView(
-        shrinkWrap: true,
-        padding: const EdgeInsets.all(16),
+    final availableCodes = [
+      if (_snapshot != null)
+        for (final code in codes)
+          if (_snapshot!.myrPerUnit.containsKey(code)) code,
+    ];
+
+    return GlassSheetScaffold(
+      title: 'Live MYR rates',
+      subtitle:
+          _snapshot != null
+              ? '${_snapshot!.provider} · Updated ${DateFormat('d MMM yyyy').format(_snapshot!.rateUpdatedAt)}'
+              : 'Reference exchange rates',
+      leadingIcon: Icons.currency_exchange_rounded,
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          LedgerHeading(
-            'Live MYR rates',
-            action: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                IconButton(
-                  tooltip: 'Refresh rates',
-                  onPressed: _loading ? null : () => _load(forceRefresh: true),
-                  icon: const Icon(Icons.refresh),
-                ),
-                IconButton(
-                  tooltip: 'Close',
-                  onPressed: () => Navigator.pop(context),
-                  icon: const Icon(Icons.close),
-                ),
-              ],
-            ),
+          IconButton(
+            tooltip: 'Refresh rates',
+            onPressed:
+                _loading
+                    ? null
+                    : () {
+                      SoundFx.play(Sfx.tap);
+                      _load(forceRefresh: true);
+                    },
+            icon: const Icon(Icons.refresh_rounded),
           ),
-          if (_loading) const LinearProgressIndicator(),
-          if (_snapshot != null)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Text(
-                '${_snapshot!.provider} · Updated ${DateFormat('d MMM yyyy').format(_snapshot!.rateUpdatedAt)}',
-                style: text.bodySmall,
-              ),
-            ),
-          if (_failed && _snapshot == null)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              child: Text(
-                'Couldn’t reach the live currency API. Check your internet connection and tap refresh.',
-                style: TextStyle(color: colors.warning),
-              ),
-            ),
-          if (_snapshot != null)
-            for (final code in codes)
-              if (_snapshot!.myrPerUnit[code] case final rate?) ...[
-                LedgerRow(
-                  '$code · ${CurrencyCatalog.info(code).name}',
-                  CurrencyCatalog.formatRate(code, rate),
-                ),
-                const Divider(),
-              ],
+          IconButton(
+            tooltip: 'Close',
+            onPressed: () => Navigator.pop(context),
+            icon: const Icon(Icons.close_rounded),
+          ),
         ],
       ),
+      children: [
+        if (_loading) ...[
+          const LinearProgressIndicator(),
+          const SizedBox(height: 12),
+        ],
+        if (_failed && _snapshot == null)
+          InlineNote(
+            icon: Icons.cloud_off_rounded,
+            color: colors.warning,
+            text:
+                'Couldn’t reach the live currency API. Check your internet connection and tap refresh.',
+          ),
+        if (_snapshot != null && availableCodes.isNotEmpty)
+          FormSection(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            children: [
+              for (final (i, code) in availableCodes.indexed) ...[
+                LedgerRow(
+                  '$code · ${CurrencyCatalog.info(code).name}',
+                  CurrencyCatalog.formatRate(
+                    code,
+                    _snapshot!.myrPerUnit[code]!,
+                  ),
+                ),
+                if (i < availableCodes.length - 1) const Divider(),
+              ],
+            ],
+          ),
+      ],
     );
   }
 }
@@ -389,69 +417,81 @@ class _MerchantRulesSheet extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final categories = ref.watch(categoriesStreamProvider).value ?? [];
     final names = {
-      for (final category in categories) category.id: category.name,
+      for (final category in categories) category.id: cleanLabel(category.name),
     };
-    return SafeArea(
-      child: ListView(
-        shrinkWrap: true,
-        padding: const EdgeInsets.all(16),
-        children: [
-          LedgerHeading(
-            'Learned merchant rules',
-            action: IconButton(
-              tooltip: 'Close',
-              onPressed: () => Navigator.pop(context),
-              icon: const Icon(Icons.close),
-            ),
-          ),
-          ...ref
-              .watch(merchantRulesStreamProvider)
-              .when<List<Widget>>(
-                loading: () => [const LinearProgressIndicator()],
-                error:
-                    (_, __) => [
-                      TextButton(
-                        onPressed:
-                            () => ref.invalidate(merchantRulesStreamProvider),
-                        child: const Text('Retry loading rules'),
-                      ),
-                    ],
-                data:
-                    (rules) => [
-                      if (rules.isEmpty) const Text('No saved merchants yet.'),
-                      for (final rule in rules)
-                        ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          title: Text(rule.displayLabel),
-                          subtitle: Text(
-                            names[rule.categoryId] ?? rule.categoryId,
-                          ),
-                          trailing: IconButton(
-                            tooltip: 'Delete rule for ${rule.displayLabel}',
-                            icon: const Icon(Icons.delete_outline),
-                            onPressed: () async {
-                              try {
-                                await ref
-                                    .read(pendingTransactionRepositoryProvider)
-                                    .deleteMerchantRule(rule.merchantKey);
-                              } catch (_) {
-                                if (context.mounted) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                      content: Text(
-                                        'Couldn’t delete this rule.',
-                                      ),
-                                    ),
-                                  );
-                                }
-                              }
-                            },
-                          ),
-                        ),
-                    ],
-              ),
-        ],
+    return GlassSheetScaffold(
+      title: 'Learned merchant rules',
+      subtitle: 'Auto-assigned categories from your past confirmations',
+      leadingIcon: Icons.auto_fix_high_rounded,
+      trailing: IconButton(
+        tooltip: 'Close',
+        onPressed: () => Navigator.pop(context),
+        icon: const Icon(Icons.close_rounded),
       ),
+      children: ref
+          .watch(merchantRulesStreamProvider)
+          .when<List<Widget>>(
+            loading: () => const [LinearProgressIndicator()],
+            error:
+                (_, __) => [
+                  TextButton.icon(
+                    onPressed: () => ref.invalidate(merchantRulesStreamProvider),
+                    icon: const Icon(Icons.refresh_rounded),
+                    label: const Text('Retry loading rules'),
+                  ),
+                ],
+            data:
+                (rules) => [
+                  if (rules.isEmpty)
+                    const InlineNote(text: 'No saved merchants yet.')
+                  else
+                    FormSection(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 4,
+                      ),
+                      children: [
+                        for (final (i, rule) in rules.indexed) ...[
+                          ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            title: Text(cleanLabel(rule.displayLabel)),
+                            subtitle: Text(
+                              names[rule.categoryId] ??
+                                  cleanLabel(rule.categoryId),
+                            ),
+                            trailing: IconButton(
+                              tooltip:
+                                  'Delete rule for ${cleanLabel(rule.displayLabel)}',
+                              icon: const Icon(Icons.delete_outline_rounded),
+                              onPressed: () async {
+                                try {
+                                  await ref
+                                      .read(
+                                        pendingTransactionRepositoryProvider,
+                                      )
+                                      .deleteMerchantRule(rule.merchantKey);
+                                  SoundFx.play(Sfx.delete);
+                                } catch (_) {
+                                  SoundFx.play(Sfx.error);
+                                  if (context.mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      const SnackBar(
+                                        content: Text(
+                                          'Couldn’t delete this rule.',
+                                        ),
+                                      ),
+                                    );
+                                  }
+                                }
+                              },
+                            ),
+                          ),
+                          if (i < rules.length - 1) const Divider(),
+                        ],
+                      ],
+                    ),
+                ],
+          ),
     );
   }
 }

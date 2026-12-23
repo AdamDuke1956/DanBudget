@@ -1,11 +1,18 @@
 import 'package:flutter/material.dart';
-import '../../../core/widgets/save_button.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/feedback/sound_fx.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/app_icons.dart';
+import '../../../core/utils/commitment_labels.dart';
 import '../../../core/utils/money.dart';
+import '../../../core/widgets/form_kit.dart';
+import '../../../core/widgets/glass.dart';
+import '../../../core/widgets/save_button.dart';
 import '../../../data/local/app_database.dart';
+import '../../../data/models/cycle_budget.dart';
 import '../../../data/providers/database_providers.dart';
+import '../../../domain/engine/pay_cycle.dart';
 import 'add_spaylater_sheet.dart';
 
 class AddCommitmentSheet extends ConsumerStatefulWidget {
@@ -16,24 +23,15 @@ class AddCommitmentSheet extends ConsumerStatefulWidget {
   bool get isEditing => existingCommitment != null;
 
   static Future<void> show(BuildContext context) {
-    return showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
-      builder: (_) => const AddCommitmentSheet(),
-    );
+    return showGlassSheet(context, builder: (_) => const AddCommitmentSheet());
   }
 
   static Future<void> edit(
     BuildContext context,
     CommitmentsTableData commitment,
   ) {
-    return showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
+    return showGlassSheet(
+      context,
       builder: (_) => AddCommitmentSheet(existingCommitment: commitment),
     );
   }
@@ -47,40 +45,54 @@ class _AddCommitmentSheetState extends ConsumerState<AddCommitmentSheet> {
   final _totalAmountController = TextEditingController();
   final _remainingAmountController = TextEditingController();
   final _monthlyPaymentController = TextEditingController();
-  final _tenureMonthsController = TextEditingController(text: '12');
-  final _remainingTenureMonthsController = TextEditingController(text: '12');
-  final _dueDayController = TextEditingController(text: '10');
 
   String _selectedType = 'other';
+  int _tenureMonths = 12;
+  int _remainingTenureMonths = 12;
+  int _dueDay = 10;
+  bool _startsLater = false;
+  late DateTime _firstDueDate;
+
+  String? _titleError;
+  String? _monthlyError;
 
   static const _commitmentTypes = [
-    {'type': 'bill', 'label': 'Recurring bill'},
-    {'type': 'other', 'label': 'Other loan'},
-    {'type': 'spaylater', 'label': 'SPayLater'},
-    {'type': 'ptptn', 'label': 'PTPTN'},
-    {'type': 'mara', 'label': 'Pinjaman MARA'},
-    {'type': 'car_loan', 'label': 'Car Loan'},
-    {'type': 'sloan', 'label': 'Shopee SLoan'},
-    {'type': 'credit_card', 'label': 'Credit Card'},
-    {'type': 'personal_loan', 'label': 'Personal Loan'},
+    ('bill', 'Recurring bill'),
+    ('other', 'Other loan'),
+    ('spaylater', 'SPayLater'),
+    ('ptptn', 'PTPTN'),
+    ('mara', 'MARA'),
+    ('car_loan', 'Car Loan'),
+    ('sloan', 'SLoan'),
+    ('credit_card', 'Credit Card'),
+    ('personal_loan', 'Personal'),
   ];
 
   @override
   void initState() {
     super.initState();
+    final now = DateTime.now();
+    _firstDueDate = PayCycle.dayInMonth(now.year, now.month + 1, _dueDay);
+
     if (widget.existingCommitment != null) {
       final c = widget.existingCommitment!;
-      _titleController.text = c.title;
+      _titleController.text = CommitmentLabels.display(c);
       _selectedType = c.type;
       _totalAmountController.text = (c.totalAmountSen / 100).toStringAsFixed(2);
       _remainingAmountController.text = (c.remainingAmountSen / 100)
           .toStringAsFixed(2);
       _monthlyPaymentController.text = (c.monthlyPaymentSen / 100)
           .toStringAsFixed(2);
-      _tenureMonthsController.text = c.totalTenureMonths.toString();
-      _remainingTenureMonthsController.text =
-          c.remainingTenureMonths.toString();
-      _dueDayController.text = c.dueDayOfMonth.toString();
+      _tenureMonths = c.totalTenureMonths.clamp(1, 360);
+      _remainingTenureMonths = c.remainingTenureMonths.clamp(1, 360);
+      _dueDay = c.dueDayOfMonth.clamp(1, 31);
+      if (c.firstDueDate != null) {
+        _startsLater = true;
+        final l = c.firstDueDate!.toLocal();
+        _firstDueDate = PayCycle.dayInMonth(l.year, l.month, _dueDay);
+      } else {
+        _firstDueDate = PayCycle.dayInMonth(now.year, now.month + 1, _dueDay);
+      }
     }
   }
 
@@ -90,60 +102,50 @@ class _AddCommitmentSheetState extends ConsumerState<AddCommitmentSheet> {
     _totalAmountController.dispose();
     _remainingAmountController.dispose();
     _monthlyPaymentController.dispose();
-    _tenureMonthsController.dispose();
-    _remainingTenureMonthsController.dispose();
-    _dueDayController.dispose();
     super.dispose();
+  }
+
+  bool _validate() {
+    final title = _titleController.text.trim();
+    final monthly = Money.tryParse(_monthlyPaymentController.text);
+    setState(() {
+      _titleError = title.isEmpty ? 'Enter a commitment name' : null;
+      _monthlyError =
+          monthly == null || monthly.sen <= 0
+              ? 'Enter a valid monthly amount'
+              : null;
+    });
+    return _titleError == null && _monthlyError == null;
   }
 
   Future<void> _saveCommitment() async {
     final title = _titleController.text.trim();
-    if (title.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please enter a commitment name')),
-      );
-      return;
-    }
+    final monthlyMoney = Money.tryParse(_monthlyPaymentController.text)!;
+    final totalMoney = Money.tryParse(_totalAmountController.text);
+    final remainingMoney = Money.tryParse(_remainingAmountController.text);
 
-    final totalRinggit =
-        double.tryParse(_totalAmountController.text.trim()) ?? 0;
-    final monthlyRinggit =
-        double.tryParse(_monthlyPaymentController.text.trim()) ?? 0;
-
-    final bill = _selectedType == "bill";
-    if (!monthlyRinggit.isFinite || monthlyRinggit <= 0) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please enter a valid monthly installment amount'),
-        ),
-      );
-      return;
-    }
-
+    final bill = _selectedType == 'bill';
+    final monthlySen = monthlyMoney.sen;
     final totalSen =
-        totalRinggit > 0
-            ? Money.fromRinggit(totalRinggit).sen
-            : Money.fromRinggit(monthlyRinggit * 12).sen;
-    final monthlySen = Money.fromRinggit(monthlyRinggit).sen;
-    final tenureMonths =
-        int.tryParse(_tenureMonthsController.text.trim()) ?? 12;
-    final remainingTenure =
-        int.tryParse(_remainingTenureMonthsController.text.trim()) ??
-        tenureMonths;
-    final dueDay = (int.tryParse(_dueDayController.text.trim()) ?? 10).clamp(
-      1,
-      31,
-    );
+        (totalMoney != null && totalMoney.sen > 0)
+            ? totalMoney.sen
+            : monthlySen * _tenureMonths;
 
-    final remainingRinggit = double.tryParse(
-      _remainingAmountController.text.trim(),
-    );
     final remainingSen =
-        (remainingRinggit != null && remainingRinggit >= 0)
-            ? Money.fromRinggit(remainingRinggit).sen
+        (remainingMoney != null && remainingMoney.sen >= 0)
+            ? remainingMoney.sen
             : (widget.isEditing
                 ? widget.existingCommitment!.remainingAmountSen
                 : totalSen);
+
+    final firstDueToSave =
+        _startsLater
+            ? PayCycle.dayInMonth(
+              _firstDueDate.year,
+              _firstDueDate.month,
+              _dueDay,
+            )
+            : null;
 
     if (widget.isEditing && bill && widget.existingCommitment!.type != 'bill') {
       final accepted = await showDialog<bool>(
@@ -180,10 +182,11 @@ class _AddCommitmentSheetState extends ConsumerState<AddCommitmentSheet> {
             totalAmountSen: bill ? 0 : totalSen,
             monthlyPaymentSen: monthlySen,
             remainingAmountSen: bill ? 0 : remainingSen,
-            totalTenureMonths: tenureMonths,
-            remainingTenureMonths: remainingTenure,
-            dueDayOfMonth: dueDay,
-            isActive: bill || (remainingSen > 0 && remainingTenure > 0),
+            totalTenureMonths: _tenureMonths,
+            remainingTenureMonths: _remainingTenureMonths,
+            dueDayOfMonth: _dueDay,
+            firstDueDate: firstDueToSave,
+            isActive: bill || (remainingSen > 0 && _remainingTenureMonths > 0),
           );
     } else {
       await ref
@@ -194,9 +197,10 @@ class _AddCommitmentSheetState extends ConsumerState<AddCommitmentSheet> {
             totalAmountSen: bill ? 0 : totalSen,
             monthlyPaymentSen: monthlySen,
             remainingAmountSen: bill ? 0 : totalSen,
-            totalTenureMonths: tenureMonths,
-            remainingTenureMonths: tenureMonths,
-            dueDayOfMonth: dueDay,
+            totalTenureMonths: _tenureMonths,
+            remainingTenureMonths: _tenureMonths,
+            dueDayOfMonth: _dueDay,
+            firstDueDate: firstDueToSave,
           );
     }
 
@@ -204,12 +208,10 @@ class _AddCommitmentSheetState extends ConsumerState<AddCommitmentSheet> {
       Navigator.of(context).pop();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          backgroundColor: AppColors.surfaceHigh,
           content: Text(
             widget.isEditing
-                ? 'Updated $title (RM ${monthlyRinggit.toStringAsFixed(2)}/mo)'
-                : 'Added $title (RM ${monthlyRinggit.toStringAsFixed(2)}/mo)',
-            style: TextStyle(color: AppColors.textPrimary),
+                ? 'Updated $title (${monthlyMoney.formatted}/mo)'
+                : 'Added $title (${monthlyMoney.formatted}/mo)',
           ),
         ),
       );
@@ -218,379 +220,402 @@ class _AddCommitmentSheetState extends ConsumerState<AddCommitmentSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    final colors = AppColors.of(context);
+    final text = Theme.of(context).textTheme;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final bill = _selectedType == 'bill';
+    final now = DateTime.now();
+    final previewStart =
+        _startsLater
+            ? PayCycle.dayInMonth(
+              _firstDueDate.year,
+              _firstDueDate.month,
+              _dueDay,
+            )
+            : CommitmentSchedule.firstSpayLaterDue(
+              DateTime(now.year, now.month, now.day).subtract(
+                const Duration(days: 1),
+              ),
+              _dueDay,
+            );
+    final previewDates = CommitmentSchedule.schedule(
+      previewStart,
+      _dueDay,
+      3,
+    );
 
-    return Container(
-      padding: EdgeInsets.only(
-        left: 20,
-        right: 20,
-        top: 20,
-        bottom: 24 + bottomInset,
+    return GlassSheetScaffold(
+      title:
+          widget.isEditing
+              ? 'Edit commitment'
+              : 'Add commitment',
+      subtitle: 'Loans, bills, and fixed monthly obligations',
+      leadingIcon: AppIcons.getCommitmentIcon(_selectedType),
+      bottom: SaveButton(
+        label: widget.isEditing ? 'Save changes' : 'Save commitment',
+        onValidate: _validate,
+        onPressed: _saveCommitment,
       ),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        FormSection(
+          title: 'Type',
+          padding: const EdgeInsets.all(12),
           children: [
-            Center(
-              child: Container(
-                width: 44,
-                height: 5,
-                decoration: BoxDecoration(
-                  color: AppColors.outline,
-                  borderRadius: BorderRadius.circular(10),
-                ),
+            GridView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: _commitmentTypes.length,
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 3,
+                mainAxisSpacing: 8,
+                crossAxisSpacing: 8,
+                childAspectRatio: 1.25,
               ),
-            ),
-            const SizedBox(height: 16),
-
-            Text(
-              widget.isEditing
-                  ? 'Edit Commitment'
-                  : 'Add Commitment / Installment',
-              style: TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
-                color: AppColors.textPrimary,
-              ),
-            ),
-            const SizedBox(height: 14),
-
-            SizedBox(
-              height: 44,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                itemCount: _commitmentTypes.length,
-                separatorBuilder: (_, __) => const SizedBox(width: 8),
-                itemBuilder: (context, i) {
-                  final t = _commitmentTypes[i];
-                  final isSelected = t['type'] == _selectedType;
-                  final typeIcon = AppIcons.getCommitmentIcon(t['type']!);
-                  return ChoiceChip(
-                    avatar: Icon(
-                      typeIcon,
-                      size: 15,
-                      color:
-                          isSelected
-                              ? AppColors.accent
-                              : AppColors.textSecondary,
-                    ),
-                    label: Text(t['label']!),
-                    selected: isSelected,
-                    selectedColor: AppColors.accent.withValues(alpha: 0.22),
-                    backgroundColor: AppColors.surfaceHigh,
-                    labelStyle: TextStyle(
-                      color:
-                          isSelected
-                              ? AppColors.textPrimary
-                              : AppColors.textSecondary,
-                      fontWeight:
-                          isSelected ? FontWeight.bold : FontWeight.normal,
-                    ),
-                    side: BorderSide(
-                      color: isSelected ? AppColors.accent : AppColors.outline,
-                    ),
-                    onSelected: (_) {
+              itemBuilder: (context, index) {
+                final (typeKey, label) = _commitmentTypes[index];
+                final isSelected = typeKey == _selectedType;
+                return PressableScale(
+                  onTap: () {
+                    if (!isSelected) {
+                      SoundFx.play(Sfx.select);
                       setState(() {
-                        _selectedType = t['type']!;
+                        _selectedType = typeKey;
                         if (_titleController.text.isEmpty) {
-                          _titleController.text = t['label']!;
+                          _titleController.text = label;
                         }
                       });
-                    },
-                  );
-                },
-              ),
-            ),
-            const SizedBox(height: 14),
-
-            if (_selectedType == 'spaylater')
-              Container(
-                margin: const EdgeInsets.only(bottom: 14),
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFEE4D2D).withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                    color: const Color(0xFFEE4D2D).withValues(alpha: 0.35),
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(
-                      Icons.tips_and_updates_outlined,
-                      size: 20,
-                      color: Color(0xFFEE4D2D),
+                    }
+                  },
+                  borderRadius: BorderRadius.circular(16),
+                  child: AnimatedContainer(
+                    duration:
+                        reduceMotion
+                            ? Duration.zero
+                            : const Duration(milliseconds: 180),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 8,
                     ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                    decoration: BoxDecoration(
+                      color:
+                          isSelected
+                              ? colors.primary.withValues(alpha: 0.16)
+                              : colors.glassFill,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: isSelected ? colors.primary : colors.glassBorder,
+                        width: isSelected ? 1.4 : 1.0,
+                      ),
+                    ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          AppIcons.getCommitmentIcon(typeKey),
+                          size: 20,
+                          color:
+                              isSelected
+                                  ? colors.primary
+                                  : colors.textSecondary,
+                        ),
+                        const SizedBox(height: 5),
+                        Text(
+                          label,
+                          textAlign: TextAlign.center,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight:
+                                isSelected ? FontWeight.w700 : FontWeight.w500,
+                            color:
+                                isSelected
+                                    ? colors.primary
+                                    : colors.textPrimary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+          ],
+        ),
+        AnimatedSize(
+          duration:
+              reduceMotion ? Duration.zero : const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+          child:
+              _selectedType == 'spaylater'
+                  ? Padding(
+                    padding: const EdgeInsets.only(top: 14),
+                    child: GlassPanel(
+                      radius: 18,
+                      padding: const EdgeInsets.all(14),
+                      tint: colors.warning.withValues(alpha: 0.12),
+                      borderColor: colors.warning.withValues(alpha: 0.35),
+                      child: Row(
                         children: [
-                          Text(
-                            'Tracking individual Shopee items?',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.bold,
-                              color: AppColors.textPrimary,
+                          Icon(
+                            Icons.tips_and_updates_outlined,
+                            size: 20,
+                            color: colors.warning,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Use SPayLater tracker',
+                                  style: text.titleMedium?.copyWith(
+                                    fontSize: 13.5,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  'Handles statement cutoffs, first payment dates, and Shopee fees automatically.',
+                                  style: text.bodySmall?.copyWith(fontSize: 12),
+                                ),
+                              ],
                             ),
                           ),
-                          SizedBox(height: 2),
-                          Text(
-                            'Use the SPayLater tracker to calculate months left, Shopee fees & allowance impact.',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: AppColors.textSecondary,
+                          const SizedBox(width: 8),
+                          FilledButton(
+                            onPressed: () {
+                              Navigator.of(context).pop();
+                              AddSpayLaterSheet.show(context);
+                            },
+                            style: FilledButton.styleFrom(
+                              minimumSize: const Size(64, 36),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                              ),
                             ),
+                            child: const Text('Open'),
                           ),
                         ],
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    TextButton(
-                      onPressed: () {
-                        Navigator.of(context).pop();
-                        AddSpayLaterSheet.show(context);
-                      },
-                      style: TextButton.styleFrom(
-                        backgroundColor: const Color(
-                          0xFFEE4D2D,
-                        ).withValues(alpha: 0.25),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 6,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                      ),
-                      child: Text(
-                        'Open',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.accent,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-
+                  )
+                  : const SizedBox.shrink(),
+        ),
+        const SizedBox(height: 16),
+        AmountHeroField(
+          controller: _monthlyPaymentController,
+          label: bill ? 'Monthly bill amount' : 'Monthly instalment',
+          errorText: _monthlyError,
+          onChanged: (_) {
+            if (_monthlyError != null) setState(() => _monthlyError = null);
+          },
+        ),
+        const SizedBox(height: 16),
+        FormSection(
+          title: 'Details',
+          children: [
             TextField(
               controller: _titleController,
-              style: TextStyle(color: AppColors.textPrimary),
-              decoration: _inputDecoration(
-                hint: 'e.g. iPhone 15 SPayLater, Myvi Hire Purchase',
-                label: 'Commitment Name',
-                icon: Icons.label_rounded,
-              ),
-            ),
-            const SizedBox(height: 12),
-
-            TextField(
-              controller: _monthlyPaymentController,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              style: TextStyle(color: AppColors.textPrimary),
-              decoration: _inputDecoration(
-                hint: 'e.g. 250.00',
-                label: 'Monthly Installment (RM)',
-                icon: Icons.payments_rounded,
-                prefixText: 'RM ',
-              ),
-            ),
-            const SizedBox(height: 12),
-
-            if (_selectedType != 'bill') ...[
-              TextField(
-                controller: _totalAmountController,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                style: TextStyle(color: AppColors.textPrimary),
-                decoration: _inputDecoration(
-                  hint: 'e.g. 3000.00',
-                  label: 'Total Loan / Original Principal (RM)',
-                  icon: Icons.account_balance_rounded,
-                  prefixText: 'RM ',
+              textCapitalization: TextCapitalization.words,
+              onChanged: (_) {
+                if (_titleError != null) setState(() => _titleError = null);
+              },
+              decoration: InputDecoration(
+                labelText: 'Commitment name',
+                hintText: 'e.g. Myvi Hire Purchase, PTPTN, Wi-Fi Bill',
+                errorText: _titleError,
+                prefixIcon: Icon(
+                  Icons.label_outline_rounded,
+                  size: 20,
+                  color: colors.primary,
                 ),
               ),
-              const SizedBox(height: 12),
-
-              if (widget.isEditing) ...[
-                TextField(
-                  controller: _remainingAmountController,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  style: TextStyle(color: AppColors.textPrimary),
-                  decoration: _inputDecoration(
-                    hint: 'e.g. 1500.00',
-                    label: 'Current Remaining Balance (RM)',
-                    icon: Icons.price_change_rounded,
-                    prefixText: 'RM ',
-                  ),
-                ),
-                const SizedBox(height: 12),
-              ],
-
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _tenureMonthsController,
-                      keyboardType: TextInputType.number,
-                      style: TextStyle(color: AppColors.textPrimary),
-                      decoration: _inputDecoration(
-                        hint: '12',
-                        label: 'Total Tenure (Mo)',
-                        icon: Icons.timelapse_rounded,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  if (widget.isEditing)
-                    Expanded(
-                      child: TextField(
-                        controller: _remainingTenureMonthsController,
-                        keyboardType: TextInputType.number,
-                        style: TextStyle(color: AppColors.textPrimary),
-                        decoration: _inputDecoration(
-                          hint: '6',
-                          label: 'Months Left',
-                          icon: Icons.hourglass_bottom_rounded,
-                        ),
-                      ),
-                    )
-                  else
-                    Expanded(
-                      child: TextField(
-                        controller: _dueDayController,
-                        keyboardType: TextInputType.number,
-                        style: TextStyle(color: AppColors.textPrimary),
-                        decoration: _inputDecoration(
-                          hint: '10',
-                          label: 'Due Day (1-28)',
-                          icon: Icons.event_rounded,
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ],
-            if (widget.isEditing || _selectedType == 'bill') ...[
-              const SizedBox(height: 12),
-              TextField(
-                controller: _dueDayController,
-                keyboardType: TextInputType.number,
-                style: TextStyle(color: AppColors.textPrimary),
-                decoration: _inputDecoration(
-                  hint: '10',
-                  label: 'Due Day of Month (1-31)',
-                  icon: Icons.event_rounded,
-                ),
-              ),
-            ],
-            if (_selectedType == 'spaylater') ...[
-              const SizedBox(height: 10),
-              Text(
-                'Shopee Bill Cycles:',
-                style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
-              ),
-              const SizedBox(height: 4),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  ActionChip(
-                    label: const Text(
-                      'Bill: 1st ➜ Due: 10th',
-                      style: TextStyle(fontSize: 11),
-                    ),
-                    backgroundColor: AppColors.surfaceHigh,
-                    onPressed:
-                        () => setState(() => _dueDayController.text = '10'),
-                  ),
-                  ActionChip(
-                    label: const Text(
-                      'Bill: 11th ➜ Due: 20th',
-                      style: TextStyle(fontSize: 11),
-                    ),
-                    backgroundColor: AppColors.surfaceHigh,
-                    onPressed:
-                        () => setState(() => _dueDayController.text = '20'),
-                  ),
-                  ActionChip(
-                    label: const Text(
-                      'Bill: 21st ➜ Due: 1st',
-                      style: TextStyle(fontSize: 11),
-                    ),
-                    backgroundColor: AppColors.surfaceHigh,
-                    onPressed:
-                        () => setState(() => _dueDayController.text = '1'),
-                  ),
-                  ActionChip(
-                    label: const Text(
-                      'Bill: 25th ➜ Due: 5th',
-                      style: TextStyle(fontSize: 11),
-                    ),
-                    backgroundColor: AppColors.surfaceHigh,
-                    onPressed:
-                        () => setState(() => _dueDayController.text = '5'),
-                  ),
-                ],
-              ),
-            ],
-            const SizedBox(height: 20),
-
-            SaveButton(
-              label: widget.isEditing ? 'Save changes' : 'Save commitment',
-              onPressed: _saveCommitment,
             ),
           ],
         ),
-      ),
-    );
-  }
-
-  InputDecoration _inputDecoration({
-    required String hint,
-    required String label,
-    required IconData icon,
-    String? prefixText,
-  }) {
-    return InputDecoration(
-      labelText: label,
-      labelStyle: TextStyle(color: AppColors.textSecondary, fontSize: 13),
-      hintText: hint,
-      hintStyle: TextStyle(color: AppColors.textSecondary, fontSize: 13),
-      prefixText: prefixText,
-      prefixStyle: TextStyle(
-        color: AppColors.textPrimary,
-        fontWeight: FontWeight.bold,
-      ),
-      prefixIcon: Icon(icon, color: AppColors.accent, size: 20),
-      filled: true,
-      fillColor: AppColors.surfaceHigh,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: BorderSide(color: AppColors.outline),
-      ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: BorderSide(color: AppColors.outline),
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: BorderSide(color: AppColors.accent, width: 2),
-      ),
+        AnimatedSize(
+          duration:
+              reduceMotion ? Duration.zero : const Duration(milliseconds: 240),
+          curve: Curves.easeOutCubic,
+          child:
+              bill
+                  ? const SizedBox.shrink()
+                  : Padding(
+                    padding: const EdgeInsets.only(top: 16),
+                    child: FormSection(
+                      title: 'Loan details',
+                      children: [
+                        TextField(
+                          controller: _totalAmountController,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                          decoration: InputDecoration(
+                            labelText: 'Original principal (optional)',
+                            hintText: 'e.g. 3000.00',
+                            prefixText: 'RM ',
+                            prefixIcon: Icon(
+                              Icons.account_balance_rounded,
+                              size: 20,
+                              color: colors.accent,
+                            ),
+                          ),
+                        ),
+                        if (widget.isEditing) ...[
+                          const SizedBox(height: 12),
+                          TextField(
+                            controller: _remainingAmountController,
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
+                            ),
+                            decoration: InputDecoration(
+                              labelText: 'Current remaining balance',
+                              hintText: 'e.g. 1500.00',
+                              prefixText: 'RM ',
+                              prefixIcon: Icon(
+                                Icons.price_change_outlined,
+                                size: 20,
+                                color: colors.accent,
+                              ),
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 14),
+                        StepperField(
+                          label: 'Total tenure',
+                          subtitle: 'Months',
+                          value: _tenureMonths,
+                          min: 1,
+                          max: 360,
+                          valueLabel: (v) => '${v}m',
+                          onChanged: (v) {
+                            setState(() {
+                              _tenureMonths = v;
+                              if (!widget.isEditing ||
+                                  _remainingTenureMonths > v) {
+                                _remainingTenureMonths = v;
+                              }
+                            });
+                          },
+                        ),
+                        const SizedBox(height: 10),
+                        ChoicePills<int>(
+                          options: const {
+                            6: '6m',
+                            12: '12m',
+                            24: '24m',
+                            36: '36m',
+                            60: '60m',
+                            84: '84m',
+                          },
+                          selected: _tenureMonths,
+                          wrap: false,
+                          onChanged: (v) {
+                            setState(() {
+                              _tenureMonths = v;
+                              if (!widget.isEditing ||
+                                  _remainingTenureMonths > v) {
+                                _remainingTenureMonths = v;
+                              }
+                            });
+                          },
+                        ),
+                        if (widget.isEditing) ...[
+                          const SizedBox(height: 14),
+                          const Divider(),
+                          const SizedBox(height: 12),
+                          StepperField(
+                            label: 'Months left',
+                            value: _remainingTenureMonths,
+                            min: 1,
+                            max: _tenureMonths.clamp(1, 360),
+                            valueLabel: (v) => '${v}m',
+                            onChanged:
+                                (v) =>
+                                    setState(() => _remainingTenureMonths = v),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+        ),
+        const SizedBox(height: 16),
+        FormSection(
+          title: 'Schedule',
+          children: [
+            StepperField(
+              label: 'Due day of month',
+              subtitle: 'Clamps cleanly on shorter months',
+              value: _dueDay,
+              min: 1,
+              max: 31,
+              onChanged: (day) {
+                setState(() {
+                  _dueDay = day;
+                  _firstDueDate = PayCycle.dayInMonth(
+                    _firstDueDate.year,
+                    _firstDueDate.month,
+                    day,
+                  );
+                });
+              },
+            ),
+            const SizedBox(height: 12),
+            const Divider(),
+            SwitchListTile.adaptive(
+              contentPadding: EdgeInsets.zero,
+              value: _startsLater,
+              activeColor: colors.primary,
+              title: Text(
+                'Starts later than this cycle',
+                style: text.titleMedium?.copyWith(fontSize: 14),
+              ),
+              subtitle: Text(
+                'Pick the exact first payment month',
+                style: text.bodySmall?.copyWith(fontSize: 12),
+              ),
+              onChanged: (val) {
+                SoundFx.play(Sfx.select);
+                setState(() => _startsLater = val);
+              },
+            ),
+            AnimatedSize(
+              duration:
+                  reduceMotion
+                      ? Duration.zero
+                      : const Duration(milliseconds: 200),
+              curve: Curves.easeOutCubic,
+              child:
+                  _startsLater
+                      ? Padding(
+                        padding: const EdgeInsets.only(top: 6, bottom: 10),
+                        child: GlassPanel(
+                          radius: 16,
+                          padding: const EdgeInsets.all(12),
+                          tint: colors.primary.withValues(alpha: 0.08),
+                          borderColor: colors.primary.withValues(alpha: 0.25),
+                          child: MonthStepper(
+                            date: _firstDueDate,
+                            dueDay: _dueDay,
+                            onChanged: (d) => setState(() => _firstDueDate = d),
+                          ),
+                        ),
+                      )
+                      : const SizedBox.shrink(),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Upcoming payments',
+              style: text.bodySmall?.copyWith(fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 8),
+            SchedulePreview(
+              dates: previewDates,
+              totalCount: bill ? 3 : _remainingTenureMonths,
+            ),
+          ],
+        ),
+      ],
     );
   }
 }

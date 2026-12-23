@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
+import '../../../core/feedback/sound_fx.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/glass.dart';
 import '../../../domain/engine/employment_type.dart';
 import 'onboarding_widgets.dart';
 
@@ -18,6 +19,8 @@ class EmploymentStep extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -52,14 +55,14 @@ class EmploymentStep extends StatelessWidget {
         const SizedBox(height: 16),
         Text(
           'You can switch to Full-Time later when you graduate.',
-          style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+          style: TextStyle(fontSize: 12.5, color: colors.textSecondary),
         ),
       ],
     );
   }
 
   void _select(EmploymentType type) {
-    HapticFeedback.selectionClick();
+    SoundFx.play(Sfx.select);
     onSelected(type);
   }
 }
@@ -86,49 +89,142 @@ class _EmploymentCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
     final text = Theme.of(context).textTheme;
+    final animDuration =
+        MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 200);
+    final br = BorderRadius.circular(22);
+
     return Semantics(
       selected: selected,
       button: true,
-      child: Material(
-        color:
-            selected ? colors.primary.withValues(alpha: .10) : colors.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-          side: BorderSide(
-            color: selected ? colors.primary : colors.controlOutline,
+      child: PressableScale(
+        child: AnimatedContainer(
+          duration: animDuration,
+          curve: Curves.easeOutCubic,
+          decoration: BoxDecoration(
+            borderRadius: br,
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors:
+                  selected
+                      ? [
+                        colors.primary.withValues(
+                          alpha: colors.isDark ? 0.18 : 0.13,
+                        ),
+                        colors.glassFill,
+                      ]
+                      : [
+                        Color.alphaBlend(
+                          colors.glassHighlight.withValues(
+                            alpha: colors.isDark ? 0.08 : 0.45,
+                          ),
+                          colors.glassFill,
+                        ),
+                        colors.glassFill,
+                      ],
+            ),
+            border: Border.all(
+              color: selected ? colors.primary : colors.glassBorder,
+              width: selected ? 1.5 : 1.0,
+            ),
+            boxShadow:
+                !colors.isDark && colors.cardShadow != null
+                    ? [colors.cardShadow!]
+                    : null,
           ),
-        ),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(12),
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              onTap: onTap,
+              borderRadius: br,
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(
-                      type.isIntern
-                          ? Icons.school_outlined
-                          : Icons.work_outline,
-                      size: 20,
+                    Row(
+                      children: [
+                        Container(
+                          width: 36,
+                          height: 36,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color:
+                                selected
+                                    ? colors.primary.withValues(alpha: 0.18)
+                                    : colors.glassFill,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color:
+                                  selected
+                                      ? colors.primary.withValues(alpha: 0.35)
+                                      : colors.glassBorder,
+                            ),
+                          ),
+                          child: Icon(
+                            type.isIntern
+                                ? Icons.school_outlined
+                                : Icons.work_outline_rounded,
+                            size: 19,
+                            color:
+                                selected
+                                    ? colors.primary
+                                    : colors.textSecondary,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(child: Text(title, style: text.titleMedium)),
+                        const SizedBox(width: 8),
+                        AnimatedSwitcher(
+                          duration: animDuration,
+                          child: Icon(
+                            selected
+                                ? Icons.check_circle_rounded
+                                : Icons.radio_button_unchecked_rounded,
+                            key: ValueKey(selected),
+                            color:
+                                selected
+                                    ? colors.primary
+                                    : colors.textSecondary,
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(child: Text(title, style: text.titleMedium)),
-                    Icon(
-                      selected
-                          ? Icons.check_circle
-                          : Icons.radio_button_unchecked,
-                      color: selected ? colors.primary : colors.textSecondary,
+                    const SizedBox(height: 10),
+                    Text(description, style: text.bodyMedium),
+                    const SizedBox(height: 10),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color:
+                            selected
+                                ? colors.primary.withValues(alpha: 0.14)
+                                : colors.glassFill,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color:
+                              selected
+                                  ? colors.primary.withValues(alpha: 0.3)
+                                  : colors.glassBorder,
+                        ),
+                      ),
+                      child: Text(
+                        badge,
+                        style: text.bodySmall?.copyWith(
+                          fontWeight: FontWeight.w600,
+                          color:
+                              selected ? colors.primary : colors.textSecondary,
+                        ),
+                      ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 8),
-                Text(description),
-                const SizedBox(height: 8),
-                Text(badge, style: text.bodySmall),
-              ],
+              ),
             ),
           ),
         ),

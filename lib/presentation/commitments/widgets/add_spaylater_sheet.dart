@@ -1,39 +1,94 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
-import '../../../data/models/cycle_budget.dart';
-import '../../../core/widgets/save_button.dart';
-import '../../../core/widgets/ledger.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
+
+import '../../../core/feedback/sound_fx.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/app_icons.dart';
+import '../../../core/utils/commitment_labels.dart';
 import '../../../core/utils/money.dart';
+import '../../../core/widgets/form_kit.dart';
+import '../../../core/widgets/glass.dart';
+import '../../../core/widgets/ledger.dart';
+import '../../../core/widgets/save_button.dart';
 import '../../../data/local/app_database.dart';
+import '../../../data/models/cycle_budget.dart';
 import '../../../data/providers/dashboard_provider.dart';
 import '../../../data/providers/database_providers.dart';
+import '../../../domain/engine/pay_cycle.dart';
+
+class _ShopeeCycle {
+  const _ShopeeCycle({
+    required this.index,
+    required this.billLabel,
+    required this.dueLabel,
+    required this.statementDay,
+    required this.dueDay,
+  });
+
+  final int index;
+  final String billLabel;
+  final String dueLabel;
+  final int statementDay;
+  final int dueDay;
+}
+
+const _shopeeCycles = [
+  _ShopeeCycle(
+    index: 0,
+    billLabel: 'Bill 1st',
+    dueLabel: 'Due 10th',
+    statementDay: 1,
+    dueDay: 10,
+  ),
+  _ShopeeCycle(
+    index: 1,
+    billLabel: 'Bill 11th',
+    dueLabel: 'Due 20th',
+    statementDay: 11,
+    dueDay: 20,
+  ),
+  _ShopeeCycle(
+    index: 2,
+    billLabel: 'Bill 21st',
+    dueLabel: 'Due 1st',
+    statementDay: 21,
+    dueDay: 1,
+  ),
+  _ShopeeCycle(
+    index: 3,
+    billLabel: 'Bill 25th',
+    dueLabel: 'Due 5th',
+    statementDay: 25,
+    dueDay: 5,
+  ),
+];
 
 class AddSpayLaterSheet extends ConsumerStatefulWidget {
   final CommitmentsTableData? existingItem;
+  final DateTime? initialPostedDate;
 
-  const AddSpayLaterSheet({super.key, this.existingItem});
+  const AddSpayLaterSheet({
+    super.key,
+    this.existingItem,
+    this.initialPostedDate,
+  });
 
   bool get isEditing => existingItem != null;
 
-  static Future<void> show(BuildContext context) {
-    return showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
-      builder: (_) => const AddSpayLaterSheet(),
+  static Future<void> show(
+    BuildContext context, {
+    DateTime? initialPostedDate,
+  }) {
+    return showGlassSheet(
+      context,
+      builder: (_) => AddSpayLaterSheet(initialPostedDate: initialPostedDate),
     );
   }
 
   static Future<void> edit(BuildContext context, CommitmentsTableData item) {
-    return showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
+    return showGlassSheet(
+      context,
       builder: (_) => AddSpayLaterSheet(existingItem: item),
     );
   }
@@ -47,61 +102,78 @@ class _AddSpayLaterSheetState extends ConsumerState<AddSpayLaterSheet> {
   final _priceController = TextEditingController();
   final _customMonthlyController = TextEditingController();
 
+  String _selectedTag = SpayLaterTitle.tags.first;
   int _selectedTenure = 3; // 1, 3, 6, 12
   int _monthsAlreadyPaid = 0;
   bool _includeShopeeFee = true;
-  int _dueDay = 10; // Shopee default cycle 1
-  int _shopeeCycle =
-      0; // 0: 1st->10th, 1: 11th->20th, 2: 21st->1st, 3: 25th->5th, 4: manual
+  late DateTime _postedDate;
+  int _shopeeCycle = 0; // 0..3 preset, 4 custom
+  int _dueDay = 10;
   int _manualDueDay = 10;
-  final _manualDueDayController = TextEditingController(text: '10');
-  String _selectedCategoryTag = '🎧 Tech';
+  DateTime? _manualFirstDue;
 
-  static const _categoryTags = [
-    '🎧 Tech',
-    '👟 Fashion',
-    '🧴 Self-Care',
-    '🏠 Home',
-    '🎒 Study',
-    '📦 Other',
-  ];
+  String? _nameError;
+  String? _priceError;
 
   @override
   void initState() {
     super.initState();
-    if (widget.existingItem != null) {
-      final item = widget.existingItem!;
-      String rawName = item.title;
-      for (final tag in _categoryTags) {
-        if (item.title.startsWith(tag)) {
-          _selectedCategoryTag = tag;
-          rawName = item.title.substring(tag.length).trim();
-          break;
-        }
-      }
-      _nameController.text = rawName;
-      _priceController.text = (item.totalAmountSen / 100).toStringAsFixed(2);
-      _customMonthlyController.text = (item.monthlyPaymentSen / 100)
+    final existing = widget.existingItem;
+    if (existing != null) {
+      final parsed = SpayLaterTitle.parse(existing.title);
+      _selectedTag = parsed.tag ?? SpayLaterTitle.tags.first;
+      _nameController.text = parsed.name;
+      _priceController.text = (existing.totalAmountSen / 100).toStringAsFixed(2);
+      _customMonthlyController.text = (existing.monthlyPaymentSen / 100)
           .toStringAsFixed(2);
-      _selectedTenure = item.totalTenureMonths;
-      _monthsAlreadyPaid = (item.totalTenureMonths - item.remainingTenureMonths)
-          .clamp(0, 999);
-      _includeShopeeFee = item.interestRateAnnual > 0;
-      _dueDay = item.dueDayOfMonth;
-      _manualDueDay = item.dueDayOfMonth;
-      _manualDueDayController.text = item.dueDayOfMonth.toString();
-      if (_dueDay == 10) {
-        _shopeeCycle = 0;
-      } else if (_dueDay == 20) {
-        _shopeeCycle = 1;
-      } else if (_dueDay == 1) {
-        _shopeeCycle = 2;
-      } else if (_dueDay == 5) {
-        _shopeeCycle = 3;
-      } else {
-        _shopeeCycle = 4;
+      _selectedTenure = existing.totalTenureMonths;
+      _monthsAlreadyPaid =
+          (existing.totalTenureMonths - existing.remainingTenureMonths).clamp(
+            0,
+            (_selectedTenure - 1).clamp(0, 999),
+          );
+      _includeShopeeFee = existing.interestRateAnnual > 0;
+      _postedDate = existing.createdAt.toLocal();
+      _dueDay = existing.dueDayOfMonth;
+      _manualDueDay = existing.dueDayOfMonth;
+      _shopeeCycle = _cycleIndexForDueDay(_dueDay);
+      // Preserve the existing stored/legacy first payment month unless the user
+      // changes the posted date or billing cycle.
+      _manualFirstDue = existing.firstDue;
+    } else {
+      final now = widget.initialPostedDate ?? DateTime.now();
+      _postedDate = DateTime(now.year, now.month, now.day);
+      final preferredDueDay = _inferCommonSpayLaterDueDay();
+      if (preferredDueDay != null) {
+        _dueDay = preferredDueDay;
+        _manualDueDay = preferredDueDay;
+        _shopeeCycle = _cycleIndexForDueDay(preferredDueDay);
       }
     }
+  }
+
+  int _cycleIndexForDueDay(int day) {
+    for (final c in _shopeeCycles) {
+      if (c.dueDay == day) return c.index;
+    }
+    return 4;
+  }
+
+  int? _inferCommonSpayLaterDueDay() {
+    final active =
+        ref.read(activeCommitmentsStreamProvider).value ??
+        ref.read(dashboardStateProvider).value?.activeCommitments;
+    if (active == null) return null;
+    final counts = <int, int>{};
+    for (final c in active) {
+      if (c.type.toLowerCase() == 'spaylater') {
+        counts.update(c.dueDayOfMonth, (n) => n + 1, ifAbsent: () => 1);
+      }
+    }
+    if (counts.isEmpty) return null;
+    final sorted =
+        counts.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+    return sorted.first.key;
   }
 
   @override
@@ -109,7 +181,6 @@ class _AddSpayLaterSheetState extends ConsumerState<AddSpayLaterSheet> {
     _nameController.dispose();
     _priceController.dispose();
     _customMonthlyController.dispose();
-    _manualDueDayController.dispose();
     super.dispose();
   }
 
@@ -119,14 +190,10 @@ class _AddSpayLaterSheetState extends ConsumerState<AddSpayLaterSheet> {
 
   double get _calculatedMonthly {
     if (_purchasePrice <= 0) return 0.0;
-    if (_selectedTenure == 1) {
-      return _purchasePrice;
-    }
-    // Shopee charges ~1.5% per month for installment plans
+    if (_selectedTenure == 1) return _purchasePrice;
     final feeMultiplier =
         _includeShopeeFee ? (1 + (0.015 * _selectedTenure)) : 1.0;
-    final totalWithFee = _purchasePrice * feeMultiplier;
-    return totalWithFee / _selectedTenure;
+    return (_purchasePrice * feeMultiplier) / _selectedTenure;
   }
 
   double get _activeMonthly {
@@ -151,30 +218,56 @@ class _AddSpayLaterSheetState extends ConsumerState<AddSpayLaterSheet> {
     return remaining > 0 ? remaining : 1;
   }
 
-  double get _remainingCost {
-    return _activeMonthly * _remainingTenure;
+  double get _remainingCost => _activeMonthly * _remainingTenure;
+
+  DateTime get _calculatedFirstDue {
+    if (_shopeeCycle >= 0 && _shopeeCycle < _shopeeCycles.length) {
+      final cycle = _shopeeCycles[_shopeeCycle];
+      return CommitmentSchedule.firstDueAfterStatement(
+        _postedDate,
+        statementDay: cycle.statementDay,
+        dueDay: cycle.dueDay,
+      );
+    }
+    return CommitmentSchedule.firstSpayLaterDue(_postedDate, _dueDay);
+  }
+
+  DateTime get _effectiveFirstDue {
+    if (_manualFirstDue != null) {
+      return PayCycle.dayInMonth(
+        _manualFirstDue!.year,
+        _manualFirstDue!.month,
+        _dueDay,
+      );
+    }
+    return _calculatedFirstDue;
+  }
+
+  bool get _isFirstDueOverridden {
+    if (_manualFirstDue == null) return false;
+    final eff = _effectiveFirstDue;
+    final calc = _calculatedFirstDue;
+    return eff.year != calc.year || eff.month != calc.month;
+  }
+
+  bool _validate() {
+    final rawName = _nameController.text.trim();
+    final price = Money.tryParse(_priceController.text);
+    setState(() {
+      _nameError = rawName.isEmpty ? 'Enter the item name' : null;
+      _priceError =
+          price == null || price.sen <= 0 ? 'Enter a valid price' : null;
+    });
+    return _nameError == null && _priceError == null;
   }
 
   Future<void> _saveSpayLaterItem() async {
     final rawName = _nameController.text.trim();
-    if (rawName.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please enter the item name')),
-      );
-      return;
-    }
-
-    if (_purchasePrice <= 0) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please enter a valid purchase price')),
-      );
-      return;
-    }
-
-    final formattedTitle = '$_selectedCategoryTag $rawName';
+    final formattedTitle = SpayLaterTitle.compose(_selectedTag, rawName);
     final totalSen = Money.fromRinggit(_totalCost).sen;
     final monthlySen = Money.fromRinggit(_activeMonthly).sen;
     final remainingSen = Money.fromRinggit(_remainingCost).sen;
+    final firstDue = _effectiveFirstDue;
 
     if (widget.isEditing) {
       await ref
@@ -190,6 +283,7 @@ class _AddSpayLaterSheetState extends ConsumerState<AddSpayLaterSheet> {
             totalTenureMonths: _selectedTenure,
             remainingTenureMonths: _remainingTenure,
             dueDayOfMonth: _dueDay,
+            firstDueDate: firstDue,
             isActive: remainingSen > 0 && _remainingTenure > 0,
           );
     } else {
@@ -201,10 +295,11 @@ class _AddSpayLaterSheetState extends ConsumerState<AddSpayLaterSheet> {
             totalAmountSen: totalSen,
             monthlyPaymentSen: monthlySen,
             remainingAmountSen: remainingSen,
-            interestRateAnnual: _includeShopeeFee ? 0.18 : 0.0, // 1.5% x 12
+            interestRateAnnual: _includeShopeeFee ? 0.18 : 0.0,
             totalTenureMonths: _selectedTenure,
             remainingTenureMonths: _remainingTenure,
             dueDayOfMonth: _dueDay,
+            firstDueDate: firstDue,
           );
     }
 
@@ -212,12 +307,10 @@ class _AddSpayLaterSheetState extends ConsumerState<AddSpayLaterSheet> {
       Navigator.of(context).pop();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          backgroundColor: AppColors.surfaceHigh,
           content: Text(
             widget.isEditing
-                ? 'Updated $rawName (RM ${_activeMonthly.toStringAsFixed(2)}/mo, $_remainingTenure months left)'
-                : 'Added $rawName (RM ${_activeMonthly.toStringAsFixed(2)}/mo, $_remainingTenure months left)',
-            style: TextStyle(color: AppColors.textPrimary),
+                ? 'Updated $rawName (RM ${_activeMonthly.toStringAsFixed(2)}/mo · first due ${DateFormat('d MMM yyyy').format(firstDue)})'
+                : 'Added $rawName (RM ${_activeMonthly.toStringAsFixed(2)}/mo · first due ${DateFormat('d MMM yyyy').format(firstDue)})',
           ),
         ),
       );
@@ -226,351 +319,129 @@ class _AddSpayLaterSheetState extends ConsumerState<AddSpayLaterSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    final colors = AppColors.of(context);
+    final text = Theme.of(context).textTheme;
     final dashboardAsync = ref.watch(dashboardStateProvider);
-    final firstDue = CommitmentSchedule.firstSpayLaterDue(
-      widget.existingItem?.createdAt ?? DateTime.now(),
+    final firstDue = _effectiveFirstDue;
+    final previewDates = CommitmentSchedule.schedule(
+      firstDue,
       _dueDay,
+      _remainingTenure,
+      skip: _monthsAlreadyPaid,
     );
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
 
-    return Container(
-      padding: EdgeInsets.only(
-        left: 20,
-        right: 20,
-        top: 20,
-        bottom: 24 + bottomInset,
+    return GlassSheetScaffold(
+      title:
+          widget.isEditing
+              ? 'Edit SPayLater purchase'
+              : 'Add SPayLater purchase',
+      subtitle: 'Statement-aware first payment and instalment preview',
+      leadingIcon: Icons.shopping_bag_rounded,
+      bottom: SaveButton(
+        label: widget.isEditing ? 'Save changes' : 'Add SPayLater purchase',
+        onValidate: _validate,
+        onPressed: _saveSpayLaterItem,
       ),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        FormSection(
+          title: 'Item',
           children: [
-            Center(
-              child: Container(
-                width: 44,
-                height: 5,
-                decoration: BoxDecoration(
-                  color: AppColors.outline,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-            LedgerHeading(
-              widget.isEditing
-                  ? 'Edit SPayLater purchase'
-                  : 'Add SPayLater purchase',
-            ),
-            Text('Category', style: Theme.of(context).textTheme.titleMedium),
-            SizedBox(
-              height: 24 + MediaQuery.textScalerOf(context).scale(24),
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                itemCount: _categoryTags.length,
-                separatorBuilder: (_, __) => const SizedBox(width: 8),
-                itemBuilder: (context, i) {
-                  final tag = _categoryTags[i];
-                  final isSelected = tag == _selectedCategoryTag;
-                  return ChoiceChip(
-                    avatar: Icon(
-                      AppIcons.getSpayLaterTagIcon(tag),
-                      size: 14,
-                      color:
-                          isSelected
-                              ? AppColors.accent
-                              : AppColors.textSecondary,
-                    ),
-                    label: Text(
-                      tag.substring(tag.indexOf(' ') + 1),
-                      style: const TextStyle(fontSize: 12),
-                    ),
-                    selected: isSelected,
-                    selectedColor: AppColors.accent.withValues(alpha: 0.25),
-                    backgroundColor: AppColors.surfaceHigh,
-                    labelStyle: TextStyle(
-                      color:
-                          isSelected
-                              ? AppColors.accent
-                              : AppColors.textSecondary,
-                      fontWeight:
-                          isSelected ? FontWeight.bold : FontWeight.normal,
-                    ),
-                    side: BorderSide(
-                      color: isSelected ? AppColors.accent : AppColors.outline,
-                    ),
-                    onSelected: (_) {
-                      setState(() => _selectedCategoryTag = tag);
-                    },
-                  );
-                },
-              ),
+            ChoicePills<String>(
+              options: {for (final tag in SpayLaterTitle.tags) tag: tag},
+              selected: _selectedTag,
+              iconBuilder: AppIcons.getSpayLaterTagIcon,
+              wrap: false,
+              onChanged: (tag) => setState(() => _selectedTag = tag),
             ),
             const SizedBox(height: 14),
             TextField(
               controller: _nameController,
-              style: TextStyle(color: AppColors.textPrimary),
-              decoration: _inputDecoration(
-                hint: 'e.g. Mechanical Keyboard, Sneakers, Earbuds',
-                label: 'Item name',
-                icon: Icons.shopping_cart_outlined,
+              textCapitalization: TextCapitalization.words,
+              onChanged: (_) {
+                if (_nameError != null) setState(() => _nameError = null);
+              },
+              decoration: InputDecoration(
+                labelText: 'Item name',
+                hintText: 'e.g. PopMart League of Legends, Sneakers',
+                errorText: _nameError,
+                prefixIcon: Icon(
+                  AppIcons.getSpayLaterTagIcon(_selectedTag),
+                  size: 20,
+                  color: colors.primary,
+                ),
               ),
             ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _priceController,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              style: TextStyle(color: AppColors.textPrimary),
-              onChanged: (_) => setState(() {}),
-              decoration: _inputDecoration(
-                hint: 'e.g. 180.00',
-                label: 'Total Purchase Price (RM)',
-                icon: Icons.attach_money_rounded,
-                prefixText: 'RM ',
-              ),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              'Repayment period',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const SizedBox(height: 8),
-            LedgerFilters<int>(
+          ],
+        ),
+        const SizedBox(height: 16),
+        AmountHeroField(
+          controller: _priceController,
+          label: 'Total purchase price',
+          errorText: _priceError,
+          onChanged: (_) {
+            setState(() {
+              if (_priceError != null) _priceError = null;
+            });
+          },
+          footer:
+              _activeMonthly > 0
+                  ? Text(
+                    'Est. ${Money.fromRinggit(_activeMonthly).formatted}/mo across $_selectedTenure ${_selectedTenure == 1 ? 'month' : 'months'}',
+                    textAlign: TextAlign.center,
+                    style: text.bodySmall?.copyWith(
+                      color: colors.primary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  )
+                  : null,
+        ),
+        const SizedBox(height: 16),
+        FormSection(
+          title: 'Plan',
+          children: [
+            Text('Repayment period', style: text.titleMedium),
+            const SizedBox(height: 10),
+            ChoicePills<int>(
               options: const {1: '1 mo', 3: '3 mo', 6: '6 mo', 12: '12 mo'},
               selected: _selectedTenure,
-              onChanged:
-                  (months) => setState(() {
-                    _selectedTenure = months;
-                    if (_monthsAlreadyPaid >= months) _monthsAlreadyPaid = 0;
-                    if (months == 1) _includeShopeeFee = false;
-                  }),
+              onChanged: (months) {
+                setState(() {
+                  _selectedTenure = months;
+                  if (_monthsAlreadyPaid >= months) _monthsAlreadyPaid = 0;
+                  if (months == 1) _includeShopeeFee = false;
+                });
+              },
             ),
-            const SizedBox(height: 12),
-            if (_selectedTenure > 1)
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 8,
-                ),
-                decoration: BoxDecoration(
-                  color: AppColors.surfaceHigh,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: AppColors.outline),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
+            AnimatedSize(
+              duration:
+                  reduceMotion
+                      ? Duration.zero
+                      : const Duration(milliseconds: 220),
+              curve: Curves.easeOutCubic,
+              child:
+                  _selectedTenure > 1
+                      ? Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: SwitchListTile.adaptive(
+                          contentPadding: EdgeInsets.zero,
+                          value: _includeShopeeFee,
+                          activeColor: colors.primary,
+                          title: Text(
                             'Shopee 1.5%/mo processing fee',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.textPrimary,
-                            ),
+                            style: text.titleMedium?.copyWith(fontSize: 14),
                           ),
-                          SizedBox(height: 2),
-                          Text(
-                            'Standard Shopee BNPL installment charge',
-                            style: TextStyle(
-                              fontSize: 10,
-                              color: AppColors.textSecondary,
-                            ),
+                          subtitle: Text(
+                            'Standard Shopee BNPL instalment charge',
+                            style: text.bodySmall?.copyWith(fontSize: 12),
                           ),
-                        ],
-                      ),
-                    ),
-                    Switch.adaptive(
-                      value: _includeShopeeFee,
-                      activeColor: AppColors.accent,
-                      onChanged: (val) {
-                        setState(() => _includeShopeeFee = val);
-                      },
-                    ),
-                  ],
-                ),
-              ),
-            const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: AppColors.surfaceHigh,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: AppColors.outline),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Payment Progress',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.textPrimary,
-                          ),
+                          onChanged: (val) {
+                            SoundFx.play(Sfx.select);
+                            setState(() => _includeShopeeFee = val);
+                          },
                         ),
-                        const SizedBox(height: 2),
-                        Text(
-                          '$_monthsAlreadyPaid paid · $_remainingTenure months left',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: AppColors.accent,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.remove_circle_outline, size: 20),
-                    color:
-                        _monthsAlreadyPaid > 0
-                            ? AppColors.textPrimary
-                            : AppColors.textSecondary.withValues(alpha: 0.4),
-                    onPressed:
-                        _monthsAlreadyPaid > 0
-                            ? () => setState(() => _monthsAlreadyPaid--)
-                            : null,
-                  ),
-                  Text(
-                    '$_monthsAlreadyPaid',
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.add_circle_outline, size: 20),
-                    color:
-                        _monthsAlreadyPaid < (_selectedTenure - 1)
-                            ? AppColors.textPrimary
-                            : AppColors.textSecondary.withValues(alpha: 0.4),
-                    onPressed:
-                        _monthsAlreadyPaid < (_selectedTenure - 1)
-                            ? () => setState(() => _monthsAlreadyPaid++)
-                            : null,
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: AppColors.surfaceHigh,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppColors.outline),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Shopee billing cycle',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'First due · ${DateFormat('d MMM yyyy').format(firstDue)}',
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                  const SizedBox(height: 10),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      _buildShopeeCycleChip(0, 'Bill 1st', 'Due 10th', 10),
-                      _buildShopeeCycleChip(1, 'Bill 11th', 'Due 20th', 20),
-                      _buildShopeeCycleChip(2, 'Bill 21st', 'Due 1st', 1),
-                      _buildShopeeCycleChip(3, 'Bill 25th', 'Due 5th', 5),
-                      ChoiceChip(
-                        label: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.tune_rounded,
-                              size: 12,
-                              color:
-                                  _shopeeCycle == 4
-                                      ? AppColors.accent
-                                      : AppColors.textSecondary,
-                            ),
-                            const SizedBox(width: 4),
-                            const Text('Custom'),
-                          ],
-                        ),
-                        selected: _shopeeCycle == 4,
-                        selectedColor: AppColors.accent.withValues(alpha: 0.25),
-                        backgroundColor: AppColors.surface,
-                        labelStyle: TextStyle(
-                          fontSize: 12,
-                          color:
-                              _shopeeCycle == 4
-                                  ? AppColors.accent
-                                  : AppColors.textSecondary,
-                          fontWeight:
-                              _shopeeCycle == 4
-                                  ? FontWeight.bold
-                                  : FontWeight.normal,
-                        ),
-                        side: BorderSide(
-                          color:
-                              _shopeeCycle == 4
-                                  ? AppColors.accent
-                                  : AppColors.outline,
-                        ),
-                        onSelected:
-                            (_) => setState(() {
-                              _shopeeCycle = 4;
-                              _dueDay = _manualDueDay;
-                            }),
-                      ),
-                    ],
-                  ),
-                  if (_shopeeCycle == 4) ...[
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: _manualDueDayController,
-                      keyboardType: TextInputType.number,
-                      style: TextStyle(color: AppColors.textPrimary),
-                      decoration: InputDecoration(
-                        labelText: 'Due day (1–31)',
-                        labelStyle: TextStyle(
-                          color: AppColors.textSecondary,
-                          fontSize: 12,
-                        ),
-                        hintText: 'e.g. 15',
-                        filled: true,
-                        fillColor: AppColors.surface,
-                        isDense: true,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                      ),
-                      onChanged: (val) {
-                        final parsed = int.tryParse(val.trim());
-                        if (parsed != null && parsed >= 1 && parsed <= 31) {
-                          setState(() {
-                            _manualDueDay = parsed;
-                            _dueDay = parsed;
-                          });
-                        }
-                      },
-                    ),
-                  ],
-                ],
-              ),
+                      )
+                      : const SizedBox.shrink(),
             ),
             const SizedBox(height: 12),
             TextField(
@@ -578,100 +449,218 @@ class _AddSpayLaterSheetState extends ConsumerState<AddSpayLaterSheet> {
               keyboardType: const TextInputType.numberWithOptions(
                 decimal: true,
               ),
-              style: TextStyle(color: AppColors.textPrimary),
               onChanged: (_) => setState(() {}),
-              decoration: _inputDecoration(
-                hint:
+              decoration: InputDecoration(
+                labelText: 'Monthly amount (optional)',
+                hintText:
                     _calculatedMonthly > 0
                         ? _calculatedMonthly.toStringAsFixed(2)
-                        : 'e.g. 52.25',
-                label: 'Monthly amount (optional)',
-                icon: Icons.edit_note_rounded,
+                        : 'Auto-calculated',
                 prefixText: 'RM ',
+                prefixIcon: Icon(
+                  Icons.edit_note_rounded,
+                  size: 20,
+                  color: colors.accent,
+                ),
               ),
             ),
-            const SizedBox(height: 16),
-            dashboardAsync.maybeWhen(
-              data: (dash) {
-                final netIncome = dash.netSalary.netSalary;
-                final incomeSen = netIncome.sen;
-                final monthlyRinggit = _activeMonthly;
-                final monthlySen = Money.fromRinggit(monthlyRinggit).sen;
-
-                // Existing active SPayLater monthly commitments
-                final currentSpayLaterMonthlySen = dash.activeCommitments
-                    .where(
-                      (c) =>
-                          c.type.toLowerCase() == 'spaylater' &&
-                          c.id != widget.existingItem?.id,
-                    )
-                    .fold<int>(0, (sum, c) => sum + c.monthlyPaymentSen);
-
-                final newTotalSpayLaterSen =
-                    currentSpayLaterMonthlySen + monthlySen;
-                final itemImpactRatio =
-                    incomeSen > 0 ? (monthlySen / incomeSen) * 100 : 0.0;
-                final totalImpactRatio =
-                    incomeSen > 0
-                        ? (newTotalSpayLaterSen / incomeSen) * 100
-                        : 0.0;
-
-                Color impactColor;
-                String impactStatus;
-                if (totalImpactRatio <= 10) {
-                  impactColor = AppColors.success;
-                  impactStatus = 'Low';
-                } else if (totalImpactRatio <= 20) {
-                  impactColor = AppColors.warning;
-                  impactStatus = 'Moderate';
-                } else {
-                  impactColor = AppColors.danger;
-                  impactStatus = 'High';
-                }
-
-                return Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: impactColor.withValues(alpha: 0.09),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
-                      color: impactColor.withValues(alpha: 0.35),
-                    ),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+          ],
+        ),
+        const SizedBox(height: 16),
+        FormSection(
+          title: 'Billing',
+          children: [
+            DateField(
+              label: 'Posted on',
+              helper: 'Day SPayLater posted it (usually 1–2 days after delivery)',
+              date: _postedDate,
+              onChanged: (picked) {
+                setState(() {
+                  _postedDate = DateTime(picked.year, picked.month, picked.day);
+                  _manualFirstDue = null;
+                });
+              },
+            ),
+            const SizedBox(height: 14),
+            const Divider(),
+            const SizedBox(height: 14),
+            Text('Shopee billing cycle', style: text.titleMedium),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final c in _shopeeCycles) _buildCycleTile(context, c),
+                _buildCustomCycleTile(context),
+              ],
+            ),
+            AnimatedSize(
+              duration:
+                  reduceMotion
+                      ? Duration.zero
+                      : const Duration(milliseconds: 200),
+              curve: Curves.easeOutCubic,
+              child:
+                  _shopeeCycle == 4
+                      ? Padding(
+                        padding: const EdgeInsets.only(top: 14),
+                        child: StepperField(
+                          label: 'Custom due day',
+                          subtitle: 'Day of each month (1–31)',
+                          value: _manualDueDay,
+                          min: 1,
+                          max: 31,
+                          onChanged: (day) {
+                            setState(() {
+                              _manualDueDay = day;
+                              _dueDay = day;
+                              _manualFirstDue = null;
+                            });
+                          },
+                        ),
+                      )
+                      : const SizedBox.shrink(),
+            ),
+            const SizedBox(height: 14),
+            GlassPanel(
+              radius: 18,
+              padding: const EdgeInsets.all(14),
+              tint: colors.primary.withValues(
+                alpha: colors.isDark ? 0.10 : 0.08,
+              ),
+              borderColor: colors.primary.withValues(alpha: 0.32),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 8,
+                    runSpacing: 4,
                     children: [
                       Text(
-                        'Monthly impact · $impactStatus',
-                        style: Theme.of(
-                          context,
-                        ).textTheme.titleMedium?.copyWith(color: impactColor),
-                      ),
-                      LedgerRow('Monthly payment', Money(monthlySen).formatted),
-                      const Divider(),
-                      LedgerRow(
-                        'Total with fees',
-                        Money.fromRinggit(_totalCost).formatted,
-                      ),
-                      Text(
-                        'Uses ${itemImpactRatio.toStringAsFixed(1)}% of income. Total SPayLater: ${totalImpactRatio.toStringAsFixed(1)}% (${Money(newTotalSpayLaterSen).formatted}/mo).',
-                        style: TextStyle(
-                          fontSize: 12,
-                          height: 1.35,
-                          color: impactColor,
+                        'First payment',
+                        style: text.bodySmall?.copyWith(
+                          color: colors.primary,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
+                      if (_isFirstDueOverridden)
+                        TextButton(
+                          onPressed: () {
+                            SoundFx.play(Sfx.select);
+                            setState(() => _manualFirstDue = null);
+                          },
+                          style: TextButton.styleFrom(
+                            minimumSize: Size.zero,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 4,
+                            ),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          child: const Text(
+                            'Reset to calculated',
+                            style: TextStyle(fontSize: 12),
+                          ),
+                        ),
                     ],
                   ),
-                );
-              },
-              orElse: () => const SizedBox.shrink(),
+                  const SizedBox(height: 8),
+                  MonthStepper(
+                    date: firstDue,
+                    dueDay: _dueDay,
+                    onChanged: (d) => setState(() => _manualFirstDue = d),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    "Doesn't match your Shopee app? Use the arrows.",
+                    textAlign: TextAlign.center,
+                    style: text.bodySmall?.copyWith(fontSize: 11.5),
+                  ),
+                ],
+              ),
             ),
-            const SizedBox(height: 20),
-            SaveButton(
-              label:
-                  widget.isEditing ? 'Save changes' : 'Add SPayLater purchase',
-              onPressed: _saveSpayLaterItem,
+            if (previewDates.isNotEmpty) ...[
+              const SizedBox(height: 14),
+              SchedulePreview(
+                dates: previewDates,
+                totalCount: _remainingTenure,
+              ),
+            ],
+            const SizedBox(height: 14),
+            const Divider(),
+            const SizedBox(height: 12),
+            StepperField(
+              label: 'Months already paid',
+              subtitle: '$_remainingTenure ${_remainingTenure == 1 ? 'month' : 'months'} remaining',
+              value: _monthsAlreadyPaid,
+              min: 0,
+              max: (_selectedTenure - 1).clamp(0, 99),
+              onChanged: (val) => setState(() => _monthsAlreadyPaid = val),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        dashboardAsync.maybeWhen(
+          data: (dash) => _buildImpactCard(context, dash),
+          orElse: () => const SizedBox.shrink(),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildCycleTile(BuildContext context, _ShopeeCycle cycle) {
+    final colors = AppColors.of(context);
+    final isSelected = _shopeeCycle == cycle.index;
+    return PressableScale(
+      onTap: () {
+        if (!isSelected) {
+          SoundFx.play(Sfx.select);
+          setState(() {
+            _shopeeCycle = cycle.index;
+            _dueDay = cycle.dueDay;
+            _manualFirstDue = null;
+          });
+        }
+      },
+      borderRadius: BorderRadius.circular(14),
+      child: AnimatedContainer(
+        duration:
+            MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 180),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        decoration: BoxDecoration(
+          color:
+              isSelected
+                  ? colors.primary.withValues(alpha: 0.16)
+                  : colors.glassFill,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: isSelected ? colors.primary : colors.glassBorder,
+            width: isSelected ? 1.4 : 1.0,
+          ),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              cycle.billLabel,
+              style: TextStyle(
+                fontSize: 10.5,
+                color: isSelected ? colors.primary : colors.textSecondary,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              cycle.dueLabel,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
+                color: colors.textPrimary,
+              ),
             ),
           ],
         ),
@@ -679,82 +668,143 @@ class _AddSpayLaterSheetState extends ConsumerState<AddSpayLaterSheet> {
     );
   }
 
-  InputDecoration _inputDecoration({
-    required String hint,
-    required String label,
-    required IconData icon,
-    String? prefixText,
-  }) {
-    return InputDecoration(
-      labelText: label,
-      labelStyle: TextStyle(color: AppColors.textSecondary, fontSize: 13),
-      hintText: hint,
-      hintStyle: TextStyle(color: AppColors.textSecondary, fontSize: 13),
-      prefixText: prefixText,
-      prefixStyle: TextStyle(
-        color: AppColors.textPrimary,
-        fontWeight: FontWeight.bold,
-      ),
-      prefixIcon: Icon(icon, color: AppColors.accent, size: 20),
-      filled: true,
-      fillColor: AppColors.surfaceHigh,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: BorderSide(color: AppColors.outline),
-      ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: BorderSide(color: AppColors.outline),
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: BorderSide(color: AppColors.accent, width: 2),
+  Widget _buildCustomCycleTile(BuildContext context) {
+    final colors = AppColors.of(context);
+    final isSelected = _shopeeCycle == 4;
+    return PressableScale(
+      onTap: () {
+        if (!isSelected) {
+          SoundFx.play(Sfx.select);
+          setState(() {
+            _shopeeCycle = 4;
+            _dueDay = _manualDueDay;
+            _manualFirstDue = null;
+          });
+        }
+      },
+      borderRadius: BorderRadius.circular(14),
+      child: AnimatedContainer(
+        duration:
+            MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 180),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        decoration: BoxDecoration(
+          color:
+              isSelected
+                  ? colors.accent.withValues(alpha: 0.18)
+                  : colors.glassFill,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: isSelected ? colors.accent : colors.glassBorder,
+            width: isSelected ? 1.4 : 1.0,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.tune_rounded,
+              size: 14,
+              color: isSelected ? colors.accent : colors.textSecondary,
+            ),
+            const SizedBox(width: 5),
+            Text(
+              'Custom',
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
+                color: isSelected ? colors.accent : colors.textPrimary,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
 
-  Widget _buildShopeeCycleChip(
-    int cycleIndex,
-    String billLabel,
-    String dueLabel,
-    int targetDueDay,
-  ) {
-    final isSelected = _shopeeCycle == cycleIndex;
-    return ChoiceChip(
-      label: Column(
-        mainAxisSize: MainAxisSize.min,
+  Widget _buildImpactCard(BuildContext context, DashboardState dash) {
+    final colors = AppColors.of(context);
+    final incomeSen = dash.netSalary.netSalary.sen;
+    final monthlySen = Money.fromRinggit(_activeMonthly).sen;
+
+    final currentSpayLaterMonthlySen = dash.activeCommitments
+        .where(
+          (c) =>
+              c.type.toLowerCase() == 'spaylater' &&
+              c.id != widget.existingItem?.id,
+        )
+        .fold<int>(0, (sum, c) => sum + c.monthlyPaymentSen);
+
+    final newTotalSpayLaterSen = currentSpayLaterMonthlySen + monthlySen;
+    final itemImpactRatio =
+        incomeSen > 0 ? (monthlySen / incomeSen) * 100 : 0.0;
+    final totalImpactRatio =
+        incomeSen > 0 ? (newTotalSpayLaterSen / incomeSen) * 100 : 0.0;
+
+    final (impactStatus, impactColor) =
+        totalImpactRatio <= 10
+            ? ('Low', colors.success)
+            : totalImpactRatio <= 20
+            ? ('Moderate', colors.warning)
+            : ('High', colors.danger);
+
+    return GlassPanel(
+      radius: 20,
+      padding: const EdgeInsets.all(16),
+      tint: impactColor.withValues(alpha: colors.isDark ? 0.10 : 0.07),
+      borderColor: impactColor.withValues(alpha: 0.35),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            billLabel,
-            style: TextStyle(
-              fontSize: 10,
-              color: isSelected ? AppColors.primary : AppColors.textSecondary,
-            ),
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              Text(
+                'Monthly impact',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              AnimatedSwitcher(
+                duration:
+                    MediaQuery.disableAnimationsOf(context)
+                        ? Duration.zero
+                        : const Duration(milliseconds: 200),
+                child: Container(
+                  key: ValueKey(impactStatus),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: impactColor.withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    impactStatus,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: impactColor,
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
+          const SizedBox(height: 6),
+          LedgerRow('Monthly payment', Money(monthlySen).formatted),
+          const Divider(),
+          LedgerRow('Total with fees', Money.fromRinggit(_totalCost).formatted),
+          const SizedBox(height: 6),
           Text(
-            dueLabel,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
-              color: AppColors.textPrimary,
-            ),
+            'Uses ${itemImpactRatio.toStringAsFixed(1)}% of income. Total SPayLater: ${totalImpactRatio.toStringAsFixed(1)}% (${Money(newTotalSpayLaterSen).formatted}/mo).',
+            style: TextStyle(fontSize: 12, height: 1.35, color: impactColor),
           ),
         ],
       ),
-      selected: isSelected,
-      selectedColor: AppColors.primary.withValues(alpha: 0.25),
-      backgroundColor: AppColors.surface,
-      side: BorderSide(
-        color: isSelected ? AppColors.primary : AppColors.outline,
-        width: isSelected ? 1.5 : 1.0,
-      ),
-      onSelected: (_) {
-        setState(() {
-          _shopeeCycle = cycleIndex;
-          _dueDay = targetDueDay;
-        });
-      },
     );
   }
 }

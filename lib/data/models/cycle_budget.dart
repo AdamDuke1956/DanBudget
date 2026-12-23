@@ -13,10 +13,46 @@ extension CommitmentSchedule on CommitmentsTableData {
         : PayCycle.dayInMonth(local.year, local.month + 1, day);
   }
 
-  DateTime? get firstDue =>
-      type.toLowerCase() == 'spaylater'
-          ? firstSpayLaterDue(createdAt, dueDayOfMonth)
-          : null;
+  static DateTime firstDueAfterStatement(
+    DateTime posted, {
+    required int statementDay,
+    required int dueDay,
+  }) {
+    final local = posted.toLocal();
+    final p = DateTime(local.year, local.month, local.day);
+    var stmt = PayCycle.dayInMonth(p.year, p.month, statementDay);
+    if (!stmt.isAfter(p)) {
+      stmt = PayCycle.dayInMonth(p.year, p.month + 1, statementDay);
+    }
+    var due = PayCycle.dayInMonth(stmt.year, stmt.month, dueDay);
+    if (!due.isAfter(stmt)) {
+      due = PayCycle.dayInMonth(stmt.year, stmt.month + 1, dueDay);
+    }
+    return due;
+  }
+
+  static List<DateTime> schedule(
+    DateTime first,
+    int dueDay,
+    int count, {
+    int skip = 0,
+  }) {
+    if (count <= 0) return const [];
+    return List.generate(
+      count,
+      (i) => PayCycle.dayInMonth(first.year, first.month + skip + i, dueDay),
+    );
+  }
+
+  DateTime? get firstDue {
+    if (firstDueDate != null) {
+      final l = firstDueDate!.toLocal();
+      return PayCycle.dayInMonth(l.year, l.month, dueDayOfMonth);
+    }
+    return type.toLowerCase() == 'spaylater'
+        ? firstSpayLaterDue(createdAt, dueDayOfMonth)
+        : null;
+  }
 
   Iterable<DateTime> dueDatesIn(PayCycle cycle) {
     final first = firstDue;
