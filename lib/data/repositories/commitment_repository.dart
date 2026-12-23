@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'package:danbudget/core/utils/commitment_labels.dart';
 import 'package:danbudget/domain/engine/pay_cycle.dart';
 import '../models/cycle_budget.dart';
 import 'expense_repository.dart';
@@ -37,6 +38,7 @@ class CommitmentRepository {
     int totalTenureMonths = 12,
     int remainingTenureMonths = 12,
     int dueDayOfMonth = 1,
+    DateTime? firstDueDate,
   }) {
     return _db
         .into(_db.commitmentsTable)
@@ -51,6 +53,7 @@ class CommitmentRepository {
             totalTenureMonths: Value(totalTenureMonths),
             remainingTenureMonths: Value(remainingTenureMonths),
             dueDayOfMonth: Value(dueDayOfMonth),
+            firstDueDate: Value(firstDueDate),
           ),
         );
   }
@@ -154,7 +157,7 @@ class CommitmentRepository {
               ? "Early settlement"
               : bill
               ? "Bill"
-              : "Instalment"} for ${c.title}',
+              : "Instalment"} for ${CommitmentLabels.display(c)}',
     );
     await _db.customStatement('INSERT INTO payment_history VALUES (?,?,?,?)', [
       id,
@@ -226,6 +229,13 @@ class CommitmentRepository {
     )).write(CommitmentsTableCompanion(isActive: Value(active)));
   }
 
+  Future<void> setFirstDueDate(int id, DateTime? date) async {
+    await (_db.update(_db.commitmentsTable)
+      ..where((t) => t.id.equals(id))).write(
+      CommitmentsTableCompanion(firstDueDate: Value(date)),
+    );
+  }
+
   /// Update an existing commitment's details.
   Future<bool> updateCommitment({
     required int id,
@@ -238,6 +248,7 @@ class CommitmentRepository {
     int totalTenureMonths = 12,
     int remainingTenureMonths = 12,
     int dueDayOfMonth = 1,
+    DateTime? firstDueDate,
     bool isActive = true,
   }) async {
     final rows = await (_db.update(_db.commitmentsTable)
@@ -252,6 +263,7 @@ class CommitmentRepository {
         totalTenureMonths: Value(totalTenureMonths),
         remainingTenureMonths: Value(remainingTenureMonths),
         dueDayOfMonth: Value(dueDayOfMonth),
+        firstDueDate: Value(firstDueDate),
         isActive: Value(isActive),
       ),
     );

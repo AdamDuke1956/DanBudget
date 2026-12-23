@@ -1,8 +1,14 @@
 import 'package:flutter/material.dart';
-import '../../../core/widgets/save_button.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/feedback/sound_fx.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/app_icons.dart';
 import '../../../core/utils/money.dart';
+import '../../../core/utils/text_clean.dart';
+import '../../../core/widgets/form_kit.dart';
+import '../../../core/widgets/glass.dart';
+import '../../../core/widgets/save_button.dart';
 import '../../../data/local/app_database.dart';
 import '../../../data/providers/automation_providers.dart';
 import '../../../data/providers/database_providers.dart';
@@ -26,129 +32,140 @@ const List<MalaysianAccountPreset> kMalaysianPresets = [
   MalaysianAccountPreset(
     name: 'Maybank',
     type: 'bank',
-    icon: '🟡',
+    icon: 'bank',
     colorHex: 0xFFFFC107,
   ),
   MalaysianAccountPreset(
     name: 'Bank Islam (BIMB)',
     type: 'bank',
-    icon: '🕌',
+    icon: 'bank',
     colorHex: 0xFFC00000,
   ),
   MalaysianAccountPreset(
     name: 'CIMB Bank',
     type: 'bank',
-    icon: '🐙',
+    icon: 'bank',
     colorHex: 0xFFED1C24,
   ),
   MalaysianAccountPreset(
     name: 'BSN (Bank Simpanan)',
     type: 'bank',
-    icon: '🏦',
+    icon: 'bank',
     colorHex: 0xFF0072CE,
   ),
   MalaysianAccountPreset(
     name: 'Public Bank',
     type: 'bank',
-    icon: '🏛️',
+    icon: 'bank',
     colorHex: 0xFFDC143C,
   ),
   MalaysianAccountPreset(
     name: 'RHB Bank',
     type: 'bank',
-    icon: '🏦',
+    icon: 'bank',
     colorHex: 0xFF005696,
   ),
   MalaysianAccountPreset(
     name: 'Hong Leong Bank',
     type: 'bank',
-    icon: '🏦',
+    icon: 'bank',
     colorHex: 0xFFB22222,
   ),
   MalaysianAccountPreset(
     name: 'AmBank',
     type: 'bank',
-    icon: '🏦',
+    icon: 'bank',
     colorHex: 0xFFED1B24,
   ),
   MalaysianAccountPreset(
     name: 'Bank Rakyat',
     type: 'bank',
-    icon: '🏦',
+    icon: 'bank',
     colorHex: 0xFFFF6600,
   ),
   MalaysianAccountPreset(
     name: 'Bank Muamalat',
     type: 'bank',
-    icon: '🕌',
+    icon: 'bank',
     colorHex: 0xFF008080,
   ),
   MalaysianAccountPreset(
     name: 'GXBank',
     type: 'bank',
-    icon: '⚡',
+    icon: 'bank',
     colorHex: 0xFF6C5CE7,
   ),
   MalaysianAccountPreset(
     name: 'Boost Bank',
     type: 'bank',
-    icon: '🚀',
+    icon: 'bank',
     colorHex: 0xFFFF4757,
   ),
   MalaysianAccountPreset(
     name: 'AEON Bank',
     type: 'bank',
-    icon: '🏦',
+    icon: 'bank',
     colorHex: 0xFF8E44AD,
   ),
   MalaysianAccountPreset(
     name: 'Touch \'n Go eWallet',
     type: 'ewallet',
-    icon: '📱',
+    icon: 'ewallet',
     colorHex: 0xFF0070BA,
   ),
   MalaysianAccountPreset(
     name: 'GrabPay',
     type: 'ewallet',
-    icon: '🛵',
+    icon: 'ewallet',
     colorHex: 0xFF00B14F,
   ),
   MalaysianAccountPreset(
     name: 'ShopeePay',
     type: 'ewallet',
-    icon: '🛍️',
+    icon: 'ewallet',
     colorHex: 0xFFEE4D2D,
   ),
   MalaysianAccountPreset(
     name: 'Boost eWallet',
     type: 'ewallet',
-    icon: '⚡',
+    icon: 'ewallet',
     colorHex: 0xFFEE2737,
   ),
   MalaysianAccountPreset(
     name: 'BigPay',
     type: 'ewallet',
-    icon: '💳',
+    icon: 'ewallet',
     colorHex: 0xFF00A3E0,
   ),
   MalaysianAccountPreset(
     name: 'MAE by Maybank',
     type: 'ewallet',
-    icon: '🟡',
+    icon: 'ewallet',
     colorHex: 0xFFFFBB00,
   ),
   MalaysianAccountPreset(
     name: 'Cash in Wallet',
     type: 'cash',
-    icon: '💵',
+    icon: 'cash',
     colorHex: 0xFF2ECC71,
   ),
   MalaysianAccountPreset(
     name: 'ASB / Tabung Haji',
     type: 'savings',
-    icon: '💰',
+    icon: 'savings',
     colorHex: 0xFF28C76F,
   ),
+];
+
+const _accentSwatches = [
+  0xFFFFC107,
+  0xFF0070BA,
+  0xFF00B14F,
+  0xFFED1C24,
+  0xFF6C5CE7,
+  0xFF008080,
+  0xFFEE4D2D,
+  0xFF8E44AD,
 ];
 
 class AddEditAccountSheet extends ConsumerStatefulWidget {
@@ -157,11 +174,8 @@ class AddEditAccountSheet extends ConsumerStatefulWidget {
   const AddEditAccountSheet({super.key, this.existingAccount});
 
   static Future<void> show(BuildContext context, {AccountsTableData? account}) {
-    return showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
+    return showGlassSheet<void>(
+      context,
       builder: (_) => AddEditAccountSheet(existingAccount: account),
     );
   }
@@ -176,23 +190,27 @@ class _AddEditAccountSheetState extends ConsumerState<AddEditAccountSheet> {
   final _balanceController = TextEditingController();
 
   String _selectedType = 'bank'; // 'bank', 'ewallet', 'cash', 'savings'
-  String _selectedIcon = '🏦';
+  String _selectedIcon = 'bank';
   int _selectedColorHex = 0xFFFFC107;
   bool _isLiquidOnHand = true;
   bool _isDefault = false;
   bool _isCustomInput = false;
   String? _linkedPackageName;
   bool _linkSelected = false;
+  String? _nameError;
+  String? _balanceError;
 
   @override
   void initState() {
     super.initState();
     if (widget.existingAccount != null) {
       final a = widget.existingAccount!;
-      _nameController.text = a.name;
+      _nameController.text =
+          cleanLabel(a.name).isNotEmpty ? cleanLabel(a.name) : a.name;
       _balanceController.text = (a.balanceSen / 100).toStringAsFixed(2);
       _selectedType = a.type;
-      _selectedIcon = a.icon;
+      _selectedIcon =
+          (a.icon.trim().isEmpty || containsEmoji(a.icon)) ? a.type : a.icon;
       _selectedColorHex = a.colorHex;
       _isLiquidOnHand = a.isLiquidOnHand;
       _isDefault = a.isDefault;
@@ -208,6 +226,7 @@ class _AddEditAccountSheetState extends ConsumerState<AddEditAccountSheet> {
   }
 
   void _selectPreset(MalaysianAccountPreset preset) {
+    SoundFx.play(Sfx.select);
     setState(() {
       _nameController.text = preset.name;
       _selectedType = preset.type;
@@ -215,45 +234,61 @@ class _AddEditAccountSheetState extends ConsumerState<AddEditAccountSheet> {
         preset.name,
       );
       _linkSelected = true;
-      _selectedIcon = preset.icon;
+      _selectedIcon = preset.type;
       _selectedColorHex = preset.colorHex;
       _isCustomInput = false;
+      _nameError = null;
     });
   }
 
-  Future<void> _saveAccount() async {
+  bool _validate() {
     final name = _nameController.text.trim();
-    if (name.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please select or enter an account name')),
-      );
-      return;
-    }
-
     final balanceText = _balanceController.text.trim().replaceAll(',', '');
     final ringgit = balanceText.isEmpty ? 0.0 : double.tryParse(balanceText);
-    if (ringgit == null || !(ringgit * 100).isFinite) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Enter a valid balance.')));
-      return;
+
+    String? nameErr;
+    String? balErr;
+    if (name.isEmpty) {
+      nameErr = 'Please select or enter an account name';
     }
+    if (ringgit == null || !(ringgit * 100).isFinite) {
+      balErr = 'Enter a valid balance.';
+    }
+    if (nameErr != null || balErr != null) {
+      setState(() {
+        _nameError = nameErr;
+        _balanceError = balErr;
+      });
+      return false;
+    }
+    return true;
+  }
+
+  Future<void> _saveAccount() async {
+    final name = cleanLabel(_nameController.text.trim());
+    final effectiveName = name.isNotEmpty ? name : _nameController.text.trim();
+    final balanceText = _balanceController.text.trim().replaceAll(',', '');
+    final ringgit = balanceText.isEmpty ? 0.0 : double.parse(balanceText);
     final balanceSen = Money.fromRinggit(ringgit).sen;
 
     final repo = ref.read(accountRepositoryProvider);
-
     final automation = ref.read(pendingTransactionRepositoryProvider);
     final existing = widget.existingAccount;
     final packageName = _linkedPackageName;
+    final iconKey =
+        containsEmoji(_selectedIcon) || _selectedIcon.isEmpty
+            ? _selectedType
+            : _selectedIcon;
+
     await ref.read(databaseProvider).transaction(() async {
       final int accountId;
       if (existing != null) {
         accountId = existing.id;
         final updated = await repo.updateAccount(
           id: accountId,
-          name: name,
+          name: effectiveName,
           type: _selectedType,
-          icon: _selectedIcon,
+          icon: iconKey,
           colorHex: _selectedColorHex,
           isDefault: _isDefault,
           isLiquidOnHand: _isLiquidOnHand,
@@ -264,10 +299,10 @@ class _AddEditAccountSheetState extends ConsumerState<AddEditAccountSheet> {
         }
       } else {
         accountId = await repo.addAccount(
-          name: name,
+          name: effectiveName,
           type: _selectedType,
           initialBalanceSen: balanceSen,
-          icon: _selectedIcon,
+          icon: iconKey,
           colorHex: _selectedColorHex,
           isDefault: _isDefault,
           isLiquidOnHand: _isLiquidOnHand,
@@ -282,48 +317,46 @@ class _AddEditAccountSheetState extends ConsumerState<AddEditAccountSheet> {
         SnackBar(
           content: Text(
             widget.existingAccount != null
-                ? 'Updated "$name"'
-                : 'Added "$name" to Money on Hand',
+                ? 'Updated "$effectiveName"'
+                : 'Added "$effectiveName" to Money on Hand',
           ),
-          backgroundColor: AppColors.surfaceHigh,
         ),
       );
     }
   }
 
   Future<void> _deleteAccount() async {
+    final existing = widget.existingAccount!;
     final confirm = await showDialog<bool>(
       context: context,
-      builder:
-          (ctx) => AlertDialog(
-            scrollable: true,
-            backgroundColor: AppColors.surface,
-            title: Text(
-              'Delete Account',
-              style: TextStyle(color: AppColors.textPrimary),
-            ),
-            content: Text(
-              'Are you sure you want to delete "${widget.existingAccount!.name}"? Only accounts without transactions can be deleted.',
-              style: TextStyle(color: AppColors.textSecondary),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(ctx).pop(false),
-                child: const Text('Cancel'),
-              ),
-              ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.danger,
-                ),
-                onPressed: () => Navigator.of(ctx).pop(true),
-                child: const Text('Delete'),
-              ),
-            ],
+      builder: (ctx) {
+        final colors = AppColors.of(ctx);
+        return AlertDialog(
+          scrollable: true,
+          title: const Text('Delete Account'),
+          content: Text(
+            'Are you sure you want to delete "${existing.name}"? Only accounts without transactions can be deleted.',
           ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: colors.danger,
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: const Text('Delete'),
+            ),
+          ],
+        );
+      },
     );
 
     if (confirm == true && mounted) {
-      final id = widget.existingAccount!.id;
+      final id = existing.id;
       final accounts = ref.read(accountRepositoryProvider);
       final automation = ref.read(pendingTransactionRepositoryProvider);
       try {
@@ -331,7 +364,9 @@ class _AddEditAccountSheetState extends ConsumerState<AddEditAccountSheet> {
           await automation.setAccountPackageLink(id, null);
           await accounts.deleteAccount(id);
         });
+        SoundFx.play(Sfx.delete);
       } on StateError {
+        SoundFx.play(Sfx.error);
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
@@ -345,16 +380,16 @@ class _AddEditAccountSheetState extends ConsumerState<AddEditAccountSheet> {
       }
       if (mounted) {
         Navigator.of(context).pop();
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Deleted "${widget.existingAccount!.name}"')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Deleted "${existing.name}"')));
       }
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    final colors = AppColors.of(context);
     final existing = widget.existingAccount;
     final links = ref.watch(accountPackageLinksStreamProvider);
     final linkReady = existing == null || _linkSelected || links.hasValue;
@@ -365,264 +400,181 @@ class _AddEditAccountSheetState extends ConsumerState<AddEditAccountSheet> {
         ref.watch(notificationCaptureServiceProvider).isSupportedPlatform ||
         (existing != null &&
             (_selectedType == 'bank' || _selectedType == 'ewallet'));
+    final presetsForType =
+        kMalaysianPresets.where((p) => p.type == _selectedType).toList();
 
-    return Container(
-      constraints: BoxConstraints(
-        maxHeight: MediaQuery.of(context).size.height * 0.88,
+    return GlassSheetScaffold(
+      title: existing != null ? 'Edit account' : 'Add account',
+      subtitle:
+          'Track cash across Malaysian banks, e-wallets, or physical money.',
+      leadingIcon: AppIcons.getAccountIcon(_selectedType),
+      trailing:
+          existing != null
+              ? IconButton(
+                icon: Icon(Icons.delete_outline_rounded, color: colors.danger),
+                onPressed: _deleteAccount,
+                tooltip: 'Delete Account',
+              )
+              : null,
+      bottom: SaveButton(
+        label: existing != null ? 'Save changes' : 'Add account',
+        onValidate: _validate,
+        onPressed: linkReady ? _saveAccount : null,
       ),
-      padding: EdgeInsets.only(
-        left: 20,
-        right: 20,
-        top: 20,
-        bottom: 24 + bottomInset,
-      ),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      child: SingleChildScrollView(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AmountHeroField(
+          controller: _balanceController,
+          label: 'Current Balance',
+          hint: '0.00',
+          errorText: _balanceError,
+          onChanged: (_) {
+            if (_balanceError != null) {
+              setState(() => _balanceError = null);
+            }
+          },
+        ),
+        const SizedBox(height: 16),
+        FormSection(
+          title: 'Account type',
           children: [
-            Center(
-              child: Container(
-                width: 44,
-                height: 5,
-                decoration: BoxDecoration(
-                  color: AppColors.outline,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-              ),
+            ChoicePills<String>(
+              options: const {
+                'bank': 'Bank',
+                'ewallet': 'E-Wallet',
+                'cash': 'Cash',
+                'savings': 'Savings',
+              },
+              selected: _selectedType,
+              iconBuilder: AppIcons.getAccountIcon,
+              onChanged: (type) {
+                setState(() {
+                  _selectedType = type;
+                  _selectedIcon = type;
+                  if (type == 'cash' || type == 'savings') {
+                    _linkedPackageName = null;
+                    _linkSelected = true;
+                  }
+                });
+              },
             ),
-            const SizedBox(height: 16),
-
+          ],
+        ),
+        const SizedBox(height: 16),
+        FormSection(
+          title: 'Choose a bank or e-wallet',
+          children: [
             Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 8,
               children: [
-                Text(
-                  widget.existingAccount != null
-                      ? 'Edit account'
-                      : 'Add account',
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.textPrimary,
+                for (final preset in presetsForType)
+                  _PresetTile(
+                    name: preset.name,
+                    icon: AppIcons.getAccountIcon(preset.type),
+                    accentColor: Color(preset.colorHex),
+                    selected:
+                        !_isCustomInput && _nameController.text == preset.name,
+                    onTap: () => _selectPreset(preset),
                   ),
+                _PresetTile(
+                  name: 'Other / Custom',
+                  icon: Icons.edit_note_rounded,
+                  accentColor: colors.primary,
+                  selected: _isCustomInput,
+                  onTap: () {
+                    SoundFx.play(Sfx.select);
+                    setState(() {
+                      _isCustomInput = true;
+                      _nameController.clear();
+                      _linkedPackageName = null;
+                      _linkSelected = true;
+                      _nameError = null;
+                    });
+                  },
                 ),
-                if (widget.existingAccount != null)
-                  IconButton(
-                    icon: Icon(
-                      Icons.delete_outline_rounded,
-                      color: AppColors.danger,
-                    ),
-                    onPressed: _deleteAccount,
-                    tooltip: 'Delete Account',
-                  ),
               ],
             ),
-            const SizedBox(height: 4),
-            Text(
-              'Track cash across Malaysian banks, e-wallets, or physical money.',
-              style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
-            ),
-            const SizedBox(height: 16),
-
-            Text(
-              'Choose a bank or e-wallet',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: AppColors.textPrimary,
-              ),
-            ),
-            const SizedBox(height: 8),
-
-            SizedBox(
-              height: 24 + MediaQuery.textScalerOf(context).scale(24),
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                itemCount: kMalaysianPresets.length + 1,
-                separatorBuilder: (_, __) => const SizedBox(width: 8),
-                itemBuilder: (context, i) {
-                  if (i == kMalaysianPresets.length) {
-                    final isSelected = _isCustomInput;
-                    return GestureDetector(
-                      onTap: () {
-                        setState(() {
-                          _isCustomInput = true;
-                          _nameController.clear();
-                          _linkedPackageName = null;
-                          _linkSelected = true;
-                        });
-                      },
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 8,
-                        ),
-                        decoration: BoxDecoration(
-                          color:
-                              isSelected
-                                  ? AppColors.primary.withValues(alpha: 0.2)
-                                  : AppColors.surfaceHigh,
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(
-                            color:
-                                isSelected
-                                    ? AppColors.primary
-                                    : AppColors.outline,
-                            width: isSelected ? 1.5 : 1.0,
-                          ),
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(
-                              Icons.edit_note_rounded,
-                              size: 16,
-                              color: AppColors.primary,
-                            ),
-                            const SizedBox(width: 6),
-                            Text(
-                              'Other / Custom',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight:
-                                    isSelected
-                                        ? FontWeight.bold
-                                        : FontWeight.w500,
-                                color:
-                                    isSelected
-                                        ? AppColors.primary
-                                        : AppColors.textPrimary,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
-                  }
-
-                  final preset = kMalaysianPresets[i];
-                  final isSelected =
-                      !_isCustomInput && _nameController.text == preset.name;
-
-                  return GestureDetector(
-                    onTap: () => _selectPreset(preset),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 8,
-                      ),
-                      decoration: BoxDecoration(
-                        color:
-                            isSelected
-                                ? Color(preset.colorHex).withValues(alpha: 0.2)
-                                : AppColors.surfaceHigh,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(
-                          color:
-                              isSelected
-                                  ? Color(preset.colorHex)
-                                  : AppColors.outline,
-                          width: isSelected ? 1.5 : 1.0,
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          Text(
-                            preset.icon,
-                            style: const TextStyle(fontSize: 14),
-                          ),
-                          const SizedBox(width: 6),
-                          Text(
-                            preset.name,
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight:
-                                  isSelected
-                                      ? FontWeight.bold
-                                      : FontWeight.w500,
-                              color:
-                                  isSelected
-                                      ? AppColors.textPrimary
-                                      : AppColors.textSecondary,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ),
-            const SizedBox(height: 16),
-
+          ],
+        ),
+        const SizedBox(height: 16),
+        FormSection(
+          title: 'Account details',
+          children: [
             TextField(
               controller: _nameController,
-              style: TextStyle(color: AppColors.textPrimary),
               decoration: InputDecoration(
                 labelText: 'Account / Wallet Name',
-                labelStyle: TextStyle(color: AppColors.textSecondary),
                 hintText: 'e.g. Maybank M2U, CIMB Clicks, BIMB, TnG',
-                hintStyle: TextStyle(
-                  color: AppColors.textSecondary.withValues(alpha: 0.5),
-                ),
-                prefixIcon: Container(
-                  width: 40,
-                  alignment: Alignment.center,
-                  child: Text(
-                    _selectedIcon,
-                    style: const TextStyle(fontSize: 18),
+                errorText: _nameError,
+                prefixIcon: Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: AppIcons.badge(
+                    icon: AppIcons.getAccountIcon(_selectedType),
+                    color: Color(_selectedColorHex),
+                    size: 18,
+                    containerSize: 32,
+                    borderRadius: 10,
                   ),
-                ),
-                filled: true,
-                fillColor: AppColors.surfaceHigh,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
                 ),
               ),
               onChanged: (_) {
-                if (!_isCustomInput) {
-                  setState(() => _isCustomInput = true);
-                }
+                setState(() {
+                  _isCustomInput = true;
+                  _nameError = null;
+                });
               },
             ),
             const SizedBox(height: 12),
-
-            Row(
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Text(
-                  'Type: ',
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: AppColors.textSecondary,
-                    fontWeight: FontWeight.w600,
+                for (final hex in _accentSwatches)
+                  GestureDetector(
+                    onTap: () {
+                      SoundFx.play(Sfx.select);
+                      setState(() => _selectedColorHex = hex);
+                    },
+                    child: AnimatedContainer(
+                      duration:
+                          MediaQuery.disableAnimationsOf(context)
+                              ? Duration.zero
+                              : const Duration(milliseconds: 160),
+                      width: 28,
+                      height: 28,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: Color(hex),
+                        border: Border.all(
+                          color:
+                              _selectedColorHex == hex
+                                  ? colors.textPrimary
+                                  : Colors.transparent,
+                          width: 2.2,
+                        ),
+                      ),
+                      child:
+                          _selectedColorHex == hex
+                              ? const Icon(
+                                Icons.check_rounded,
+                                size: 15,
+                                color: Colors.white,
+                              )
+                              : null,
+                    ),
                   ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Wrap(
-                    spacing: 6,
-                    children: [
-                      _buildTypeChip('bank', '🏦 Bank'),
-                      _buildTypeChip('ewallet', '📱 E-Wallet'),
-                      _buildTypeChip('cash', '💵 Cash'),
-                      _buildTypeChip('savings', '💰 Savings'),
-                    ],
-                  ),
-                ),
               ],
             ),
-            const SizedBox(height: 16),
-
-            if (!linkReady && links.hasError)
+            if (!linkReady && links.hasError) ...[
+              const SizedBox(height: 12),
               TextButton(
                 onPressed:
                     () => ref.invalidate(accountPackageLinksStreamProvider),
                 child: const Text('Reload app links'),
-              )
-            else if (showApp && linkReady) ...[
+              ),
+            ] else if (showApp && linkReady) ...[
+              const SizedBox(height: 14),
               DropdownButtonFormField<String>(
                 key: ValueKey(_linkedPackageName),
                 value: _linkedPackageName ?? '',
@@ -648,117 +600,108 @@ class _AddEditAccountSheetState extends ConsumerState<AddEditAccountSheet> {
                       _linkSelected = true;
                     }),
               ),
-              const SizedBox(height: 16),
             ],
-
-            TextField(
-              controller: _balanceController,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              style: TextStyle(
-                color: AppColors.textPrimary,
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-              ),
-              decoration: InputDecoration(
-                labelText: 'Current Balance',
-                labelStyle: TextStyle(color: AppColors.textSecondary),
-                hintText: '0.00',
-                prefixText: 'RM ',
-                prefixStyle: TextStyle(
-                  color: AppColors.primary,
-                  fontWeight: FontWeight.bold,
-                ),
-                filled: true,
-                fillColor: AppColors.surfaceHigh,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-
+          ],
+        ),
+        const SizedBox(height: 16),
+        FormSection(
+          title: 'Preferences',
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+          children: [
             SwitchListTile.adaptive(
               contentPadding: EdgeInsets.zero,
               title: Text(
                 'Include in Total Money on Hand',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.textPrimary,
-                ),
+                style: Theme.of(context).textTheme.titleMedium,
               ),
               subtitle: Text(
                 'Keep turned ON for liquid cash. Turn OFF for locked savings (e.g. ASB/FD).',
-                style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                style: Theme.of(context).textTheme.bodySmall,
               ),
               value: _isLiquidOnHand,
-              activeColor: AppColors.primary,
-              onChanged: (val) => setState(() => _isLiquidOnHand = val),
+              activeColor: colors.primary,
+              onChanged: (val) {
+                SoundFx.play(Sfx.select);
+                setState(() => _isLiquidOnHand = val);
+              },
             ),
-
+            const Divider(),
             SwitchListTile.adaptive(
               contentPadding: EdgeInsets.zero,
               title: Text(
                 'Set as Default Account',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.textPrimary,
-                ),
+                style: Theme.of(context).textTheme.titleMedium,
               ),
               subtitle: Text(
                 'Default account selected when logging new expenses.',
-                style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                style: Theme.of(context).textTheme.bodySmall,
               ),
               value: _isDefault,
-              activeColor: AppColors.primary,
-              onChanged: (val) => setState(() => _isDefault = val),
-            ),
-            const SizedBox(height: 20),
-
-            SaveButton(
-              label:
-                  widget.existingAccount != null
-                      ? 'Save changes'
-                      : 'Add account',
-              onPressed: linkReady ? _saveAccount : null,
+              activeColor: colors.primary,
+              onChanged: (val) {
+                SoundFx.play(Sfx.select);
+                setState(() => _isDefault = val);
+              },
             ),
           ],
         ),
-      ),
+      ],
     );
   }
+}
 
-  Widget _buildTypeChip(String type, String label) {
-    final isSelected = _selectedType == type;
-    return ChoiceChip(
-      label: Text(label),
-      selected: isSelected,
-      selectedColor: AppColors.primary.withValues(alpha: 0.2),
-      backgroundColor: AppColors.surfaceHigh,
-      labelStyle: TextStyle(
-        fontSize: 12,
-        color: isSelected ? AppColors.primary : AppColors.textSecondary,
-        fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+class _PresetTile extends StatelessWidget {
+  const _PresetTile({
+    required this.name,
+    required this.icon,
+    required this.accentColor,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String name;
+  final IconData icon;
+  final Color accentColor;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    return GlassPanel(
+      radius: 14,
+      blur: false,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      tint:
+          selected
+              ? accentColor.withValues(alpha: colors.isDark ? 0.22 : 0.14)
+              : colors.glassFill,
+      borderColor: selected ? accentColor : colors.glassBorder,
+      onTap: onTap,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          AppIcons.badge(
+            icon: icon,
+            color: accentColor,
+            size: 15,
+            containerSize: 26,
+            borderRadius: 8,
+          ),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(
+              name,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                color: selected ? colors.textPrimary : colors.textSecondary,
+              ),
+            ),
+          ),
+        ],
       ),
-      side: BorderSide(
-        color: isSelected ? AppColors.primary : AppColors.outline,
-      ),
-      onSelected: (_) {
-        setState(() {
-          _selectedType = type;
-          if (type == 'cash' || type == 'savings') {
-            _linkedPackageName = null;
-            _linkSelected = true;
-          }
-          if (type == 'bank') _selectedIcon = '🏦';
-          if (type == 'ewallet') _selectedIcon = '📱';
-          if (type == 'cash') _selectedIcon = '💵';
-          if (type == 'savings') _selectedIcon = '💰';
-        });
-      },
     );
   }
 }

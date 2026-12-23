@@ -74,7 +74,7 @@ abstract final class BackupService {
         data['accounts'] is! List ||
         data['expenses'] is! List ||
         data['commitments'] is! List ||
-        (data['schemaVersion'] ?? 0) > 9) {
+        (data['schemaVersion'] ?? 0) > 10) {
       throw const FormatException('Expected a complete DanBudget backup.');
     }
     for (final key in [
@@ -89,7 +89,7 @@ abstract final class BackupService {
         throw FormatException('Invalid $key');
       }
     }
-    if (data['schemaVersion'] == 9 &&
+    if ((data['schemaVersion'] ?? 0) >= 9 &&
         (_tables.keys.any((key) => !data.containsKey(key)) ||
             data['planning'].length != 1)) {
       throw const FormatException('Incomplete planning data.');
@@ -103,8 +103,14 @@ abstract final class BackupService {
       if (day != null && (day is! int || day < 1 || day > 31)) {
         throw const FormatException('Invalid due date');
       }
+      if (item.containsKey('firstDueDate') && item['firstDueDate'] != null) {
+        final raw = item['firstDueDate'];
+        if (raw is! String || DateTime.tryParse(raw) == null) {
+          throw const FormatException('Invalid first payment date');
+        }
+      }
     }
-    if (data['schemaVersion'] == 9) {
+    if ((data['schemaVersion'] ?? 0) >= 9) {
       final settings = data['planning'].single;
       if (settings['id'] != 1 || ![0, 1].contains(settings['needs_balance'])) {
         throw const FormatException('Invalid settings');
@@ -255,6 +261,7 @@ abstract final class BackupService {
                   'totalTenureMonths': c.totalTenureMonths,
                   'remainingTenureMonths': c.remainingTenureMonths,
                   'dueDayOfMonth': c.dueDayOfMonth,
+                  'firstDueDate': c.firstDueDate?.toIso8601String(),
                   'isActive': c.isActive,
                   'createdAt': c.createdAt.toIso8601String(),
                 },
@@ -630,6 +637,11 @@ abstract final class BackupService {
                   ),
                   dueDayOfMonth: Value(
                     (item['dueDayOfMonth'] as num?)?.toInt() ?? 1,
+                  ),
+                  firstDueDate: Value(
+                    item['firstDueDate'] is String
+                        ? DateTime.tryParse(item['firstDueDate'] as String)
+                        : null,
                   ),
                   isActive: Value((item['isActive'] as bool?) ?? true),
                   createdAt: Value(createdAt),

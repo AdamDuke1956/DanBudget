@@ -4,12 +4,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../../core/feedback/sound_fx.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/app_icons.dart';
 import '../../../core/utils/money.dart';
+import '../../../core/utils/text_clean.dart';
 import '../../../core/widgets/currency_converter.dart';
+import '../../../core/widgets/form_kit.dart';
+import '../../../core/widgets/glass.dart';
 import '../../../core/widgets/ledger.dart';
 import '../../../core/widgets/surface_card.dart';
-import '../../../core/widgets/transaction_chips.dart';
 import '../../../data/providers/automation_providers.dart';
 import '../../../data/providers/database_providers.dart';
 import '../../../data/repositories/pending_transaction_repository.dart';
@@ -21,18 +25,14 @@ import '../../../domain/engine/notification_transaction_parser.dart';
 class PendingTriageSheet extends ConsumerStatefulWidget {
   const PendingTriageSheet({super.key});
 
-  static Future<void> show(BuildContext context) => showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
+  static Future<void> show(BuildContext context) => showGlassSheet<void>(
+    context,
     builder: (_) => const PendingTriageSheet(),
   );
 
   static Future<void> showManualInflow(BuildContext context) =>
-      showModalBottomSheet<void>(
-        context: context,
-        isScrollControlled: true,
-        useSafeArea: true,
+      showGlassSheet<void>(
+        context,
         builder: (_) => const _TransactionForm(),
       );
 
@@ -50,11 +50,28 @@ class _PendingTriageSheetState extends ConsumerState<PendingTriageSheet> {
     return ref
         .watch(pendingTransactionsStreamProvider)
         .when(
-          loading: () => const LinearProgressIndicator(),
+          loading:
+              () => const GlassSheetScaffold(
+                title: 'Review transaction',
+                leadingIcon: Icons.receipt_long_rounded,
+                children: [
+                  Padding(
+                    padding: EdgeInsets.symmetric(vertical: 28),
+                    child: LinearProgressIndicator(),
+                  ),
+                ],
+              ),
           error:
-              (_, __) => LoadFailure(
-                'Couldn’t load transactions.',
-                retry: () => ref.invalidate(pendingTransactionsStreamProvider),
+              (_, __) => GlassSheetScaffold(
+                title: 'Review transaction',
+                leadingIcon: Icons.receipt_long_rounded,
+                children: [
+                  LoadFailure(
+                    'Couldn’t load transactions.',
+                    retry:
+                        () => ref.invalidate(pendingTransactionsStreamProvider),
+                  ),
+                ],
               ),
           data: (pending) {
             _sessionIds.addAll(pending.map((item) => item.id));
@@ -74,7 +91,10 @@ class _PendingTriageSheetState extends ConsumerState<PendingTriageSheet> {
               item: item,
               progress:
                   '${_sessionIds.length - remaining.length + 1} of ${_sessionIds.length}',
-              onSkip: () => setState(() => _skipped.add(item.id)),
+              onSkip: () {
+                SoundFx.play(Sfx.select);
+                setState(() => _skipped.add(item.id));
+              },
             );
           },
         );
@@ -96,7 +116,9 @@ class _FinishedReviewState extends State<_FinishedReview> {
   void initState() {
     super.initState();
     _timer = Timer(const Duration(milliseconds: 750), () {
-      if (ModalRoute.of(context)?.isCurrent == true) Navigator.pop(context);
+      if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+        Navigator.pop(context);
+      }
     });
   }
 
@@ -107,17 +129,41 @@ class _FinishedReviewState extends State<_FinishedReview> {
   }
 
   @override
-  Widget build(BuildContext context) => SafeArea(
-    child: Padding(
-      padding: const EdgeInsets.all(32),
-      child: Text(
-        widget.skipped
-            ? 'Skipped transactions are still in Home.'
-            : 'All caught up',
-        style: Theme.of(context).textTheme.titleMedium,
-      ),
-    ),
-  );
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    return GlassSheetScaffold(
+      title: widget.skipped ? 'Review paused' : 'Review complete',
+      leadingIcon: Icons.check_circle_rounded,
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 16),
+          child: Row(
+            children: [
+              AppIcons.badge(
+                icon:
+                    widget.skipped
+                        ? Icons.schedule_rounded
+                        : Icons.check_rounded,
+                color: widget.skipped ? colors.accent : colors.success,
+                size: 22,
+                containerSize: 44,
+                borderRadius: 14,
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Text(
+                  widget.skipped
+                      ? 'Skipped transactions are still in Home.'
+                      : 'All caught up',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 class _TransactionForm extends ConsumerStatefulWidget {
@@ -197,6 +243,11 @@ class _TransactionFormState extends ConsumerState<_TransactionForm> {
     super.dispose();
   }
 
+  String _cleanText(String raw, String fallback) {
+    final cleaned = cleanLabel(raw);
+    return cleaned.isNotEmpty ? cleaned : fallback;
+  }
+
   Future<void> _refreshPendingRate({bool forceRefresh = true}) async {
     final item = widget.item;
     if (item == null || !item.isForeignCurrency || _loadingFx) return;
@@ -214,12 +265,14 @@ class _TransactionFormState extends ConsumerState<_TransactionForm> {
           );
       if (!mounted) return;
       if (result != null) {
+        SoundFx.play(Sfx.select);
         setState(() {
           _userEditedPendingMyr = false;
           _amount.text = (result.amountSen / 100).toStringAsFixed(2);
           _loadingFx = false;
         });
       } else {
+        SoundFx.play(Sfx.error);
         setState(() {
           _loadingFx = false;
           _error =
@@ -227,6 +280,7 @@ class _TransactionFormState extends ConsumerState<_TransactionForm> {
         });
       }
     } catch (_) {
+      SoundFx.play(Sfx.error);
       if (mounted) {
         setState(() {
           _loadingFx = false;
@@ -302,6 +356,7 @@ class _TransactionFormState extends ConsumerState<_TransactionForm> {
     final item = widget.item;
     final amount = _effectiveAmountSen();
     if (!ignore && amount <= 0) {
+      SoundFx.play(Sfx.error);
       setState(
         () =>
             _error =
@@ -332,6 +387,7 @@ class _TransactionFormState extends ConsumerState<_TransactionForm> {
     try {
       if (ignore) {
         await repository.ignorePending(item!.id);
+        SoundFx.play(Sfx.delete);
       } else if (item == null) {
         await repository.logManualInflow(
           amountSen: amount,
@@ -341,6 +397,7 @@ class _TransactionFormState extends ConsumerState<_TransactionForm> {
           date: date,
           accountRepo: accounts,
         );
+        SoundFx.play(Sfx.success);
       } else {
         switch (_direction) {
           case DetectedDirection.expense:
@@ -383,8 +440,10 @@ class _TransactionFormState extends ConsumerState<_TransactionForm> {
               accountRepo: accounts,
             );
         }
+        SoundFx.play(Sfx.success);
       }
     } catch (_) {
+      SoundFx.play(Sfx.error);
       if (mounted) {
         setState(() {
           _saving = false;
@@ -470,328 +529,384 @@ class _TransactionFormState extends ConsumerState<_TransactionForm> {
 
     return PopScope(
       canPop: !_saving,
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: EdgeInsets.only(
-            bottom: MediaQuery.viewInsetsOf(context).bottom,
-          ),
-          child: AbsorbPointer(
-            absorbing: _saving,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Flexible(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        LedgerHeading(
-                          item == null ? 'Money in' : 'Review transaction',
-                          action: Wrap(
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              if (widget.progress != null)
-                                Chip(label: Text(widget.progress!)),
-                              IconButton(
-                                tooltip: 'Close',
-                                onPressed: () => Navigator.pop(context),
-                                icon: const Icon(Icons.close),
-                              ),
-                            ],
-                          ),
-                        ),
-                        if (item != null) ...[
-                          _DetectedSummary(
-                            item,
-                            displaySen: effectiveSen,
-                            refreshingRate: _loadingFx,
-                            onRefreshRate:
-                                item.isForeignCurrency
-                                    ? () => _refreshPendingRate()
-                                    : null,
-                          ),
-                          if (item.isForeignCurrency) ...[
-                            const SizedBox(height: 10),
-                            TextField(
-                              controller: _amount,
-                              onChanged: (_) {
-                                _userEditedPendingMyr = true;
-                                setState(() => _error = null);
-                              },
-                              keyboardType:
-                                  const TextInputType.numberWithOptions(
-                                    decimal: true,
-                                  ),
-                              decoration: const InputDecoration(
-                                labelText: 'Converted MYR amount',
-                                prefixText: 'RM ',
-                                helperText:
-                                    'Edit if your bank billed a different Ringgit amount',
-                              ),
-                            ),
-                          ],
-                          const SizedBox(height: 8),
-                          LedgerFilters(
-                            options: const {
-                              DetectedDirection.expense: 'Expense',
-                              DetectedDirection.transfer: 'Transfer',
-                              DetectedDirection.income: 'Money in',
-                            },
-                            selected: _direction,
-                            onChanged:
-                                (value) => setState(() => _direction = value),
-                          ),
-                        ] else ...[
-                          TextField(
-                            controller: _amount,
-                            onChanged: (_) => setState(() => _error = null),
-                            decoration: InputDecoration(
-                              labelText:
-                                  _isManualForeign
-                                      ? 'Amount ($_manualCurrency)'
-                                      : 'Amount',
-                              prefixText:
-                                  _isManualForeign
-                                      ? '$_manualCurrency '
-                                      : 'RM ',
-                            ),
-                            keyboardType: const TextInputType.numberWithOptions(
-                              decimal: true,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          CurrencySelectorRow(
-                            selectedCode: _manualCurrency,
-                            availableCodes: _availableCurrencies,
-                            onChanged: (code) => _selectManualCurrency(code),
-                          ),
-                          if (_isManualForeign) ...[
-                            const SizedBox(height: 10),
-                            LiveFxConversionCard(
-                              currencyCode: _manualCurrency,
-                              foreignAmount: manualForeignAmount,
-                              quote: _manualFxQuote,
-                              loading: _loadingFx,
-                              customMyrSen:
-                                  _editingCustomMyr
-                                      ? Money.tryParse(_customMyr.text)?.sen
-                                      : null,
-                              editingCustomMyr: _editingCustomMyr,
-                              onRefresh:
-                                  () => _selectManualCurrency(
-                                    _manualCurrency,
-                                    forceRefresh: true,
-                                  ),
-                              onToggleCustomMyr: () {
-                                setState(() {
-                                  _editingCustomMyr = !_editingCustomMyr;
-                                  if (_editingCustomMyr &&
-                                      _customMyr.text.isEmpty &&
-                                      manualForeignAmount != null &&
-                                      _manualFxQuote != null) {
-                                    final sen = _manualFxQuote!.convertToMyrSen(
-                                      manualForeignAmount,
-                                    );
-                                    _customMyr.text = (sen / 100)
-                                        .toStringAsFixed(2);
-                                  } else if (!_editingCustomMyr) {
-                                    _customMyr.clear();
-                                  }
-                                });
-                              },
-                            ),
-                            if (_editingCustomMyr) ...[
-                              const SizedBox(height: 8),
-                              TextField(
-                                controller: _customMyr,
-                                onChanged: (_) => setState(() => _error = null),
-                                keyboardType:
-                                    const TextInputType.numberWithOptions(
-                                      decimal: true,
-                                    ),
-                                decoration: const InputDecoration(
-                                  labelText: 'Received MYR amount',
-                                  prefixText: 'RM ',
-                                  hintText: '0.00',
-                                ),
-                              ),
-                            ],
-                          ],
-                        ],
-                        const SizedBox(height: 12),
-                        if (expense && item != null) ...[
-                          CategoryChips(
-                            categories: categories,
-                            selected: _category,
-                            caption:
-                                item.confidence >= 0.8 &&
-                                        _category == item.suggestedCategoryId
-                                    ? 'Category · Suggested'
-                                    : null,
-                            onChanged: (id) => setState(() => _category = id),
-                          ),
-                          const SizedBox(height: 12),
-                        ],
-                        if (accounts.isNotEmpty)
-                          AccountChips(
-                            label:
-                                transfer
-                                    ? 'From account'
-                                    : expense
-                                    ? 'Paid from'
-                                    : 'Account',
-                            accounts: accounts,
-                            selected: _account,
-                            onChanged: (id) => setState(() => _account = id),
-                          ),
-                        if (transfer && destinations.isNotEmpty) ...[
-                          const SizedBox(height: 8),
-                          AccountChips(
-                            label: 'To account',
-                            accounts: destinations,
-                            selected: _destination,
-                            onChanged:
-                                (id) => setState(() => _destination = id),
-                          ),
-                        ],
-                        if (!expense &&
-                            accountsAsync.hasValue &&
-                            (accounts.isEmpty ||
-                                (transfer && destinations.isEmpty)))
-                          Text(
-                            transfer
-                                ? 'Add two accounts to transfer money.'
-                                : 'Add an account first.',
-                          ),
-                        if (_direction == DetectedDirection.income)
-                          LedgerFilters(
-                            options: const {
-                              'refund': 'Refund / Payback',
-                              'income': 'Extra income',
-                            },
-                            selected: _source,
-                            onChanged: (type) => setState(() => _source = type),
-                          ),
-                        const SizedBox(height: 12),
-                        TextField(
-                          controller: _note,
-                          onChanged: (_) => setState(() {}),
-                          decoration: const InputDecoration(
-                            labelText: 'Note (optional)',
-                          ),
-                        ),
-                        if (expense && item != null) ...[
-                          for (final match in matches)
-                            ListTile(
-                              contentPadding: EdgeInsets.zero,
-                              title: Text(
-                                'Already logged · ${match.expense.note ?? match.category.name}',
-                              ),
-                              subtitle: Text(
-                                '${DateFormat('d MMM HH:mm').format(match.expense.date)} · Link without another debit',
-                              ),
-                              enabled: !_saving,
-                              onTap: () async {
-                                final repo = ref.read(
-                                  pendingTransactionRepositoryProvider,
-                                );
-                                final messenger = ScaffoldMessenger.of(context);
-                                setState(() => _saving = true);
-                                try {
-                                  await repo.matchExpense(
-                                    item,
-                                    _account!,
-                                    match.expense.id,
-                                    amountSen: effectiveSen,
-                                  );
-                                  if (messenger.mounted) {
-                                    messenger.showSnackBar(
-                                      SnackBar(
-                                        content: const Text(
-                                          'Linked existing expense',
-                                        ),
-                                        action: SnackBarAction(
-                                          label: 'Undo',
-                                          onPressed:
-                                              () => repo.undoMatch(item.id),
-                                        ),
-                                      ),
-                                    );
-                                  }
-                                } catch (_) {
-                                  if (mounted) {
-                                    setState(() {
-                                      _saving = false;
-                                      _error =
-                                          'Check the entry. It may already be linked.';
-                                    });
-                                  }
-                                }
-                              },
-                            ),
-                          if (profile.hasValue &&
-                              profile.value?.employmentType != 'intern')
-                            _taxPreview(item),
-                          if (item.canRemember)
-                            CheckboxListTile(
-                              contentPadding: EdgeInsets.zero,
-                              title: Text(
-                                'Remember category for “${item.merchant}”',
-                              ),
-                              value: _remember,
-                              onChanged:
-                                  (value) => setState(
-                                    () => _remember = value ?? false,
-                                  ),
-                            ),
-                        ],
-                        if (accountsAsync.hasError ||
-                            (expense &&
-                                (categoriesAsync.hasError || profile.hasError)))
-                          TextButton(
-                            onPressed: () {
-                              ref.invalidate(accountsStreamProvider);
-                              ref.invalidate(categoriesStreamProvider);
-                              ref.invalidate(userProfileStreamProvider);
-                            },
-                            child: const Text('Reload transaction options'),
-                          ),
-                        if (_error != null)
-                          Text(_error!, style: TextStyle(color: colors.danger)),
-                      ],
-                    ),
-                  ),
-                ),
+      child: AbsorbPointer(
+        absorbing: _saving,
+        child: GlassSheetScaffold(
+          title: item == null ? 'Money in' : 'Review transaction',
+          subtitle:
+              item == null
+                  ? 'Record a refund, payback, or extra income.'
+                  : 'Confirm how to categorize this detected alert.',
+          leadingIcon:
+              item == null
+                  ? Icons.south_west_rounded
+                  : Icons.notifications_active_rounded,
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (widget.progress != null)
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-                  child: FilledButton(
-                    onPressed: canSave && !_saving ? () => _save() : null,
-                    child: Text(_saving ? 'Saving…' : action),
+                  padding: const EdgeInsets.only(right: 4),
+                  child: Chip(
+                    label: Text(widget.progress!),
+                    visualDensity: VisualDensity.compact,
                   ),
                 ),
-                if (item != null)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: Wrap(
-                      alignment: WrapAlignment.spaceBetween,
-                      children: [
-                        TextButton(
-                          onPressed: _saving ? null : () => _save(ignore: true),
-                          child: const Text('Ignore'),
-                        ),
-                        TextButton(
-                          onPressed: _saving ? null : widget.onSkip,
-                          child: const Text('Skip'),
-                        ),
-                      ],
+              IconButton(
+                tooltip: 'Close',
+                onPressed: () => Navigator.pop(context),
+                icon: const Icon(Icons.close_rounded),
+              ),
+            ],
+          ),
+          bottom: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              PressableScale(
+                child: FilledButton(
+                  onPressed: canSave && !_saving ? () => _save() : null,
+                  child: Text(_saving ? 'Saving…' : action),
+                ),
+              ),
+              if (item != null) ...[
+                const SizedBox(height: 6),
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  children: [
+                    TextButton(
+                      onPressed: _saving ? null : () => _save(ignore: true),
+                      child: const Text('Ignore'),
+                    ),
+                    TextButton(
+                      onPressed: _saving ? null : widget.onSkip,
+                      child: const Text('Skip'),
+                    ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+          children: [
+            if (item != null) ...[
+              _DetectedSummary(
+                item,
+                displaySen: effectiveSen,
+                refreshingRate: _loadingFx,
+                onRefreshRate:
+                    item.isForeignCurrency
+                        ? () => _refreshPendingRate()
+                        : null,
+              ),
+              if (item.isForeignCurrency) ...[
+                const SizedBox(height: 14),
+                FormSection(
+                  title: 'Converted amount',
+                  children: [
+                    TextField(
+                      controller: _amount,
+                      onChanged: (_) {
+                        _userEditedPendingMyr = true;
+                        setState(() => _error = null);
+                      },
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      decoration: const InputDecoration(
+                        labelText: 'Converted MYR amount',
+                        prefixText: 'RM ',
+                        helperText:
+                            'Edit if your bank billed a different Ringgit amount',
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+              const SizedBox(height: 14),
+              LedgerFilters(
+                options: const {
+                  DetectedDirection.expense: 'Expense',
+                  DetectedDirection.transfer: 'Transfer',
+                  DetectedDirection.income: 'Money in',
+                },
+                selected: _direction,
+                onChanged: (value) => setState(() => _direction = value),
+              ),
+            ] else ...[
+              AmountHeroField(
+                controller: _amount,
+                prefix: _isManualForeign ? _manualCurrency : 'RM',
+                label:
+                    _isManualForeign ? 'Amount ($_manualCurrency)' : 'Amount',
+                hint: '0.00',
+                onChanged: (_) => setState(() => _error = null),
+              ),
+              const SizedBox(height: 12),
+              CurrencySelectorRow(
+                selectedCode: _manualCurrency,
+                availableCodes: _availableCurrencies,
+                onChanged: (code) => _selectManualCurrency(code),
+              ),
+              if (_isManualForeign) ...[
+                const SizedBox(height: 10),
+                LiveFxConversionCard(
+                  currencyCode: _manualCurrency,
+                  foreignAmount: manualForeignAmount,
+                  quote: _manualFxQuote,
+                  loading: _loadingFx,
+                  customMyrSen:
+                      _editingCustomMyr
+                          ? Money.tryParse(_customMyr.text)?.sen
+                          : null,
+                  editingCustomMyr: _editingCustomMyr,
+                  onRefresh:
+                      () => _selectManualCurrency(
+                        _manualCurrency,
+                        forceRefresh: true,
+                      ),
+                  onToggleCustomMyr: () {
+                    setState(() {
+                      _editingCustomMyr = !_editingCustomMyr;
+                      if (_editingCustomMyr &&
+                          _customMyr.text.isEmpty &&
+                          manualForeignAmount != null &&
+                          _manualFxQuote != null) {
+                        final sen = _manualFxQuote!.convertToMyrSen(
+                          manualForeignAmount,
+                        );
+                        _customMyr.text = (sen / 100).toStringAsFixed(2);
+                      } else if (!_editingCustomMyr) {
+                        _customMyr.clear();
+                      }
+                    });
+                  },
+                ),
+                if (_editingCustomMyr) ...[
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: _customMyr,
+                    onChanged: (_) => setState(() => _error = null),
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: const InputDecoration(
+                      labelText: 'Received MYR amount',
+                      prefixText: 'RM ',
+                      hintText: '0.00',
                     ),
                   ),
+                ],
+              ],
+            ],
+            const SizedBox(height: 14),
+            if (expense && item != null && categories.isNotEmpty) ...[
+              FormSection(
+                title:
+                    item.confidence >= 0.8 &&
+                            _category == item.suggestedCategoryId
+                        ? 'Category · Suggested'
+                        : 'Category',
+                children: [
+                  ChoicePills<String>(
+                    options: {
+                      for (final c in categories)
+                        c.id: _cleanText(c.name, c.name),
+                    },
+                    selected: _category,
+                    iconBuilder: AppIcons.getCategoryIcon,
+                    onChanged: (id) => setState(() => _category = id),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+            ],
+            if (accounts.isNotEmpty) ...[
+              FormSection(
+                title:
+                    transfer
+                        ? 'From account'
+                        : expense
+                        ? 'Paid from'
+                        : 'Account',
+                children: [
+                  ChoicePills<int?>(
+                    options: {
+                      for (final a in accounts)
+                        a.id: _cleanText(a.name, a.name),
+                    },
+                    selected: _account,
+                    wrap: false,
+                    iconBuilder: (id) {
+                      final acc =
+                          accounts.where((a) => a.id == id).firstOrNull;
+                      return AppIcons.getAccountIcon(acc?.type ?? 'bank');
+                    },
+                    onChanged: (id) => setState(() => _account = id),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+            ],
+            if (transfer && destinations.isNotEmpty) ...[
+              FormSection(
+                title: 'To account',
+                children: [
+                  ChoicePills<int?>(
+                    options: {
+                      for (final a in destinations)
+                        a.id: _cleanText(a.name, a.name),
+                    },
+                    selected: _destination,
+                    wrap: false,
+                    iconBuilder: (id) {
+                      final acc =
+                          destinations.where((a) => a.id == id).firstOrNull;
+                      return AppIcons.getAccountIcon(acc?.type ?? 'bank');
+                    },
+                    onChanged: (id) => setState(() => _destination = id),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+            ],
+            if (!expense &&
+                accountsAsync.hasValue &&
+                (accounts.isEmpty || (transfer && destinations.isEmpty))) ...[
+              InlineNote(
+                text:
+                    transfer
+                        ? 'Add two accounts to transfer money.'
+                        : 'Add an account first.',
+                color: colors.warning,
+              ),
+              const SizedBox(height: 14),
+            ],
+            if (_direction == DetectedDirection.income) ...[
+              FormSection(
+                title: 'Source',
+                children: [
+                  LedgerFilters(
+                    options: const {
+                      'refund': 'Refund / Payback',
+                      'income': 'Extra income',
+                    },
+                    selected: _source,
+                    onChanged: (type) => setState(() => _source = type),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+            ],
+            FormSection(
+              title: 'Note',
+              children: [
+                TextField(
+                  controller: _note,
+                  onChanged: (_) => setState(() {}),
+                  decoration: const InputDecoration(
+                    labelText: 'Note (optional)',
+                  ),
+                ),
               ],
             ),
-          ),
+            if (expense && item != null) ...[
+              for (final match in matches) ...[
+                const SizedBox(height: 12),
+                SurfaceCard(
+                  raised: true,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 4,
+                  ),
+                  child: ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(
+                      'Already logged · ${_cleanText(match.expense.note ?? match.category.name, match.category.name)}',
+                    ),
+                    subtitle: Text(
+                      '${DateFormat('d MMM HH:mm').format(match.expense.date)} · Link without another debit',
+                    ),
+                    enabled: !_saving,
+                    onTap: () async {
+                      final repo = ref.read(
+                        pendingTransactionRepositoryProvider,
+                      );
+                      final messenger = ScaffoldMessenger.of(context);
+                      setState(() => _saving = true);
+                      try {
+                        await repo.matchExpense(
+                          item,
+                          _account!,
+                          match.expense.id,
+                          amountSen: effectiveSen,
+                        );
+                        SoundFx.play(Sfx.success);
+                        if (messenger.mounted) {
+                          messenger.showSnackBar(
+                            SnackBar(
+                              content: const Text('Linked existing expense'),
+                              action: SnackBarAction(
+                                label: 'Undo',
+                                onPressed: () => repo.undoMatch(item.id),
+                              ),
+                            ),
+                          );
+                        }
+                      } catch (_) {
+                        SoundFx.play(Sfx.error);
+                        if (mounted) {
+                          setState(() {
+                            _saving = false;
+                            _error =
+                                'Check the entry. It may already be linked.';
+                          });
+                        }
+                      }
+                    },
+                  ),
+                ),
+              ],
+              if (profile.hasValue && profile.value?.employmentType != 'intern')
+                _taxPreview(item),
+              if (item.canRemember) ...[
+                const SizedBox(height: 12),
+                SurfaceCard(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(
+                      'Remember category for “${_cleanText(item.merchant, item.merchant)}”',
+                    ),
+                    value: _remember,
+                    onChanged: (value) {
+                      SoundFx.play(Sfx.select);
+                      setState(() => _remember = value ?? false);
+                    },
+                  ),
+                ),
+              ],
+            ],
+            if (accountsAsync.hasError ||
+                (expense && (categoriesAsync.hasError || profile.hasError))) ...[
+              const SizedBox(height: 12),
+              TextButton(
+                onPressed: () {
+                  ref.invalidate(accountsStreamProvider);
+                  ref.invalidate(categoriesStreamProvider);
+                  ref.invalidate(userProfileStreamProvider);
+                },
+                child: const Text('Reload transaction options'),
+              ),
+            ],
+            if (_error != null) ...[
+              const SizedBox(height: 12),
+              InlineNote(
+                text: _error!,
+                icon: Icons.error_outline_rounded,
+                color: colors.danger,
+              ),
+            ],
+          ],
         ),
       ),
     );
@@ -817,14 +932,17 @@ class _TransactionFormState extends ConsumerState<_TransactionForm> {
             'LHDN · ${match.subBucketTitle ?? match.bucket!.shortTitle}',
           ),
           value: _claim,
-          onChanged: (value) => setState(() => _claim = value ?? false),
+          onChanged: (value) {
+            SoundFx.play(Sfx.select);
+            setState(() => _claim = value ?? false);
+          },
         ),
       ),
     );
   }
 }
 
-class _DetectedSummary extends StatelessWidget {
+class _DetectedSummary extends StatefulWidget {
   const _DetectedSummary(
     this.item, {
     required this.displaySen,
@@ -838,7 +956,18 @@ class _DetectedSummary extends StatelessWidget {
   final VoidCallback? onRefreshRate;
 
   @override
+  State<_DetectedSummary> createState() => _DetectedSummaryState();
+}
+
+class _DetectedSummaryState extends State<_DetectedSummary> {
+  bool _showRaw = false;
+
+  @override
   Widget build(BuildContext context) {
+    final item = widget.item;
+    final displaySen = widget.displaySen;
+    final refreshingRate = widget.refreshingRate;
+    final onRefreshRate = widget.onRefreshRate;
     final time = item.detectedAt;
     final day =
         DateUtils.isSameDay(time, DateTime.now())
@@ -846,21 +975,49 @@ class _DetectedSummary extends StatelessWidget {
             : DateFormat('d MMM yyyy').format(time);
     final text = Theme.of(context).textTheme;
     final colors = AppColors.of(context);
-    return SurfaceCard(
-      raised: true,
+    final animDuration =
+        MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 200);
+    final merchant =
+        cleanLabel(item.merchant).isNotEmpty
+            ? cleanLabel(item.merchant)
+            : item.merchant;
+
+    return GlassPanel(
+      radius: 20,
+      padding: const EdgeInsets.all(16),
+      gradient: LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [
+          colors.primary.withValues(alpha: colors.isDark ? 0.14 : 0.09),
+          colors.accent.withValues(alpha: colors.isDark ? 0.08 : 0.05),
+          colors.glassFill,
+        ],
+      ),
+      borderColor: colors.primary.withValues(alpha: 0.28),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Wrap(
             spacing: 8,
-            runSpacing: 4,
+            runSpacing: 6,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Chip(label: Text(item.sourceAppName)),
+              Chip(
+                label: Text(
+                  cleanLabel(item.sourceAppName).isNotEmpty
+                      ? cleanLabel(item.sourceAppName)
+                      : item.sourceAppName,
+                ),
+                visualDensity: VisualDensity.compact,
+              ),
               if (item.isForeignCurrency)
                 Chip(
                   avatar: const Icon(Icons.currency_exchange, size: 15),
                   label: Text(item.formattedOriginalAmount),
+                  visualDensity: VisualDensity.compact,
                 ),
               Text(
                 '$day · ${DateFormat('h:mm a').format(time)}',
@@ -868,6 +1025,7 @@ class _DetectedSummary extends StatelessWidget {
               ),
             ],
           ),
+          const SizedBox(height: 8),
           if (displaySen > 0)
             LedgerAmount(displaySen, primary: true)
           else
@@ -880,7 +1038,8 @@ class _DetectedSummary extends StatelessWidget {
                 style: text.titleLarge?.copyWith(color: colors.warning),
               ),
             ),
-          if (item.isForeignCurrency)
+          if (item.isForeignCurrency) ...[
+            const SizedBox(height: 4),
             Row(
               children: [
                 Expanded(
@@ -911,22 +1070,69 @@ class _DetectedSummary extends StatelessWidget {
                               height: 16,
                               child: CircularProgressIndicator(strokeWidth: 2),
                             )
-                            : const Icon(Icons.refresh, size: 18),
+                            : const Icon(Icons.refresh_rounded, size: 18),
                   ),
               ],
             ),
-          Text(item.merchant, style: text.titleMedium),
-          ExpansionTile(
-            tilePadding: EdgeInsets.zero,
-            title: const Text('Show notification text'),
-            children: [
-              Text(
-                [
-                  item.rawTitle,
-                  item.rawText,
-                ].where((s) => s.isNotEmpty).join('\n'),
+          ],
+          if (merchant.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(merchant, style: text.titleMedium),
+          ],
+          const SizedBox(height: 10),
+          InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: () {
+              SoundFx.play(Sfx.select);
+              setState(() => _showRaw = !_showRaw);
+            },
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Show notification text',
+                      style: text.bodySmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  AnimatedRotation(
+                    turns: _showRaw ? 0.5 : 0.0,
+                    duration: animDuration,
+                    curve: Curves.easeOutCubic,
+                    child: Icon(
+                      Icons.expand_more_rounded,
+                      size: 18,
+                      color: colors.textSecondary,
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
+          ),
+          AnimatedSize(
+            duration: animDuration,
+            curve: Curves.easeOutCubic,
+            alignment: Alignment.topCenter,
+            child:
+                _showRaw
+                    ? Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: GlassPanel(
+                        radius: 12,
+                        padding: const EdgeInsets.all(12),
+                        child: Text(
+                          [
+                            item.rawTitle,
+                            item.rawText,
+                          ].where((s) => s.isNotEmpty).join('\n'),
+                          style: text.bodySmall,
+                        ),
+                      ),
+                    )
+                    : const SizedBox.shrink(),
           ),
         ],
       ),

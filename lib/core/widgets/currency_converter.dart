@@ -3,11 +3,11 @@ import 'package:intl/intl.dart';
 
 import '../../data/services/exchange_rate_service.dart';
 import '../../domain/engine/currency_catalog.dart';
+import '../feedback/sound_fx.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
 import '../utils/money.dart';
-import 'ledger.dart';
-import 'surface_card.dart';
+import 'glass.dart';
 
 /// Compact horizontal currency selector with popular quick-pick chips and a
 /// searchable picker for all world currencies supported by the live FX API.
@@ -27,18 +27,14 @@ class CurrencySelectorRow extends StatelessWidget {
 
   Future<void> _pickOther(BuildContext context) async {
     final codes =
-        availableCodes ??
-        [for (final c in CurrencyCatalog.common) c.code];
-    final picked = await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (_) => _CurrencyPickerSheet(
-        selectedCode: selectedCode,
-        codes: codes,
-      ),
+        availableCodes ?? [for (final c in CurrencyCatalog.common) c.code];
+    final picked = await showGlassSheet<String>(
+      context,
+      builder:
+          (_) => _CurrencyPickerSheet(selectedCode: selectedCode, codes: codes),
     );
     if (picked != null && picked != selectedCode) {
+      SoundFx.play(Sfx.select);
       onChanged(picked);
     }
   }
@@ -61,12 +57,15 @@ class CurrencySelectorRow extends StatelessWidget {
                 selected: selectedCode == code,
                 visualDensity: VisualDensity.compact,
                 onSelected: (_) {
-                  if (selectedCode != code) onChanged(code);
+                  if (selectedCode != code) {
+                    SoundFx.play(Sfx.select);
+                    onChanged(code);
+                  }
                 },
               ),
             ),
           ActionChip(
-            avatar: const Icon(Icons.currency_exchange, size: 16),
+            avatar: const Icon(Icons.currency_exchange_rounded, size: 16),
             label: const Text('More'),
             visualDensity: VisualDensity.compact,
             onPressed: () => _pickOther(context),
@@ -78,10 +77,7 @@ class CurrencySelectorRow extends StatelessWidget {
 }
 
 class _CurrencyPickerSheet extends StatefulWidget {
-  const _CurrencyPickerSheet({
-    required this.selectedCode,
-    required this.codes,
-  });
+  const _CurrencyPickerSheet({required this.selectedCode, required this.codes});
 
   final String selectedCode;
   final List<String> codes;
@@ -101,81 +97,75 @@ class _CurrencyPickerSheetState extends State<_CurrencyPickerSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
     final query = _search.text.trim().toLowerCase();
-    final filtered = widget.codes.where((code) {
-      if (query.isEmpty) return true;
-      final info = CurrencyCatalog.info(code);
-      return info.code.toLowerCase().contains(query) ||
-          info.name.toLowerCase().contains(query) ||
-          info.symbol.toLowerCase().contains(query);
-    }).toList();
+    final filtered =
+        widget.codes.where((code) {
+          if (query.isEmpty) return true;
+          final info = CurrencyCatalog.info(code);
+          return info.code.toLowerCase().contains(query) ||
+              info.name.toLowerCase().contains(query) ||
+              info.symbol.toLowerCase().contains(query);
+        }).toList();
 
-    return SafeArea(
-      child: Padding(
-        padding: EdgeInsets.only(
-          left: 16,
-          right: 16,
-          top: 12,
-          bottom: 12 + MediaQuery.viewInsetsOf(context).bottom,
-        ),
-        child: SizedBox(
-          height: MediaQuery.sizeOf(context).height * 0.65,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              LedgerHeading(
-                'Select currency',
-                action: IconButton(
-                  tooltip: 'Close',
-                  onPressed: () => Navigator.pop(context),
-                  icon: const Icon(Icons.close),
-                ),
-              ),
-              TextField(
-                controller: _search,
-                onChanged: (_) => setState(() {}),
-                decoration: const InputDecoration(
-                  hintText: 'Search currency (USD, SGD, JPY, Euro…)',
-                  prefixIcon: Icon(Icons.search),
-                ),
-              ),
-              const SizedBox(height: 8),
-              Expanded(
-                child: ListView.builder(
-                  itemCount: filtered.length,
-                  itemBuilder: (context, index) {
-                    final info = CurrencyCatalog.info(filtered[index]);
-                    final selected = info.code == widget.selectedCode;
-                    return ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: CircleAvatar(
-                        radius: 18,
-                        backgroundColor: AppColors.of(context).surfaceHigh,
-                        child: Text(
-                          info.symbol.length <= 3 ? info.symbol : info.code,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                      title: Text('${info.code} · ${info.name}'),
-                      trailing:
-                          selected
-                              ? Icon(
-                                Icons.check,
-                                color: AppColors.of(context).primary,
-                              )
-                              : null,
-                      onTap: () => Navigator.pop(context, info.code),
-                    );
-                  },
-                ),
-              ),
-            ],
+    return GlassSheetScaffold(
+      title: 'Select currency',
+      subtitle: 'Live exchange rate converted to MYR',
+      leadingIcon: Icons.currency_exchange_rounded,
+      children: [
+        TextField(
+          controller: _search,
+          onChanged: (_) => setState(() {}),
+          decoration: const InputDecoration(
+            hintText: 'Search currency (USD, SGD, JPY, Euro…)',
+            prefixIcon: Icon(Icons.search_rounded),
           ),
         ),
-      ),
+        const SizedBox(height: 12),
+        SizedBox(
+          height: MediaQuery.sizeOf(context).height * 0.48,
+          child: ListView.separated(
+            itemCount: filtered.length,
+            separatorBuilder: (_, __) => const Divider(height: 1),
+            itemBuilder: (context, index) {
+              final info = CurrencyCatalog.info(filtered[index]);
+              final selected = info.code == widget.selectedCode;
+              return ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+                leading: Container(
+                  width: 38,
+                  height: 38,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color:
+                        selected
+                            ? colors.primary.withValues(alpha: 0.16)
+                            : colors.glassFill,
+                    border: Border.all(
+                      color: selected ? colors.primary : colors.glassBorder,
+                    ),
+                  ),
+                  child: Text(
+                    info.symbol.length <= 3 ? info.symbol : info.code,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: selected ? colors.primary : colors.textPrimary,
+                    ),
+                  ),
+                ),
+                title: Text('${info.code} · ${info.name}'),
+                trailing:
+                    selected
+                        ? Icon(Icons.check_rounded, color: colors.primary)
+                        : null,
+                onTap: () => Navigator.pop(context, info.code),
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 }
@@ -214,16 +204,18 @@ class LiveFxConversionCard extends StatelessWidget {
             ? quote!.convertToMyrSen(foreignAmount!)
             : null);
 
-    return SurfaceCard(
-      raised: true,
+    return GlassPanel(
+      radius: 18,
       padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
+      tint: colors.primary.withValues(alpha: colors.isDark ? 0.10 : 0.08),
+      borderColor: colors.primary.withValues(alpha: 0.28),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
               Icon(
-                Icons.currency_exchange,
+                Icons.currency_exchange_rounded,
                 size: 16,
                 color: colors.primary,
               ),
@@ -266,7 +258,7 @@ class LiveFxConversionCard extends StatelessWidget {
                           height: 16,
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
-                        : const Icon(Icons.refresh, size: 18),
+                        : const Icon(Icons.refresh_rounded, size: 18),
               ),
             ],
           ),

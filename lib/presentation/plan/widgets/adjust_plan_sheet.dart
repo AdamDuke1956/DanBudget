@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
-import '../../../core/widgets/save_button.dart';
-import '../../../core/widgets/ledger.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/feedback/sound_fx.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/money.dart';
+import '../../../core/widgets/form_kit.dart';
+import '../../../core/widgets/glass.dart';
+import '../../../core/widgets/ledger.dart';
+import '../../../core/widgets/save_button.dart';
 import '../../../data/local/app_database.dart';
 import '../../../data/providers/database_providers.dart';
 import '../../../domain/engine/allocation_engine.dart';
@@ -27,11 +31,8 @@ class AdjustPlanSheet extends ConsumerStatefulWidget {
     required Money netSalary,
     required Money totalCommitments,
   }) {
-    return showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
+    return showGlassSheet(
+      context,
       builder:
           (_) => AdjustPlanSheet(
             profile: profile,
@@ -110,9 +111,9 @@ class _AdjustPlanSheetState extends ConsumerState<AdjustPlanSheet> {
   double get _totalSum => _needsPct + _wantsPct + _savingsPct + _givingPct;
 
   void _autoBalance() {
+    SoundFx.play(Sfx.select);
     final diff = 100.0 - _totalSum;
     setState(() {
-      // Add or deduct remainder from Wants or Savings
       if (_wantsPct + diff >= 5) {
         _wantsPct += diff;
       } else if (_savingsPct + diff >= 5) {
@@ -120,7 +121,6 @@ class _AdjustPlanSheetState extends ConsumerState<AdjustPlanSheet> {
       } else if (_needsPct + diff >= 0) {
         _needsPct += diff;
       } else {
-        // An over-allocation may be larger than any one bucket.
         var excess = -diff;
         double reduce(double value) {
           final reduction = excess.clamp(0.0, value);
@@ -136,7 +136,7 @@ class _AdjustPlanSheetState extends ConsumerState<AdjustPlanSheet> {
     });
   }
 
-  Future<void> _savePlan() async {
+  bool _validate() {
     if (_totalSum != 100.0) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -145,9 +145,12 @@ class _AdjustPlanSheetState extends ConsumerState<AdjustPlanSheet> {
           ),
         ),
       );
-      return;
+      return false;
     }
+    return true;
+  }
 
+  Future<void> _savePlan() async {
     await ref
         .read(profileRepositoryProvider)
         .updateBudgetPlan(
@@ -161,20 +164,14 @@ class _AdjustPlanSheetState extends ConsumerState<AdjustPlanSheet> {
     if (mounted) {
       Navigator.of(context).pop();
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          backgroundColor: AppColors.surfaceHigh,
-          content: Text(
-            'Budget allocation updated!',
-            style: TextStyle(color: AppColors.textPrimary),
-          ),
-        ),
+        const SnackBar(content: Text('Budget allocation updated!')),
       );
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    final colors = AppColors.of(context);
     final isIntern = widget.profile.employmentType == 'intern';
 
     final needsRinggit = widget.netSalary.scale(_needsPct / 100.0);
@@ -187,157 +184,109 @@ class _AdjustPlanSheetState extends ConsumerState<AdjustPlanSheet> {
         widget.totalCommitments.sen > needsRinggit.sen;
 
     final isBalanced = _totalSum == 100.0;
+    final statusTone = isBalanced ? colors.success : colors.danger;
 
-    return Container(
-      padding: EdgeInsets.only(
-        left: 20,
-        right: 20,
-        top: 20,
-        bottom: 24 + bottomInset,
+    return GlassSheetScaffold(
+      title: 'Adjust plan',
+      subtitle:
+          'Split your monthly ${isIntern ? "allowance" : "take-home pay"} of ${widget.netSalary.formatted}',
+      leadingIcon: Icons.pie_chart_rounded,
+      trailing: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: statusTone.withValues(alpha: colors.isDark ? 0.16 : 0.12),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: statusTone.withValues(alpha: 0.38)),
+        ),
+        child: Text(
+          '${_totalSum.toInt()}% allocated',
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            color: statusTone,
+          ),
+        ),
       ),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+      bottom: SaveButton(
+        label: isBalanced ? 'Save plan' : 'Balance to 100% to save',
+        onValidate: _validate,
+        onPressed: isBalanced ? _savePlan : null,
       ),
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        FormSection(
+          title: 'Presets',
           children: [
-            Center(
-              child: Container(
-                width: 44,
-                height: 5,
-                decoration: BoxDecoration(
-                  color: AppColors.outline,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-              ),
+            ChoicePills<String>(
+              options: const {
+                'recommended': 'Recommended',
+                'fire_saver': 'FIRE saver',
+                'lean': 'Lean',
+                'custom': 'Custom',
+              },
+              selected: _selectedPreset,
+              iconBuilder:
+                  (key) => switch (key) {
+                    'recommended' => Icons.recommend_rounded,
+                    'fire_saver' => Icons.savings_rounded,
+                    'lean' => Icons.shield_rounded,
+                    _ => Icons.tune_rounded,
+                  },
+              onChanged: _applyPreset,
             ),
             const SizedBox(height: 16),
-
-            LedgerHeading(
-              'Adjust plan',
-              action: Text(
-                '${_totalSum.toInt()}% allocated',
-                style: TextStyle(
-                  color: isBalanced ? AppColors.success : AppColors.danger,
-                ),
-              ),
-            ),
-            Text(
-              'Split your monthly ${isIntern ? "allowance" : "take-home pay"} of ${widget.netSalary.formatted} across four categories.',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-            const SizedBox(height: 16),
-
-            Text(
-              'Presets',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.bold,
-                color: AppColors.textSecondary,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                _buildPresetChip(
-                  key: 'recommended',
-                  label: 'Recommended',
-                  icon: Icons.recommend_rounded,
-                ),
-                _buildPresetChip(
-                  key: 'fire_saver',
-                  label: 'FIRE saver',
-                  icon: Icons.savings_rounded,
-                ),
-                _buildPresetChip(
-                  key: 'lean',
-                  label: 'Lean',
-                  icon: Icons.shield_rounded,
-                ),
-                _buildPresetChip(
-                  key: 'custom',
-                  label: 'Custom',
-                  icon: Icons.tune_rounded,
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-
             ClipRRect(
               borderRadius: BorderRadius.circular(8),
-              child: SizedBox(
-                height: 12,
-                child: Row(
-                  children: [
-                    if (_needsPct > 0)
-                      Expanded(
-                        flex: _needsPct.toInt(),
-                        child: Container(color: AppColors.needs),
-                      ),
-                    if (_wantsPct > 0)
-                      Expanded(
-                        flex: _wantsPct.toInt(),
-                        child: Container(color: AppColors.wants),
-                      ),
-                    if (_savingsPct > 0)
-                      Expanded(
-                        flex: _savingsPct.toInt(),
-                        child: Container(color: AppColors.savings),
-                      ),
-                    if (_givingPct > 0)
-                      Expanded(
-                        flex: _givingPct.toInt(),
-                        child: Container(color: AppColors.giving),
-                      ),
-                  ],
+              child: ColoredBox(
+                color: colors.glassFill,
+                child: SizedBox(
+                  height: 12,
+                  child: Row(
+                    children: [
+                      if (_needsPct > 0)
+                        Expanded(
+                          flex: _needsPct.toInt(),
+                          child: Container(color: colors.needs),
+                        ),
+                      if (_wantsPct > 0)
+                        Expanded(
+                          flex: _wantsPct.toInt(),
+                          child: Container(color: colors.wants),
+                        ),
+                      if (_savingsPct > 0)
+                        Expanded(
+                          flex: _savingsPct.toInt(),
+                          child: Container(color: colors.savings),
+                        ),
+                      if (_givingPct > 0)
+                        Expanded(
+                          flex: _givingPct.toInt(),
+                          child: Container(color: colors.giving),
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),
-            const SizedBox(height: 16),
-
-            if (commitmentsExceedNeeds)
-              Container(
-                margin: const EdgeInsets.only(bottom: 14),
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: AppColors.warning.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                    color: AppColors.warning.withValues(alpha: 0.3),
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.info_outline_rounded,
-                      color: AppColors.warning,
-                      size: 20,
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        'Fixed loans (${widget.totalCommitments.formatted}) exceed this cap (${needsRinggit.formatted}). Needs will auto-expand.',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: AppColors.textPrimary,
-                          height: 1.3,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-
+          ],
+        ),
+        if (commitmentsExceedNeeds) ...[
+          const SizedBox(height: 12),
+          InlineNote(
+            icon: Icons.info_outline_rounded,
+            color: colors.warning,
+            text:
+                'Fixed loans (${widget.totalCommitments.formatted}) exceed this cap (${needsRinggit.formatted}). Needs will auto-expand.',
+          ),
+        ],
+        const SizedBox(height: 16),
+        FormSection(
+          title: 'Allocation split',
+          children: [
             _buildSliderRow(
               name: 'Needs',
               pct: _needsPct,
               amount: needsRinggit,
-              color: AppColors.needs,
+              color: colors.needs,
               onChanged: (val) {
                 setState(() {
                   _selectedPreset = 'custom';
@@ -349,7 +298,7 @@ class _AdjustPlanSheetState extends ConsumerState<AdjustPlanSheet> {
               name: 'Wants',
               pct: _wantsPct,
               amount: wantsRinggit,
-              color: AppColors.wants,
+              color: colors.wants,
               onChanged: (val) {
                 setState(() {
                   _selectedPreset = 'custom';
@@ -361,7 +310,7 @@ class _AdjustPlanSheetState extends ConsumerState<AdjustPlanSheet> {
               name: 'Savings',
               pct: _savingsPct,
               amount: savingsRinggit,
-              color: AppColors.savings,
+              color: colors.savings,
               onChanged: (val) {
                 setState(() {
                   _selectedPreset = 'custom';
@@ -373,7 +322,7 @@ class _AdjustPlanSheetState extends ConsumerState<AdjustPlanSheet> {
               name: 'Giving',
               pct: _givingPct,
               amount: givingRinggit,
-              color: AppColors.giving,
+              color: colors.giving,
               onChanged: (val) {
                 setState(() {
                   _selectedPreset = 'custom';
@@ -381,60 +330,21 @@ class _AdjustPlanSheetState extends ConsumerState<AdjustPlanSheet> {
                 });
               },
             ),
-
             if (!isBalanced) ...[
-              const SizedBox(height: 10),
+              const SizedBox(height: 8),
               OutlinedButton.icon(
                 onPressed: _autoBalance,
-                icon: const Icon(Icons.auto_fix_high_rounded, size: 16),
+                icon: const Icon(Icons.auto_fix_high_rounded, size: 17),
                 label: const Text('Auto-Balance to 100%'),
                 style: OutlinedButton.styleFrom(
-                  foregroundColor: AppColors.primary,
-                  side: BorderSide(color: AppColors.primary),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
+                  foregroundColor: colors.primary,
+                  side: BorderSide(color: colors.primary),
                 ),
               ),
             ],
-
-            const SizedBox(height: 20),
-
-            SaveButton(
-              label: isBalanced ? 'Save plan' : 'Balance to 100% to save',
-              onPressed: isBalanced ? _savePlan : null,
-            ),
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _buildPresetChip({
-    required String key,
-    required String label,
-    required IconData icon,
-  }) {
-    final isSelected = _selectedPreset == key;
-    return ChoiceChip(
-      avatar: Icon(
-        icon,
-        size: 15,
-        color: isSelected ? AppColors.primary : AppColors.textSecondary,
-      ),
-      label: Text(label),
-      selected: isSelected,
-      selectedColor: AppColors.primary.withValues(alpha: 0.22),
-      backgroundColor: AppColors.surfaceHigh,
-      labelStyle: TextStyle(
-        fontSize: 12,
-        color: isSelected ? AppColors.textPrimary : AppColors.textSecondary,
-        fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-      ),
-      side: BorderSide(
-        color: isSelected ? AppColors.primary : AppColors.outline,
-      ),
-      onSelected: (_) => _applyPreset(key),
+      ],
     );
   }
 
@@ -445,19 +355,25 @@ class _AdjustPlanSheetState extends ConsumerState<AdjustPlanSheet> {
     required Color color,
     required ValueChanged<double> onChanged,
   }) {
+    final colors = AppColors.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         LedgerRow(
           '$name · ${pct.toInt()}%',
           amount.formatted,
-          icon: Icon(Icons.circle, size: 10, color: color),
+          icon: Container(
+            width: 10,
+            height: 10,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          ),
         ),
         SliderTheme(
           data: SliderTheme.of(context).copyWith(
             activeTrackColor: color,
             thumbColor: color,
-            inactiveTrackColor: AppColors.surfaceHigh,
+            inactiveTrackColor: colors.outline.withValues(alpha: 0.45),
+            overlayColor: color.withValues(alpha: 0.16),
             trackHeight: 4,
           ),
           child: Slider(

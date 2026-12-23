@@ -2,9 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../../core/feedback/sound_fx.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/app_icons.dart';
 import '../../../core/utils/money.dart';
+import '../../../core/utils/text_clean.dart';
+import '../../../core/widgets/glass.dart';
 import '../../../core/widgets/ledger.dart';
+import '../../../core/widgets/surface_card.dart';
 import '../../../data/local/app_database.dart';
 import '../../../data/models/transfer_with_accounts.dart';
 import '../../../data/providers/database_providers.dart';
@@ -19,12 +24,16 @@ class AccountDetailsHistorySheet extends ConsumerWidget {
   final AccountsTableData? account;
 
   static Future<void> show(BuildContext context, {AccountsTableData? account}) {
-    return showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
+    return showGlassSheet<void>(
+      context,
       builder: (_) => AccountDetailsHistorySheet(account: account),
     );
+  }
+
+  String _displayName(String? raw, String fallback) {
+    final cleaned = cleanLabel(raw ?? '');
+    if (cleaned.isNotEmpty) return cleaned;
+    return (raw != null && raw.trim().isNotEmpty) ? raw.trim() : fallback;
   }
 
   Future<void> _reverse(
@@ -32,8 +41,8 @@ class AccountDetailsHistorySheet extends ConsumerWidget {
     WidgetRef ref,
     TransferWithAccounts item,
   ) async {
-    final from = item.fromAccount?.name ?? 'source account';
-    final to = item.toAccount?.name ?? 'destination account';
+    final from = _displayName(item.fromAccount?.name, 'source account');
+    final to = _displayName(item.toAccount?.name, 'destination account');
     final amount = Money(item.transfer.amountSen).formatted;
     final confirmed = await showDialog<bool>(
       context: context,
@@ -64,7 +73,9 @@ class AccountDetailsHistorySheet extends ConsumerWidget {
       await ref
           .read(accountRepositoryProvider)
           .deleteTransfer(item.transfer.id);
+      SoundFx.play(Sfx.delete);
     } catch (_) {
+      SoundFx.play(Sfx.error);
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -74,6 +85,14 @@ class AccountDetailsHistorySheet extends ConsumerWidget {
       }
     }
   }
+
+  String _accountTypeLabel(String type) => switch (type.toLowerCase()) {
+    'bank' => 'Bank account',
+    'ewallet' => 'E-Wallet',
+    'cash' => 'Cash',
+    'savings' => 'Savings',
+    _ => 'Account',
+  };
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -86,158 +105,200 @@ class AccountDetailsHistorySheet extends ConsumerWidget {
     final date = DateFormat('d MMM yyyy, h:mm a');
     final navigator = Navigator.of(context);
 
-    return SafeArea(
-      top: false,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.sizeOf(context).height * .88,
-        ),
-        child: ListView(
-          shrinkWrap: true,
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-          children: [
-            LedgerHeading(
-              selected?.name ?? 'Transfer history',
-              action: IconButton(
-                tooltip: 'Close',
-                icon: const Icon(Icons.close),
-                onPressed: () => navigator.pop(),
-              ),
+    return GlassSheetScaffold(
+      title:
+          selected != null
+              ? _displayName(selected.name, 'Account')
+              : 'Transfer history',
+      subtitle:
+          selected != null
+              ? (selected.isLiquidOnHand
+                  ? 'Available cash'
+                  : 'Excluded from cash on hand')
+              : 'All transfers across your accounts.',
+      leadingIcon:
+          selected != null
+              ? AppIcons.getAccountIcon(selected.type)
+              : Icons.swap_horiz_rounded,
+      trailing: IconButton(
+        tooltip: 'Close',
+        icon: const Icon(Icons.close_rounded),
+        onPressed: () => navigator.pop(),
+      ),
+      children: [
+        if (selected != null) ...[
+          GlassPanel(
+            radius: 20,
+            padding: const EdgeInsets.all(16),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                colors.primary.withValues(alpha: colors.isDark ? 0.13 : 0.09),
+                colors.accent.withValues(alpha: colors.isDark ? 0.08 : 0.05),
+                colors.glassFill,
+              ],
             ),
-            if (selected != null) ...[
-              Row(
-                children: [
-                  ExcludeSemantics(
-                    child: Text(
-                      selected.icon,
-                      style: const TextStyle(fontSize: 20),
+            borderColor: colors.primary.withValues(alpha: 0.28),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    AppIcons.badge(
+                      icon: AppIcons.getAccountIcon(selected.type),
+                      color:
+                          selected.colorHex != 0
+                              ? Color(selected.colorHex)
+                              : colors.primary,
+                      size: 20,
+                      containerSize: 40,
+                      borderRadius: 13,
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      selected.isLiquidOnHand
-                          ? 'Available cash'
-                          : 'Excluded from cash on hand',
-                      style: text.bodySmall,
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        _accountTypeLabel(selected.type),
+                        style: text.titleMedium,
+                      ),
                     ),
-                  ),
-                  TextButton(
-                    onPressed: () {
-                      navigator.pop();
-                      AddEditAccountSheet.show(
-                        navigator.context,
-                        account: selected,
-                      );
-                    },
-                    child: const Text('Edit account'),
-                  ),
-                ],
-              ),
-              LedgerAmount(selected.balanceSen),
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  OutlinedButton(
-                    onPressed: () {
-                      navigator.pop();
-                      QuickAdjustBalanceSheet.show(
-                        navigator.context,
-                        initialAccount: selected,
-                      );
-                    },
-                    child: const Text('Reconcile'),
-                  ),
-                  if (accounts.length > 1)
+                    TextButton(
+                      onPressed: () {
+                        navigator.pop();
+                        AddEditAccountSheet.show(
+                          navigator.context,
+                          account: selected,
+                        );
+                      },
+                      child: const Text('Edit account'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                LedgerAmount(selected.balanceSen),
+                const SizedBox(height: 14),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
                     OutlinedButton(
                       onPressed: () {
                         navigator.pop();
-                        TransferFundsSheet.show(
+                        QuickAdjustBalanceSheet.show(
                           navigator.context,
-                          fromAccountId: selected.id,
+                          initialAccount: selected,
                         );
                       },
-                      child: const Text('Transfer'),
+                      child: const Text('Reconcile'),
                     ),
-                ],
-              ),
-              const SizedBox(height: 24),
-              AccountTimeline(selected),
-            ] else ...[
-              if (accounts.length > 1)
-                OutlinedButton.icon(
-                  onPressed: () {
-                    navigator.pop();
-                    TransferFundsSheet.show(navigator.context);
-                  },
-                  icon: const Icon(Icons.add),
-                  label: const Text('New transfer'),
+                    if (accounts.length > 1)
+                      OutlinedButton(
+                        onPressed: () {
+                          navigator.pop();
+                          TransferFundsSheet.show(
+                            navigator.context,
+                            fromAccountId: selected.id,
+                          );
+                        },
+                        child: const Text('Transfer'),
+                      ),
+                  ],
                 ),
-              const SizedBox(height: 12),
-              Text(
-                'All transfers across your accounts.',
-                style: text.bodySmall,
-              ),
-            ],
-            const SizedBox(height: 8),
-            if (selected == null)
-              ...transfers.when<List<Widget>>(
-                loading:
-                    () => [const Center(child: CircularProgressIndicator())],
-                error:
-                    (_, __) => [
-                      LoadFailure(
-                        'Couldn’t load transfers.',
-                        retry: () => ref.invalidate(allTransfersProvider),
-                      ),
-                    ],
-                data: (items) {
-                  final filtered = items.where(
-                    (item) =>
-                        selected == null ||
-                        item.transfer.fromAccountId == selected.id ||
-                        item.transfer.toAccountId == selected.id,
-                  );
-                  if (filtered.isEmpty) {
-                    return [const Text('No recent transfers')];
-                  }
-                  return [
-                    for (final item in filtered) ...[
-                      Row(
-                        children: [
-                          Expanded(
-                            child: LedgerRow(
-                              "${item.fromAccount?.name ?? 'Account'} → ${item.toAccount?.name ?? 'Account'}",
-                              "${selected == null
-                                  ? ''
-                                  : item.transfer.fromAccountId == selected.id
-                                  ? '−'
-                                  : '+'}${Money(item.transfer.amountSen).formatted}",
-                              detail: [
-                                if (item.transfer.note?.isNotEmpty == true)
-                                  item.transfer.note!,
-                                date.format(item.transfer.date),
-                              ].join(' · '),
-                            ),
-                          ),
-                          IconButton(
-                            tooltip: 'Reverse transfer',
-                            icon: const Icon(Icons.undo_outlined),
-                            color: colors.textSecondary,
-                            onPressed: () => _reverse(context, ref, item),
-                          ),
-                        ],
-                      ),
-                      const Divider(),
-                    ],
-                  ];
-                },
-              ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 20),
+          AccountTimeline(selected),
+        ] else ...[
+          if (accounts.length > 1) ...[
+            OutlinedButton.icon(
+              onPressed: () {
+                navigator.pop();
+                TransferFundsSheet.show(navigator.context);
+              },
+              icon: const Icon(Icons.add_rounded),
+              label: const Text('New transfer'),
+            ),
+            const SizedBox(height: 14),
           ],
-        ),
-      ),
+          ...transfers.when<List<Widget>>(
+            loading:
+                () => [
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 28),
+                    child: Center(child: CircularProgressIndicator()),
+                  ),
+                ],
+            error:
+                (_, __) => [
+                  LoadFailure(
+                    'Couldn’t load transfers.',
+                    retry: () => ref.invalidate(allTransfersProvider),
+                  ),
+                ],
+            data: (items) {
+              if (items.isEmpty) {
+                return [
+                  SurfaceCard(
+                    padding: const EdgeInsets.all(24),
+                    child: Text(
+                      'No recent transfers',
+                      style: text.bodySmall,
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                ];
+              }
+              return [
+                SurfaceCard(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 4,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final (i, item) in items.indexed) ...[
+                        Row(
+                          children: [
+                            Expanded(
+                              child: LedgerRow(
+                                "${_displayName(item.fromAccount?.name, 'Account')} → ${_displayName(item.toAccount?.name, 'Account')}",
+                                Money(item.transfer.amountSen).formatted,
+                                icon: AppIcons.badge(
+                                  icon: Icons.swap_horiz_rounded,
+                                  color: colors.accent,
+                                  size: 16,
+                                  containerSize: 32,
+                                  borderRadius: 10,
+                                ),
+                                detail: [
+                                  if (cleanLabel(
+                                    item.transfer.note ?? '',
+                                  ).isNotEmpty)
+                                    cleanLabel(item.transfer.note!),
+                                  date.format(item.transfer.date),
+                                ].join(' · '),
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: 'Reverse transfer',
+                              icon: const Icon(Icons.undo_rounded),
+                              color: colors.textSecondary,
+                              onPressed: () => _reverse(context, ref, item),
+                            ),
+                          ],
+                        ),
+                        if (i < items.length - 1) const Divider(),
+                      ],
+                    ],
+                  ),
+                ),
+              ];
+            },
+          ),
+        ],
+      ],
     );
   }
 }

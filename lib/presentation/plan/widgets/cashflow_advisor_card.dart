@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+
 import '../../../core/theme/app_colors.dart';
-import '../../../core/widgets/ledger.dart';
+import '../../../core/utils/app_icons.dart';
+import '../../../core/widgets/glass.dart';
 import '../../../core/widgets/surface_card.dart';
 import '../../../data/providers/dashboard_provider.dart';
 import '../../../domain/engine/allocation_engine.dart';
@@ -13,6 +15,8 @@ class CashflowAdvisorCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    final text = Theme.of(context).textTheme;
     final alloc = state.allocation;
     final dsrPercent = alloc.dsrRatio * 100;
     final monthlySavings = alloc.savings.targetAmount;
@@ -31,12 +35,12 @@ class CashflowAdvisorCard extends StatelessWidget {
     final String status;
 
     if (alloc.dsrRatio > preset.needs) {
-      statusColor = AppColors.warning;
+      statusColor = colors.warning;
       advice =
           'Wants capped at ${alloc.wants.targetAmount.formatted} to protect savings.';
       status = 'Wants capped';
     } else if (alloc.dsrRatio <= 0.25) {
-      statusColor = AppColors.success;
+      statusColor = colors.success;
       advice = 'Save ${monthlySavings.formatted} a month to stay on track.';
       status =
           savingsDeficitSen == 0
@@ -45,29 +49,53 @@ class CashflowAdvisorCard extends StatelessWidget {
                   ? 'Emergency fund in $monthsToEmergencyTarget mo'
                   : 'Emergency fund not started');
     } else {
-      statusColor = AppColors.accent;
+      statusColor = colors.accent;
       advice = 'Consider waiting before adding another SPayLater payment.';
       status = 'Watch new debt';
     }
 
     return SurfaceCard(
+      borderColor: statusColor.withValues(alpha: 0.28),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const LedgerHeading('Cashflow advice'),
-          Text(
-            'DSR ${dsrPercent.toStringAsFixed(1)}% · $status',
-            style: Theme.of(
-              context,
-            ).textTheme.bodySmall?.copyWith(color: statusColor),
+          Row(
+            children: [
+              AppIcons.badge(
+                icon: Icons.insights_rounded,
+                color: statusColor,
+                size: 18,
+                containerSize: 36,
+                borderRadius: 11,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Cashflow advice', style: text.titleLarge),
+                    const SizedBox(height: 2),
+                    Text(
+                      'DSR ${dsrPercent.toStringAsFixed(1)}% · $status',
+                      style: text.bodySmall?.copyWith(
+                        color: statusColor,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 8),
-          Text(advice),
+          const SizedBox(height: 12),
+          Text(advice, style: text.bodyMedium),
           const SizedBox(height: 16),
-          OutlinedButton.icon(
-            onPressed: () => AffordabilitySimulatorSheet.show(context),
-            icon: const Icon(Icons.calculate_outlined, size: 18),
-            label: const Text('Check affordability'),
+          PressableScale(
+            child: OutlinedButton.icon(
+              onPressed: () => AffordabilitySimulatorSheet.show(context),
+              icon: const Icon(Icons.calculate_outlined, size: 18),
+              label: const Text('Check affordability'),
+            ),
           ),
         ],
       ),

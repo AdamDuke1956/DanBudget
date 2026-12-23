@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
-import '../../../core/widgets/save_button.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/feedback/sound_fx.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/money.dart';
+import '../../../core/widgets/form_kit.dart';
+import '../../../core/widgets/glass.dart';
+import '../../../core/widgets/save_button.dart';
 import '../../../data/providers/database_providers.dart';
 import '../../../domain/engine/lhdn_tax_engine.dart';
 
@@ -88,7 +91,7 @@ class _LogTaxReceiptSheetState extends ConsumerState<LogTaxReceiptSheet> {
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
-    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    final text = Theme.of(context).textTheme;
 
     final titleText = _titleCtrl.text.trim();
     final amount = Money.tryParse(_amountCtrl.text) ?? Money.zero;
@@ -110,247 +113,146 @@ class _LogTaxReceiptSheetState extends ConsumerState<LogTaxReceiptSheet> {
             .where((b) => b != LhdnReliefBucket.individualAndDependent)
             .toList();
 
-    return Padding(
-      padding: EdgeInsets.only(bottom: bottomInset),
-      child: SingleChildScrollView(
-        child: Container(
-          decoration: BoxDecoration(
-            color: colors.bgSecondary,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-          ),
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: colors.borderSubtle,
-                    borderRadius: BorderRadius.circular(2),
+    final isExcluded = impact.classification.isExcludedWarn;
+    final previewTone = isExcluded ? colors.danger : colors.primary;
+
+    return GlassSheetScaffold(
+      title: 'Log tax receipt',
+      subtitle: 'YA ${widget.assessmentYear} · LHDN Form BE relief',
+      leadingIcon: Icons.receipt_long_rounded,
+      trailing: IconButton(
+        tooltip: 'Close',
+        onPressed: () => Navigator.of(context).pop(),
+        icon: const Icon(Icons.close_rounded),
+      ),
+      bottom: SaveButton(
+        label: 'Save receipt',
+        onPressed:
+            titleText.isNotEmpty && amount.sen > 0 && !isExcluded
+                ? () => _saveReceipt(impact, amount)
+                : null,
+      ),
+      children: [
+        AmountHeroField(
+          controller: _amountCtrl,
+          label: 'Receipt amount',
+          hint: '100.00',
+          onChanged: (_) => setState(() {}),
+        ),
+        const SizedBox(height: 14),
+        FormSection(
+          title: 'Receipt details',
+          children: [
+            TextField(
+              controller: _titleCtrl,
+              onChanged: (_) => setState(() {}),
+              decoration: const InputDecoration(
+                labelText: 'Receipt description',
+                hintText: 'e.g. Broadband or dental treatment',
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _refCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Invoice / Receipt No. (optional)',
+                hintText: 'INV-2026-001',
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        FormSection(
+          title: 'Relief category',
+          children: [
+            DropdownButtonFormField<LhdnReliefBucket?>(
+              value: _manualBucket,
+              isExpanded: true,
+              dropdownColor: colors.surfaceHigh,
+              decoration: const InputDecoration(labelText: 'Relief category'),
+              items: [
+                DropdownMenuItem<LhdnReliefBucket?>(
+                  value: null,
+                  child: Text(
+                    'Auto-Classify (${impact.classification.bucket?.shortTitle ?? "Smart Match"})',
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
-              ),
-              const SizedBox(height: 14),
-              Row(
-                children: [
-                  Expanded(
+                ...claimableBuckets.map(
+                  (b) => DropdownMenuItem<LhdnReliefBucket?>(
+                    value: b,
                     child: Text(
-                      'Log LHDN Tax Relief Receipt (YA ${widget.assessmentYear})',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        color: colors.textPrimary,
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: Icon(Icons.close, color: colors.textMuted),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: _titleCtrl,
-                onChanged: (_) => setState(() {}),
-                style: TextStyle(color: colors.textPrimary, fontSize: 14),
-                decoration: InputDecoration(
-                  labelText: 'Receipt description',
-                  hintText: 'e.g. Broadband or dental treatment',
-                  labelStyle: TextStyle(color: colors.textSecondary),
-                  hintStyle: TextStyle(color: colors.textMuted, fontSize: 12),
-                  filled: true,
-                  fillColor: colors.bgPrimary,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide(color: colors.borderSubtle),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _amountCtrl,
-                      onChanged: (_) => setState(() {}),
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
-                      ),
-                      style: TextStyle(color: colors.textPrimary, fontSize: 14),
-                      decoration: InputDecoration(
-                        labelText: 'Amount (RM)',
-                        hintText: '100.00',
-                        prefixText: 'RM ',
-                        labelStyle: TextStyle(color: colors.textSecondary),
-                        filled: true,
-                        fillColor: colors.bgPrimary,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide: BorderSide(color: colors.borderSubtle),
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: TextField(
-                      controller: _refCtrl,
-                      style: TextStyle(color: colors.textPrimary, fontSize: 14),
-                      decoration: InputDecoration(
-                        labelText: 'Invoice / Receipt No.',
-                        hintText: 'INV-2026-001',
-                        labelStyle: TextStyle(color: colors.textSecondary),
-                        filled: true,
-                        fillColor: colors.bgPrimary,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide: BorderSide(color: colors.borderSubtle),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              DropdownButtonFormField<LhdnReliefBucket?>(
-                value: _manualBucket,
-                isExpanded: true,
-                dropdownColor: colors.bgElevated,
-                style: TextStyle(color: colors.textPrimary, fontSize: 13),
-                decoration: InputDecoration(
-                  labelText: 'Relief category',
-                  labelStyle: TextStyle(color: colors.textSecondary),
-                  filled: true,
-                  fillColor: colors.bgPrimary,
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 10,
-                  ),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide(color: colors.borderSubtle),
-                  ),
-                ),
-                items: [
-                  DropdownMenuItem<LhdnReliefBucket?>(
-                    value: null,
-                    child: Text(
-                      'Auto-Classify (${impact.classification.bucket?.shortTitle ?? "Smart Match"})',
+                      '${b.shortTitle} (Cap ${b.defaultAnnualCap.formatted})',
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
-                  ...claimableBuckets.map(
-                    (b) => DropdownMenuItem<LhdnReliefBucket?>(
-                      value: b,
-                      child: Text(
-                        '${b.shortTitle} (Cap ${b.defaultAnnualCap.formatted})',
-                        overflow: TextOverflow.ellipsis,
-                      ),
+                ),
+              ],
+              onChanged: (val) {
+                SoundFx.play(Sfx.select);
+                setState(() => _manualBucket = val);
+              },
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        GlassPanel(
+          radius: 18,
+          padding: const EdgeInsets.all(14),
+          tint: previewTone.withValues(alpha: colors.isDark ? 0.12 : 0.08),
+          borderColor: previewTone.withValues(alpha: 0.36),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(
+                    isExcluded
+                        ? Icons.warning_amber_rounded
+                        : Icons.calculate_outlined,
+                    size: 17,
+                    color: previewTone,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      impact.classification.subBucketTitle ??
+                          impact.classification.bucket?.title ??
+                          'LHDN Tax Impact Preview',
+                      style: text.titleMedium?.copyWith(fontSize: 13.5),
                     ),
                   ),
                 ],
-                onChanged: (val) => setState(() => _manualBucket = val),
               ),
-              const SizedBox(height: 14),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color:
-                      impact.classification.isExcludedWarn
-                          ? colors.accentDanger.withValues(alpha: 0.1)
-                          : colors.accentPrimary.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color:
-                        impact.classification.isExcludedWarn
-                            ? colors.accentDanger.withValues(alpha: 0.4)
-                            : colors.accentPrimary.withValues(alpha: 0.35),
+              const SizedBox(height: 6),
+              Text(
+                impact.capStatusSummary,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: colors.success,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                impact.marginalImpactStatement,
+                style: text.bodySmall?.copyWith(height: 1.38),
+              ),
+              if (impact.actionableSuggestion != null) ...[
+                const SizedBox(height: 6),
+                Text(
+                  impact.actionableSuggestion!,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: colors.warning,
+                    height: 1.38,
                   ),
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Icon(
-                          impact.classification.isExcludedWarn
-                              ? Icons.warning_amber_rounded
-                              : Icons.calculate_outlined,
-                          size: 16,
-                          color:
-                              impact.classification.isExcludedWarn
-                                  ? colors.accentDanger
-                                  : colors.accentPrimary,
-                        ),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: Text(
-                            impact.classification.subBucketTitle ??
-                                impact.classification.bucket?.title ??
-                                'LHDN Tax Impact Preview',
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w700,
-                              color: colors.textPrimary,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      impact.capStatusSummary,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: colors.accentSecondary,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      impact.marginalImpactStatement,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: colors.textSecondary,
-                        height: 1.35,
-                      ),
-                    ),
-                    if (impact.actionableSuggestion != null) ...[
-                      const SizedBox(height: 6),
-                      Text(
-                        impact.actionableSuggestion!,
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          color: colors.accentWarning,
-                          height: 1.35,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              const SizedBox(height: 14),
-              SizedBox(
-                width: double.infinity,
-                child: SaveButton(
-                  label: 'Save receipt',
-                  onPressed:
-                      titleText.isNotEmpty &&
-                              amount.sen > 0 &&
-                              !impact.classification.isExcludedWarn
-                          ? () => _saveReceipt(impact, amount)
-                          : null,
-                ),
-              ),
+              ],
             ],
           ),
         ),
-      ),
+      ],
     );
   }
 }

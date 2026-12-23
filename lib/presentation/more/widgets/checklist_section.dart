@@ -1,6 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/feedback/sound_fx.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/animated_counter.dart';
+import '../../../core/widgets/form_kit.dart';
+import '../../../core/widgets/glass.dart';
 import '../../../core/widgets/ledger.dart';
 import '../../../core/widgets/save_button.dart';
 import '../../../data/local/app_database.dart';
@@ -12,6 +17,7 @@ class ChecklistSection extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final checklistAsync = ref.watch(checklistStreamProvider);
+    final colors = AppColors.of(context);
 
     return checklistAsync.when(
       loading: () => const Center(child: CircularProgressIndicator()),
@@ -26,11 +32,12 @@ class ChecklistSection extends ConsumerWidget {
         final progress = totalCount > 0 ? completedCount / totalCount : 0.0;
 
         return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Wrap(
               alignment: WrapAlignment.spaceBetween,
               crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
               children: [
                 Text(
                   '$completedCount of $totalCount complete',
@@ -38,23 +45,20 @@ class ChecklistSection extends ConsumerWidget {
                 ),
                 TextButton.icon(
                   onPressed: () => _editGoal(context),
-                  icon: const Icon(Icons.add, size: 18),
+                  icon: const Icon(Icons.add_rounded, size: 18),
                   label: const Text('Add goal'),
                 ),
               ],
             ),
             const SizedBox(height: 6),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(4),
-              child: LinearProgressIndicator(
-                value: progress,
-                backgroundColor: AppColors.surfaceHigh,
-                valueColor: AlwaysStoppedAnimation<Color>(AppColors.primary),
-                minHeight: 6,
-              ),
+            AnimatedProgressBar(
+              value: progress,
+              color: colors.primary,
+              backgroundColor: colors.glassFill,
+              height: 6,
+              borderRadius: 6,
             ),
             const SizedBox(height: 12),
-
             ...items.map((item) => _buildChecklistItem(context, ref, item)),
           ],
         );
@@ -63,12 +67,7 @@ class ChecklistSection extends ConsumerWidget {
   }
 
   void _editGoal(BuildContext context, [ChecklistItemsTableData? item]) {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (_) => _GoalForm(item: item),
-    );
+    showGlassSheet<void>(context, builder: (_) => _GoalForm(item: item));
   }
 
   Future<void> _delete(
@@ -76,6 +75,7 @@ class ChecklistSection extends ConsumerWidget {
     WidgetRef ref,
     ChecklistItemsTableData item,
   ) async {
+    final colors = AppColors.of(context);
     final confirmed = await showDialog<bool>(
       context: context,
       builder:
@@ -90,10 +90,7 @@ class ChecklistSection extends ConsumerWidget {
               ),
               TextButton(
                 onPressed: () => Navigator.pop(dialog, true),
-                child: Text(
-                  'Delete',
-                  style: TextStyle(color: AppColors.danger),
-                ),
+                child: Text('Delete', style: TextStyle(color: colors.danger)),
               ),
             ],
           ),
@@ -101,7 +98,9 @@ class ChecklistSection extends ConsumerWidget {
     if (!context.mounted || confirmed != true) return;
     try {
       await ref.read(checklistRepositoryProvider).deleteItem(item.id);
+      SoundFx.play(Sfx.delete);
     } catch (_) {
+      SoundFx.play(Sfx.error);
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -118,6 +117,7 @@ class ChecklistSection extends ConsumerWidget {
     ChecklistItemsTableData item,
   ) {
     final text = Theme.of(context).textTheme;
+    final colors = AppColors.of(context);
     return Column(
       key: ValueKey(item.id),
       children: [
@@ -130,11 +130,14 @@ class ChecklistSection extends ConsumerWidget {
             semanticLabel: item.title,
             value: item.isCompleted,
             onChanged: (value) async {
+              final next = value ?? false;
               try {
                 await ref
                     .read(checklistRepositoryProvider)
-                    .toggleItem(item.id, value ?? false);
+                    .toggleItem(item.id, next);
+                SoundFx.play(next ? Sfx.success : Sfx.select);
               } catch (_) {
+                SoundFx.play(Sfx.error);
                 if (context.mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(
@@ -149,6 +152,8 @@ class ChecklistSection extends ConsumerWidget {
             item.title,
             style: text.bodyMedium?.copyWith(
               decoration: item.isCompleted ? TextDecoration.lineThrough : null,
+              color:
+                  item.isCompleted ? colors.textSecondary : colors.textPrimary,
             ),
           ),
           subtitle: Column(
@@ -162,14 +167,22 @@ class ChecklistSection extends ConsumerWidget {
                 Text(
                   _formatTargetDateBadge(item.targetDate!, item.isCompleted),
                   style: text.bodySmall?.copyWith(
-                    color: _targetDateColor(item.targetDate!, item.isCompleted),
+                    color: _targetDateColor(
+                      colors,
+                      item.targetDate!,
+                      item.isCompleted,
+                    ),
                   ),
                 ),
             ],
           ),
           expandedCrossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (item.description.isNotEmpty) Text(item.description),
+            if (item.description.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(item.description, style: text.bodySmall),
+              ),
             Wrap(
               spacing: 8,
               children: [
@@ -179,10 +192,7 @@ class ChecklistSection extends ConsumerWidget {
                 ),
                 TextButton(
                   onPressed: () => _delete(context, ref, item),
-                  child: Text(
-                    'Delete',
-                    style: TextStyle(color: AppColors.danger),
-                  ),
+                  child: Text('Delete', style: TextStyle(color: colors.danger)),
                 ),
               ],
             ),
@@ -231,15 +241,19 @@ class ChecklistSection extends ConsumerWidget {
     }
   }
 
-  Color _targetDateColor(DateTime targetDate, bool isCompleted) {
-    if (isCompleted) return AppColors.textSecondary;
+  Color _targetDateColor(
+    AppPalette colors,
+    DateTime targetDate,
+    bool isCompleted,
+  ) {
+    if (isCompleted) return colors.textSecondary;
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     final target = DateTime(targetDate.year, targetDate.month, targetDate.day);
     final diff = target.difference(today).inDays;
-    if (diff < 0) return AppColors.danger;
-    if (diff <= 7) return AppColors.accent;
-    return AppColors.primary;
+    if (diff < 0) return colors.danger;
+    if (diff <= 7) return colors.accent;
+    return colors.primary;
   }
 }
 
@@ -295,108 +309,108 @@ class _GoalFormState extends ConsumerState<_GoalForm> {
     if (mounted) Navigator.pop(context);
   }
 
+  Future<void> _pickDate() async {
+    final initial = _date ?? DateTime.now().add(const Duration(days: 30));
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: initial,
+      firstDate: initial.isBefore(DateTime(2020)) ? initial : DateTime(2020),
+      lastDate: initial.isAfter(DateTime(2035)) ? initial : DateTime(2035),
+    );
+    if (mounted && picked != null) {
+      SoundFx.play(Sfx.select);
+      setState(() => _date = picked);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final editing = widget.item != null;
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: EdgeInsets.only(
-          bottom: MediaQuery.viewInsetsOf(context).bottom,
-        ),
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              LedgerHeading(
-                editing ? 'Edit goal' : 'Add goal',
-                action: IconButton(
-                  tooltip: 'Close',
-                  onPressed: () => Navigator.pop(context),
-                  icon: const Icon(Icons.close),
-                ),
-              ),
-              TextField(
-                controller: _title,
-                decoration: const InputDecoration(labelText: 'Goal'),
-                onChanged: (_) => setState(() {}),
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                controller: _description,
-                maxLines: 2,
-                decoration: const InputDecoration(
-                  labelText: 'Description (optional)',
-                ),
-              ),
-              const SizedBox(height: 16),
-              DropdownButtonFormField<String>(
-                value: _category,
-                isExpanded: true,
-                itemHeight: null,
-                decoration: const InputDecoration(labelText: 'Category'),
-                items: [
-                  for (final entry in _categories.entries)
-                    DropdownMenuItem(
-                      value: entry.key,
-                      child: Text(entry.value),
-                    ),
-                  if (!_categories.containsKey(_category))
-                    DropdownMenuItem(value: _category, child: Text(_category)),
-                ],
-                onChanged:
-                    (value) => setState(() => _category = value ?? _category),
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                children: [
-                  TextButton.icon(
-                    icon: const Icon(Icons.event_outlined),
-                    label: Text(
-                      _date == null
-                          ? 'Set target date'
-                          : MaterialLocalizations.of(
-                            context,
-                          ).formatMediumDate(_date!),
-                    ),
-                    onPressed: () async {
-                      final initial =
-                          _date ?? DateTime.now().add(const Duration(days: 30));
-                      final picked = await showDatePicker(
-                        context: context,
-                        initialDate: initial,
-                        firstDate:
-                            initial.isBefore(DateTime(2020))
-                                ? initial
-                                : DateTime(2020),
-                        lastDate:
-                            initial.isAfter(DateTime(2035))
-                                ? initial
-                                : DateTime(2035),
-                      );
-                      if (mounted && picked != null) {
-                        setState(() => _date = picked);
-                      }
-                    },
-                  ),
-                  if (_date != null)
-                    IconButton(
-                      tooltip: 'Clear target date',
-                      onPressed: () => setState(() => _date = null),
-                      icon: const Icon(Icons.close),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              SaveButton(
-                label: editing ? 'Save changes' : 'Add goal',
-                onPressed: _title.text.trim().isEmpty ? null : _save,
-              ),
-            ],
-          ),
-        ),
+    final categoryOptions = <String, String>{
+      ..._categories,
+      if (!_categories.containsKey(_category)) _category: _category,
+    };
+
+    return GlassSheetScaffold(
+      title: editing ? 'Edit goal' : 'Add goal',
+      subtitle: 'Track an important milestone',
+      leadingIcon: Icons.checklist_rounded,
+      trailing: IconButton(
+        tooltip: 'Close',
+        onPressed: () => Navigator.pop(context),
+        icon: const Icon(Icons.close_rounded),
       ),
+      bottom: SaveButton(
+        label: editing ? 'Save changes' : 'Add goal',
+        onPressed: _title.text.trim().isEmpty ? null : _save,
+      ),
+      children: [
+        FormSection(
+          title: 'Goal details',
+          children: [
+            TextField(
+              controller: _title,
+              decoration: const InputDecoration(labelText: 'Goal'),
+              onChanged: (_) => setState(() {}),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _description,
+              maxLines: 2,
+              decoration: const InputDecoration(
+                labelText: 'Description (optional)',
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        FormSection(
+          title: 'Category',
+          children: [
+            ChoicePills<String>(
+              options: categoryOptions,
+              selected: _category,
+              onChanged: (value) => setState(() => _category = value),
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        FormSection(
+          title: 'Target date',
+          children: [
+            if (_date != null)
+              Row(
+                children: [
+                  Expanded(
+                    child: DateField(
+                      label: 'Target date',
+                      date: _date!,
+                      onChanged: (picked) => setState(() => _date = picked),
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  IconButton(
+                    tooltip: 'Clear target date',
+                    onPressed: () {
+                      SoundFx.play(Sfx.select);
+                      setState(() => _date = null);
+                    },
+                    icon: const Icon(Icons.close_rounded),
+                  ),
+                ],
+              )
+            else
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  icon: const Icon(Icons.event_outlined),
+                  label: const Text('Set target date'),
+                  onPressed: _pickDate,
+                ),
+              ),
+          ],
+        ),
+      ],
     );
   }
 }

@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/feedback/sound_fx.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/glass.dart';
 
-/// Segmented progress indicator shown at the top of the onboarding wizard.
+/// Segmented frosted progress indicator shown at the top of the onboarding wizard.
 class OnboardingProgressBar extends StatelessWidget {
   const OnboardingProgressBar({
     super.key,
@@ -15,6 +17,12 @@ class OnboardingProgressBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    final duration =
+        MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 220);
+
     return Row(
       children: List.generate(totalSteps, (i) {
         final reached = i <= currentStep;
@@ -22,15 +30,16 @@ class OnboardingProgressBar extends StatelessWidget {
           child: Padding(
             padding: EdgeInsets.only(right: i == totalSteps - 1 ? 0 : 6),
             child: AnimatedContainer(
-              duration:
-                  MediaQuery.disableAnimationsOf(context)
-                      ? Duration.zero
-                      : const Duration(milliseconds: 180),
+              duration: duration,
               curve: Curves.easeOutCubic,
-              height: 5,
+              height: 6,
               decoration: BoxDecoration(
-                color: reached ? AppColors.primary : AppColors.outline,
+                color: reached ? colors.primary : colors.glassFill,
                 borderRadius: BorderRadius.circular(10),
+                border:
+                    reached
+                        ? null
+                        : Border.all(color: colors.glassBorder, width: 0.8),
               ),
             ),
           ),
@@ -55,37 +64,38 @@ class OnboardingStepHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    final text = Theme.of(context).textTheme;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (icon != null) ...[
-          Icon(icon, color: AppColors.of(context).primary, size: 28),
+          Container(
+            width: 48,
+            height: 48,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: colors.primary.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: colors.primary.withValues(alpha: 0.3)),
+            ),
+            child: Icon(icon, color: colors.primary, size: 24),
+          ),
           const SizedBox(height: 16),
         ],
         Text(
           title,
-          style: TextStyle(
-            fontSize: 26,
-            height: 1.2,
-            fontWeight: FontWeight.w800,
-            color: AppColors.textPrimary,
-          ),
+          style: text.headlineSmall?.copyWith(fontSize: 26, height: 1.2),
         ),
         const SizedBox(height: 8),
-        Text(
-          subtitle,
-          style: TextStyle(
-            fontSize: 14,
-            height: 1.45,
-            color: AppColors.textSecondary,
-          ),
-        ),
+        Text(subtitle, style: text.bodyMedium?.copyWith(color: colors.textSecondary)),
       ],
     );
   }
 }
 
-/// Small rounded information pill with an icon.
+/// Small frosted glass information pill with an icon.
 class OnboardingInfoPill extends StatelessWidget {
   const OnboardingInfoPill({
     super.key,
@@ -100,14 +110,13 @@ class OnboardingInfoPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final effectiveColor = color ?? AppColors.primary;
-    return Container(
+    final colors = AppColors.of(context);
+    final effectiveColor = color ?? colors.primary;
+    return GlassPanel(
+      radius: 16,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(
-        color: effectiveColor.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: effectiveColor.withValues(alpha: 0.28)),
-      ),
+      tint: effectiveColor.withValues(alpha: colors.isDark ? 0.12 : 0.08),
+      borderColor: effectiveColor.withValues(alpha: 0.28),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -119,7 +128,7 @@ class OnboardingInfoPill extends StatelessWidget {
               style: TextStyle(
                 fontSize: 12.5,
                 height: 1.4,
-                color: AppColors.textPrimary,
+                color: colors.textPrimary,
               ),
             ),
           ),
@@ -129,7 +138,7 @@ class OnboardingInfoPill extends StatelessWidget {
   }
 }
 
-/// Selectable amount / option chip used for presets.
+/// Selectable frosted amount / option chip used for presets.
 class OnboardingChip extends StatelessWidget {
   const OnboardingChip({
     super.key,
@@ -144,16 +153,31 @@ class OnboardingChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
     return ChoiceChip(
       label: Text(label),
       selected: selected,
-      onSelected: (_) => onTap(),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      showCheckmark: false,
+      selectedColor: colors.primary.withValues(alpha: 0.18),
+      backgroundColor: colors.glassFill,
+      side: BorderSide(
+        color: selected ? colors.primary : colors.glassBorder,
+        width: selected ? 1.3 : 1.0,
+      ),
+      labelStyle: TextStyle(
+        fontSize: 13,
+        fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+        color: selected ? colors.primary : colors.textPrimary,
+      ),
+      onSelected: (_) {
+        SoundFx.play(Sfx.select);
+        onTap();
+      },
     );
   }
 }
 
-/// Shared input decoration matching the rest of the app's sheets.
+/// Shared input decoration matching the rest of the app's glass sheets.
 InputDecoration onboardingInputDecoration({
   required String label,
   String? hint,

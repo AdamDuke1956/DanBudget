@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
+
 import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/commitment_labels.dart';
 import '../../../core/utils/money.dart';
+import '../../../core/widgets/glass.dart';
 import '../../../core/widgets/ledger.dart';
 import '../../../data/local/app_database.dart';
 import '../../../domain/engine/debt_planner.dart';
@@ -14,10 +17,8 @@ class DebtPayoffSheet extends StatefulWidget {
     BuildContext context,
     List<CommitmentsTableData> commitments,
   ) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
+    showGlassSheet(
+      context,
       builder: (_) => DebtPayoffSheet(commitments: commitments),
     );
   }
@@ -31,64 +32,76 @@ class _DebtPayoffSheetState extends State<DebtPayoffSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
     final items = widget.commitments.map(_toCommitmentItem).toList();
     final plan =
         _useSnowball
             ? DebtPlanner.calculateSnowball(items)
             : DebtPlanner.calculateAvalanche(items);
 
-    return SafeArea(
-      top: false,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            LedgerHeading(
-              'Payoff plan',
-              action: IconButton(
-                tooltip: 'Close',
-                icon: const Icon(Icons.close),
-                onPressed: () => Navigator.pop(context),
+    return GlassSheetScaffold(
+      title: 'Payoff plan',
+      subtitle:
+          _useSnowball
+              ? 'Pay smaller balances first for quick wins'
+              : 'Prioritize higher interest rates and fees',
+      leadingIcon: Icons.timeline_rounded,
+      children: [
+        LedgerFilters(
+          options: const {true: 'Snowball', false: 'Avalanche'},
+          selected: _useSnowball,
+          onChanged: (value) => setState(() => _useSnowball = value),
+        ),
+        const SizedBox(height: 14),
+        GlassPanel(
+          radius: 20,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+          child: Column(
+            children: [
+              LedgerRow('Outstanding', plan.totalRemainingDebt.formatted),
+              const Divider(),
+              LedgerRow(
+                'Estimated payoff',
+                '${plan.estimatedMonthsToDebtFree} months',
+                color: colors.primary,
               ),
-            ),
-            LedgerFilters(
-              options: const {true: 'Snowball', false: 'Avalanche'},
-              selected: _useSnowball,
-              onChanged: (value) => setState(() => _useSnowball = value),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              _useSnowball
-                  ? 'Pay smaller balances first.'
-                  : 'Prioritize higher interest rates and fees.',
+            ],
+          ),
+        ),
+        const SizedBox(height: 18),
+        if (items.isEmpty)
+          GlassPanel(
+            radius: 18,
+            padding: const EdgeInsets.all(20),
+            child: Text(
+              'No active commitments',
+              textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.bodySmall,
             ),
-            const SizedBox(height: 12),
-            LedgerRow('Outstanding', plan.totalRemainingDebt.formatted),
-            const Divider(),
-            LedgerRow(
-              'Estimated payoff',
-              '${plan.estimatedMonthsToDebtFree} months',
+          )
+        else ...[
+          const LedgerHeading('Payment order'),
+          GlassPanel(
+            radius: 20,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            child: Column(
+              children: [
+                for (final (index, item) in plan.orderedCommitments.indexed) ...[
+                  LedgerRow(
+                    '${index + 1}. ${item.name}',
+                    item.remainingBalance.formatted,
+                    color: index == 0 ? colors.primary : null,
+                    detail:
+                        '${item.type.displayName} · ${item.monthlyAmount.formatted}/mo · ${item.remainingMonths} months left',
+                  ),
+                  if (index < plan.orderedCommitments.length - 1)
+                    const Divider(),
+                ],
+              ],
             ),
-            const SizedBox(height: 16),
-            if (items.isEmpty)
-              const Text('No active commitments')
-            else
-              const LedgerHeading('Payment order'),
-            for (final (index, item) in plan.orderedCommitments.indexed) ...[
-              LedgerRow(
-                '${index + 1}. ${item.name}',
-                item.remainingBalance.formatted,
-                color: index == 0 ? AppColors.of(context).primary : null,
-                detail:
-                    '${item.type.displayName} · ${item.monthlyAmount.formatted}/mo · ${item.remainingMonths} months left',
-              ),
-              const Divider(),
-            ],
-          ],
-        ),
-      ),
+          ),
+        ],
+      ],
     );
   }
 
@@ -123,7 +136,7 @@ class _DebtPayoffSheetState extends State<DebtPayoffSheet> {
 
     return CommitmentItem(
       id: c.id.toString(),
-      name: c.title,
+      name: CommitmentLabels.display(c),
       type: type,
       monthlyAmount: Money(c.monthlyPaymentSen),
       totalTenureMonths: c.totalTenureMonths,

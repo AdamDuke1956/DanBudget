@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
+import '../../../core/feedback/sound_fx.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/money.dart';
-import '../../../core/widgets/surface_card.dart';
+import '../../../core/widgets/glass.dart';
 import '../../../core/widgets/ledger.dart';
+import '../../../core/widgets/surface_card.dart';
 import '../../../data/repositories/profile_repository.dart';
 import '../../../domain/engine/allocation_engine.dart';
 import '../../../domain/engine/employment_type.dart';
@@ -14,7 +15,6 @@ import 'onboarding_widgets.dart';
 class StarterOption {
   const StarterOption({
     required this.id,
-    this.emoji = '',
     required this.icon,
     required this.title,
     required this.subtitle,
@@ -23,7 +23,6 @@ class StarterOption {
   });
 
   final String id;
-  final String emoji;
   final IconData icon;
   final String title;
   final String subtitle;
@@ -82,6 +81,7 @@ class PaydayStep extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
     final selected = kStarterOptions.where(
       (o) => selectedStarterIds.contains(o.id),
     );
@@ -98,70 +98,90 @@ class PaydayStep extends StatelessWidget {
           subtitle:
               'Tell us when money lands so we can pace your daily budget. Starter costs are optional.',
         ),
-        const SizedBox(height: 24),
-        Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          children: [
-            Text(
-              'Payday of the month',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-                color: AppColors.textSecondary,
+        const SizedBox(height: 22),
+        GlassPanel(
+          radius: 22,
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                runSpacing: 4,
+                children: [
+                  Text(
+                    'Payday of the month',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: colors.textSecondary,
+                    ),
+                  ),
+                  Text(
+                    _ordinal(payday),
+                    key: const Key('onboarding_payday_label'),
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                      color: colors.primary,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
               ),
-            ),
-            Text(
-              _ordinal(payday),
-              key: const Key('onboarding_payday_label'),
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w800,
-                color: AppColors.primary,
+              SliderTheme(
+                data: SliderTheme.of(context).copyWith(
+                  activeTrackColor: colors.primary,
+                  inactiveTrackColor: colors.glassBorder,
+                  thumbColor: colors.primary,
+                  overlayColor: colors.primary.withValues(alpha: 0.15),
+                ),
+                child: Slider(
+                  key: const Key('onboarding_payday_slider'),
+                  min: 1,
+                  max: 31,
+                  divisions: 30,
+                  value: payday.toDouble(),
+                  onChanged: (v) {
+                    final next = v.round();
+                    if (next != payday) {
+                      SoundFx.play(Sfx.select);
+                      onPaydayChanged(next);
+                    }
+                  },
+                ),
               ),
-            ),
-          ],
-        ),
-        SliderTheme(
-          data: SliderTheme.of(context).copyWith(
-            activeTrackColor: AppColors.primary,
-            inactiveTrackColor: AppColors.outline,
-            thumbColor: AppColors.primary,
-            overlayColor: AppColors.primary.withValues(alpha: 0.15),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final d in quickPaydays)
+                    OnboardingChip(
+                      label: _ordinal(d),
+                      selected: payday == d,
+                      onTap: () => onPaydayChanged(d),
+                    ),
+                ],
+              ),
+            ],
           ),
-          child: Slider(
-            key: const Key('onboarding_payday_slider'),
-            min: 1,
-            max: 31,
-            divisions: 30,
-            value: payday.toDouble(),
-            onChanged: (v) => onPaydayChanged(v.round()),
-          ),
         ),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final d in quickPaydays)
-              OnboardingChip(
-                label: _ordinal(d),
-                selected: payday == d,
-                onTap: () {
-                  HapticFeedback.selectionClick();
-                  onPaydayChanged(d);
-                },
-              ),
-          ],
-        ),
-        const SizedBox(height: 26),
-        TextField(
-          controller: opening,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: const InputDecoration(
-            labelText: 'Main bank balance',
-            prefixText: 'RM ',
-            helperText:
-                'Enter what is available now, including zero. Leave blank to set it later.',
-            helperMaxLines: 6,
+        const SizedBox(height: 18),
+        GlassPanel(
+          radius: 22,
+          padding: const EdgeInsets.all(14),
+          child: TextField(
+            controller: opening,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: const InputDecoration(
+              labelText: 'Main bank balance',
+              prefixText: 'RM ',
+              helperText:
+                  'Enter what is available now, including zero. Leave blank to set it later.',
+              helperMaxLines: 6,
+            ),
           ),
         ),
         const SizedBox(height: 20),
@@ -170,7 +190,7 @@ class PaydayStep extends StatelessWidget {
           style: TextStyle(
             fontSize: 13,
             fontWeight: FontWeight.w700,
-            color: AppColors.textSecondary,
+            color: colors.textSecondary,
           ),
         ),
         const SizedBox(height: 10),
@@ -179,7 +199,7 @@ class PaydayStep extends StatelessWidget {
             option: option,
             selected: selectedStarterIds.contains(option.id),
             onTap: () {
-              HapticFeedback.selectionClick();
+              SoundFx.play(Sfx.select);
               onStarterToggled(option.id);
             },
           ),
@@ -224,72 +244,114 @@ class _StarterTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      key: Key('starter_${option.id}'),
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        decoration: BoxDecoration(
-          color:
-              selected
-                  ? AppColors.primary.withValues(alpha: 0.12)
-                  : AppColors.surface,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(
-            color: selected ? AppColors.primary : AppColors.outline,
-            width: selected ? 1.5 : 1,
+    final colors = AppColors.of(context);
+    final animDuration =
+        MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 200);
+    final br = BorderRadius.circular(20);
+
+    return PressableScale(
+      child: GestureDetector(
+        key: Key('starter_${option.id}'),
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: animDuration,
+          curve: Curves.easeOutCubic,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            borderRadius: br,
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors:
+                  selected
+                      ? [
+                        colors.primary.withValues(
+                          alpha: colors.isDark ? 0.16 : 0.12,
+                        ),
+                        colors.glassFill,
+                      ]
+                      : [
+                        Color.alphaBlend(
+                          colors.glassHighlight.withValues(
+                            alpha: colors.isDark ? 0.08 : 0.45,
+                          ),
+                          colors.glassFill,
+                        ),
+                        colors.glassFill,
+                      ],
+            ),
+            border: Border.all(
+              color: selected ? colors.primary : colors.glassBorder,
+              width: selected ? 1.5 : 1.0,
+            ),
+            boxShadow:
+                !colors.isDark && colors.cardShadow != null
+                    ? [colors.cardShadow!]
+                    : null,
           ),
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 40,
-              height: 40,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color:
-                    selected
-                        ? AppColors.primary.withValues(alpha: 0.18)
-                        : AppColors.surfaceHigh,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Icon(
-                option.icon,
-                size: 20,
-                color: selected ? AppColors.primary : AppColors.textSecondary,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    option.title,
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.textPrimary,
-                    ),
+          child: Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color:
+                      selected
+                          ? colors.primary.withValues(alpha: 0.18)
+                          : colors.glassFill,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color:
+                        selected
+                            ? colors.primary.withValues(alpha: 0.3)
+                            : colors.glassBorder,
                   ),
-                  Text(
-                    '${option.subtitle} • ${Money(option.monthlySen).formatted}/mo',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                ],
+                ),
+                child: Icon(
+                  option.icon,
+                  size: 20,
+                  color: selected ? colors.primary : colors.textSecondary,
+                ),
               ),
-            ),
-            Icon(
-              selected
-                  ? Icons.check_circle_rounded
-                  : Icons.add_circle_outline_rounded,
-              color: selected ? AppColors.primary : AppColors.textSecondary,
-            ),
-          ],
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      option.title,
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: colors.textPrimary,
+                      ),
+                    ),
+                    Text(
+                      '${option.subtitle} • ${Money(option.monthlySen).formatted}/mo',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: colors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              AnimatedSwitcher(
+                duration: animDuration,
+                child: Icon(
+                  selected
+                      ? Icons.check_circle_rounded
+                      : Icons.add_circle_outline_rounded,
+                  key: ValueKey(selected),
+                  color: selected ? colors.primary : colors.textSecondary,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

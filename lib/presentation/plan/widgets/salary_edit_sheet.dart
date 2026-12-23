@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
-import '../../../core/widgets/save_button.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/money.dart';
+import '../../../core/widgets/form_kit.dart';
+import '../../../core/widgets/glass.dart';
+import '../../../core/widgets/save_button.dart';
 import '../../../data/local/app_database.dart';
 import '../../../data/providers/database_providers.dart';
 import '../../../domain/engine/employment_type.dart';
@@ -13,11 +16,8 @@ class SalaryEditSheet extends ConsumerStatefulWidget {
   final UserProfileTableData profile;
 
   static Future<void> show(BuildContext context, UserProfileTableData profile) {
-    return showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
+    return showGlassSheet(
+      context,
       builder: (_) => SalaryEditSheet(profile: profile),
     );
   }
@@ -33,6 +33,7 @@ class _SalaryEditSheetState extends ConsumerState<SalaryEditSheet> {
   late final TextEditingController _paydayController;
   late double _epfRate;
   late EmploymentType _employmentType;
+  String? _incomeError;
 
   bool get _isIntern => _employmentType.isIntern;
 
@@ -64,7 +65,7 @@ class _SalaryEditSheetState extends ConsumerState<SalaryEditSheet> {
     super.dispose();
   }
 
-  Future<void> _save() async {
+  bool _validate() {
     final gross = Money.tryParse(_grossSalaryController.text);
     final allowance =
         _isIntern || _allowancesController.text.trim().isEmpty
@@ -77,6 +78,10 @@ class _SalaryEditSheetState extends ConsumerState<SalaryEditSheet> {
         payday == null ||
         payday < 1 ||
         payday > 31) {
+      setState(() {
+        _incomeError =
+            gross == null || gross.sen <= 0 ? 'Enter a positive amount' : null;
+      });
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
@@ -84,8 +89,21 @@ class _SalaryEditSheetState extends ConsumerState<SalaryEditSheet> {
           ),
         ),
       );
-      return;
+      return false;
     }
+    if (_incomeError != null) {
+      setState(() => _incomeError = null);
+    }
+    return true;
+  }
+
+  Future<void> _save() async {
+    final gross = Money.tryParse(_grossSalaryController.text)!;
+    final allowance =
+        _isIntern || _allowancesController.text.trim().isEmpty
+            ? Money.zero
+            : Money.tryParse(_allowancesController.text)!;
+    final payday = int.parse(_paydayController.text.trim());
     final name = _nameController.text.trim();
 
     await ref
@@ -113,228 +131,126 @@ class _SalaryEditSheetState extends ConsumerState<SalaryEditSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    final colors = AppColors.of(context);
+    final text = Theme.of(context).textTheme;
 
-    return Container(
-      padding: EdgeInsets.only(
-        left: 20,
-        right: 20,
-        top: 20,
-        bottom: 24 + bottomInset,
+    return GlassSheetScaffold(
+      title: 'Profile and income',
+      subtitle:
+          _isIntern
+              ? 'Intern allowances are take-home: no EPF, SOCSO or EIS deductions.'
+              : 'Malaysian EPF, SOCSO, EIS & PCB are calculated automatically.',
+      leadingIcon: Icons.badge_rounded,
+      trailing: IconButton(
+        tooltip: 'Close',
+        onPressed: () => Navigator.pop(context),
+        icon: const Icon(Icons.close_rounded),
       ),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+      bottom: SaveButton(
+        label: 'Save profile',
+        onValidate: _validate,
+        onPressed: _save,
       ),
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AmountHeroField(
+          controller: _grossSalaryController,
+          prefix: 'RM',
+          label: '${_employmentType.incomeLabel} (RM)',
+          hint: '0',
+          errorText: _incomeError,
+          onChanged: (_) {
+            if (_incomeError != null) {
+              setState(() => _incomeError = null);
+            }
+          },
+        ),
+        const SizedBox(height: 16),
+        FormSection(
+          title: 'Profile',
           children: [
-            Center(
-              child: Container(
-                width: 44,
-                height: 5,
-                decoration: BoxDecoration(
-                  color: AppColors.outline,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-
-            Text(
-              'Profile and income',
-              style: TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
-                color: AppColors.textPrimary,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              _isIntern
-                  ? 'Intern allowances are take-home: no EPF, SOCSO or EIS deductions.'
-                  : 'Malaysian EPF, SOCSO, EIS & PCB are calculated automatically.',
-              style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
-            ),
-            const SizedBox(height: 16),
-
             TextField(
               controller: _nameController,
               textCapitalization: TextCapitalization.words,
               maxLength: 24,
-              style: TextStyle(
-                color: AppColors.textPrimary,
-                fontWeight: FontWeight.bold,
-              ),
-              decoration: _inputDecoration(
-                label: 'Your Name',
-                icon: Icons.person_rounded,
+              decoration: InputDecoration(
+                labelText: 'Your Name',
+                counterText: '',
+                prefixIcon: Icon(
+                  Icons.person_rounded,
+                  color: colors.primary,
+                  size: 20,
+                ),
               ),
             ),
-            const SizedBox(height: 4),
-
+            const SizedBox(height: 14),
             Text(
               'Employment Status',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: AppColors.textSecondary,
-              ),
+              style: text.bodySmall?.copyWith(fontWeight: FontWeight.w600),
             ),
             const SizedBox(height: 8),
-            Row(
-              children: [
-                for (final type in EmploymentType.values) ...[
-                  Expanded(
-                    child: _buildChoiceChip(
-                      label: '${type.emoji} ${type.label}',
-                      selected: _employmentType == type,
-                      onSelected: () => setState(() => _employmentType = type),
-                    ),
-                  ),
-                  if (type != EmploymentType.values.last)
-                    const SizedBox(width: 8),
-                ],
-              ],
+            ChoicePills<EmploymentType>(
+              options: {
+                for (final type in EmploymentType.values) type: type.label,
+              },
+              selected: _employmentType,
+              iconBuilder:
+                  (type) =>
+                      type.isIntern ? Icons.school_rounded : Icons.work_rounded,
+              onChanged: (type) => setState(() => _employmentType = type),
             ),
-            const SizedBox(height: 16),
-
-            TextField(
-              controller: _grossSalaryController,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              style: TextStyle(
-                color: AppColors.textPrimary,
-                fontWeight: FontWeight.bold,
-              ),
-              decoration: _inputDecoration(
-                label: '${_employmentType.incomeLabel} (RM)',
-                prefixText: 'RM ',
-                icon: Icons.attach_money_rounded,
-              ),
-            ),
-            const SizedBox(height: 12),
-
+          ],
+        ),
+        const SizedBox(height: 16),
+        FormSection(
+          title: 'Pay schedule & deductions',
+          children: [
             if (!_isIntern) ...[
               TextField(
                 controller: _allowancesController,
                 keyboardType: const TextInputType.numberWithOptions(
                   decimal: true,
                 ),
-                style: TextStyle(color: AppColors.textPrimary),
-                decoration: _inputDecoration(
-                  label: 'Fixed Allowances (Transport / Phone)',
+                decoration: InputDecoration(
+                  labelText: 'Fixed Allowances (Transport / Phone)',
                   prefixText: 'RM ',
-                  icon: Icons.card_giftcard_rounded,
+                  prefixIcon: Icon(
+                    Icons.card_giftcard_rounded,
+                    color: colors.accent,
+                    size: 20,
+                  ),
                 ),
               ),
               const SizedBox(height: 12),
             ],
-
             TextField(
               controller: _paydayController,
               keyboardType: TextInputType.number,
-              style: TextStyle(color: AppColors.textPrimary),
-              decoration: _inputDecoration(
-                label: 'Payday (1–31, 31 = last day)',
-                icon: Icons.calendar_month_rounded,
-              ),
-            ),
-            const SizedBox(height: 16),
-
-            if (!_isIntern) ...[
-              Text(
-                'EPF (KWSP) Employee Contribution Rate',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.textSecondary,
+              decoration: InputDecoration(
+                labelText: 'Payday (1–31, 31 = last day)',
+                prefixIcon: Icon(
+                  Icons.calendar_month_rounded,
+                  color: colors.primary,
+                  size: 20,
                 ),
               ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Expanded(
-                    child: _buildChoiceChip(
-                      label: '11% (Standard)',
-                      selected: _epfRate == 0.11,
-                      onSelected: () => setState(() => _epfRate = 0.11),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: _buildChoiceChip(
-                      label: '9% (Reduced)',
-                      selected: _epfRate == 0.09,
-                      onSelected: () => setState(() => _epfRate = 0.09),
-                    ),
-                  ),
-                ],
+            ),
+            if (!_isIntern) ...[
+              const SizedBox(height: 14),
+              Text(
+                'EPF (KWSP) Employee Contribution Rate',
+                style: text.bodySmall?.copyWith(fontWeight: FontWeight.w600),
               ),
-              const SizedBox(height: 20),
-            ] else
-              const SizedBox(height: 4),
-
-            SaveButton(label: 'Save profile', onPressed: _save),
+              const SizedBox(height: 8),
+              ChoicePills<int>(
+                options: const {11: '11% (Standard)', 9: '9% (Reduced)'},
+                selected: (_epfRate * 100).round(),
+                iconBuilder: (_) => Icons.account_balance_rounded,
+                onChanged: (pct) => setState(() => _epfRate = pct / 100.0),
+              ),
+            ],
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _buildChoiceChip({
-    required String label,
-    required bool selected,
-    required VoidCallback onSelected,
-  }) {
-    return ChoiceChip(
-      label: Center(child: Text(label)),
-      selected: selected,
-      showCheckmark: false,
-      selectedColor: AppColors.primary.withValues(alpha: 0.25),
-      backgroundColor: AppColors.surfaceHigh,
-      labelStyle: TextStyle(
-        color: selected ? AppColors.primary : AppColors.textSecondary,
-        fontWeight: FontWeight.bold,
-      ),
-      side: BorderSide(color: selected ? AppColors.primary : AppColors.outline),
-      onSelected: (_) => onSelected(),
-    );
-  }
-
-  InputDecoration _inputDecoration({
-    required String label,
-    required IconData icon,
-    String? prefixText,
-  }) {
-    return InputDecoration(
-      labelText: label,
-      labelStyle: TextStyle(color: AppColors.textSecondary, fontSize: 13),
-      prefixText: prefixText,
-      prefixStyle: TextStyle(
-        color: AppColors.textPrimary,
-        fontWeight: FontWeight.bold,
-      ),
-      prefixIcon: Icon(icon, color: AppColors.primary, size: 20),
-      counterText: '',
-      filled: true,
-      fillColor: AppColors.surfaceHigh,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: BorderSide(color: AppColors.outline),
-      ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: BorderSide(color: AppColors.outline),
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: BorderSide(color: AppColors.primary, width: 2),
-      ),
+      ],
     );
   }
 }

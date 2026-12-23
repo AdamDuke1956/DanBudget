@@ -20,6 +20,7 @@ class CommitmentsTable extends Table {
 
   // Due day of month (e.g. 10th of every month)
   IntColumn get dueDayOfMonth => integer().withDefault(const Constant(1))();
+  DateTimeColumn get firstDueDate => dateTime().nullable()();
   BoolColumn get isActive => boolean().withDefault(const Constant(true))();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
 }

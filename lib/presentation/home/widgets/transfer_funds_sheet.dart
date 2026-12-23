@@ -1,9 +1,16 @@
 import 'package:flutter/material.dart';
-import '../../../core/widgets/currency_converter.dart';
-import '../../../core/widgets/save_button.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/feedback/sound_fx.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/app_icons.dart';
 import '../../../core/utils/money.dart';
+import '../../../core/utils/text_clean.dart';
+import '../../../core/widgets/currency_converter.dart';
+import '../../../core/widgets/form_kit.dart';
+import '../../../core/widgets/glass.dart';
+import '../../../core/widgets/save_button.dart';
+import '../../../data/local/app_database.dart';
 import '../../../data/providers/automation_providers.dart';
 import '../../../data/providers/database_providers.dart';
 import '../../../data/services/exchange_rate_service.dart';
@@ -25,11 +32,8 @@ class TransferFundsSheet extends ConsumerStatefulWidget {
     int? fromAccountId,
     int? toAccountId,
   }) {
-    return showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
+    return showGlassSheet<void>(
+      context,
       builder:
           (_) => TransferFundsSheet(
             initialFromAccountId: fromAccountId,
@@ -71,6 +75,11 @@ class _TransferFundsSheetState extends ConsumerState<TransferFundsSheet> {
     _customMyrController.dispose();
     _noteController.dispose();
     super.dispose();
+  }
+
+  String _accountLabel(AccountsTableData account) {
+    final cleaned = cleanLabel(account.name);
+    return cleaned.isNotEmpty ? cleaned : account.name;
   }
 
   Future<void> _selectCurrency(String code, {bool forceRefresh = false}) async {
@@ -123,39 +132,54 @@ class _TransferFundsSheetState extends ConsumerState<TransferFundsSheet> {
   }
 
   void _onQuickAmountTap(int value) {
+    SoundFx.play(Sfx.select);
     _amountController.text = value.toStringAsFixed(0);
     setState(() {});
   }
 
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
     final accountsAsync = ref.watch(accountsStreamProvider);
-    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
 
     return accountsAsync.when(
-      loading: () => const Center(child: CircularProgressIndicator()),
+      loading:
+          () => const GlassSheetScaffold(
+            title: 'Transfer',
+            leadingIcon: Icons.swap_horiz_rounded,
+            children: [
+              Padding(
+                padding: EdgeInsets.symmetric(vertical: 32),
+                child: Center(child: CircularProgressIndicator()),
+              ),
+            ],
+          ),
       error:
-          (_, __) => Center(
-            child: TextButton(
-              onPressed: () => ref.invalidate(accountsStreamProvider),
-              child: const Text('Reload accounts'),
-            ),
+          (_, __) => GlassSheetScaffold(
+            title: 'Transfer',
+            leadingIcon: Icons.swap_horiz_rounded,
+            children: [
+              Center(
+                child: TextButton(
+                  onPressed: () => ref.invalidate(accountsStreamProvider),
+                  child: const Text('Reload accounts'),
+                ),
+              ),
+            ],
           ),
       data: (accounts) {
         if (accounts.length < 2) {
-          return Container(
-            padding: const EdgeInsets.all(24),
-            decoration: BoxDecoration(
-              color: AppColors.surface,
-              borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-            ),
-            child: const Text(
-              'You need at least 2 accounts to make a transfer.',
-            ),
+          return const GlassSheetScaffold(
+            title: 'Transfer',
+            leadingIcon: Icons.swap_horiz_rounded,
+            children: [
+              InlineNote(
+                text: 'You need at least 2 accounts to make a transfer.',
+              ),
+            ],
           );
         }
 
-        // Initialize defaults if null or equal
         _fromAccountId ??= accounts.first.id;
         _toAccountId ??= accounts.firstWhere((a) => a.id != _fromAccountId).id;
 
@@ -168,307 +192,303 @@ class _TransferFundsSheetState extends ConsumerState<TransferFundsSheet> {
                 ? CurrencyCatalog.tryParseAmount(_amountController.text)
                 : null;
 
-        return Container(
-          padding: EdgeInsets.only(
-            left: 20,
-            right: 20,
-            top: 20,
-            bottom: 24 + bottomInset,
+        return GlassSheetScaffold(
+          title: 'Transfer',
+          subtitle:
+              'Move money between accounts without recording an expense.',
+          leadingIcon: Icons.swap_horiz_rounded,
+          trailing: TextButton.icon(
+            onPressed: () {
+              final navigator = Navigator.of(context);
+              navigator.pop();
+              AccountDetailsHistorySheet.show(navigator.context);
+            },
+            icon: const Icon(Icons.history_rounded, size: 16),
+            label: const Text('History'),
+            style: TextButton.styleFrom(
+              foregroundColor: colors.accent,
+              visualDensity: VisualDensity.compact,
+            ),
           ),
-          decoration: BoxDecoration(
-            color: AppColors.surface,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-          ),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Center(
-                  child: Container(
-                    width: 44,
-                    height: 5,
-                    decoration: BoxDecoration(
-                      color: AppColors.outline,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
+          bottom: SaveButton(
+            label: 'Transfer ${Money(transferSen).formatted}',
+            onValidate: () {
+              if (transferSen <= 0) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Please enter an amount to transfer'),
                   ),
-                ),
-                const SizedBox(height: 16),
+                );
+                return false;
+              }
+              if (_fromAccountId == _toAccountId) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Source and destination must be different'),
+                  ),
+                );
+                return false;
+              }
+              return true;
+            },
+            onPressed: () async {
+              final rawNote = _noteController.text.trim();
+              final effectiveNote =
+                  _isForeign && foreignAmount != null && foreignAmount > 0
+                      ? CurrencyCatalog.appendForeignTag(
+                        rawNote,
+                        currencyCode: _selectedCurrency,
+                        amount: foreignAmount,
+                      )
+                      : rawNote;
 
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'Transfer',
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.textPrimary,
+              await ref
+                  .read(accountRepositoryProvider)
+                  .transferFunds(
+                    fromAccountId: _fromAccountId!,
+                    toAccountId: _toAccountId!,
+                    amountSen: transferSen,
+                    note: effectiveNote.isEmpty ? null : effectiveNote,
+                  );
+
+              if (context.mounted) {
+                final parent = Navigator.of(context).context;
+                final destinationName = _accountLabel(toAccount);
+                Navigator.of(context).pop();
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Row(
+                      children: [
+                        Icon(
+                          Icons.check_circle_rounded,
+                          color: colors.primary,
                         ),
-                      ),
-                    ),
-                    TextButton.icon(
-                      onPressed: () {
-                        Navigator.of(context).pop();
-                        AccountDetailsHistorySheet.show(context);
-                      },
-                      icon: const Icon(Icons.history_rounded, size: 16),
-                      label: const Text('History'),
-                      style: TextButton.styleFrom(
-                        foregroundColor: AppColors.accent,
-                        visualDensity: VisualDensity.compact,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  'Move money between bank accounts, e-wallets, or cash without recording an expense.',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-                const SizedBox(height: 16),
-
-                for (final source in [true, false]) ...[
-                  DropdownButtonFormField<int>(
-                    isExpanded: true,
-                    itemHeight: null,
-                    value: source ? fromAccount.id : toAccount.id,
-                    decoration: InputDecoration(
-                      labelText: source ? 'From' : 'To',
-                    ),
-                    items: [
-                      for (final account in accounts)
-                        DropdownMenuItem(
-                          value: account.id,
+                        const SizedBox(width: 12),
+                        Expanded(
                           child: Text(
-                            '${account.name} · ${Money(account.balanceSen).formatted}',
+                            'Transferred ${Money(transferSen).formatted} to $destinationName${effectiveNote.isNotEmpty ? " · \"$effectiveNote\"" : ""}',
                           ),
                         ),
-                    ],
-                    onChanged: (value) {
-                      if (value == null) return;
-                      setState(() {
-                        if (source) {
-                          if (value == _toAccountId) {
-                            _toAccountId = _fromAccountId;
-                          }
-                          _fromAccountId = value;
-                        } else {
-                          if (value == _fromAccountId) {
-                            _fromAccountId = _toAccountId;
-                          }
-                          _toAccountId = value;
-                        }
-                      });
-                    },
+                      ],
+                    ),
+                    action: SnackBarAction(
+                      label: 'History',
+                      textColor: colors.accent,
+                      onPressed: () => AccountDetailsHistorySheet.show(parent),
+                    ),
                   ),
-                  const SizedBox(height: 16),
+                );
+              }
+            },
+          ),
+          children: [
+            AmountHeroField(
+              controller: _amountController,
+              prefix: _isForeign ? _selectedCurrency : 'RM',
+              label: _isForeign ? 'Amount ($_selectedCurrency)' : 'Amount',
+              hint: '0.00',
+              onChanged: (_) => setState(() {}),
+              footer: Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  for (final amt in _quickAmounts)
+                    ActionChip(
+                      label: Text(
+                        _isForeign ? '$_selectedCurrency $amt' : 'RM $amt',
+                      ),
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () => _onQuickAmountTap(amt),
+                    ),
                 ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            CurrencySelectorRow(
+              selectedCode: _selectedCurrency,
+              availableCodes: _availableCurrencies,
+              onChanged: (code) => _selectCurrency(code),
+            ),
+            if (_isForeign) ...[
+              const SizedBox(height: 10),
+              LiveFxConversionCard(
+                currencyCode: _selectedCurrency,
+                foreignAmount: foreignAmount,
+                quote: _fxQuote,
+                loading: _loadingFx,
+                customMyrSen:
+                    _editingCustomMyr
+                        ? Money.tryParse(_customMyrController.text)?.sen
+                        : null,
+                editingCustomMyr: _editingCustomMyr,
+                onRefresh:
+                    () => _selectCurrency(_selectedCurrency, forceRefresh: true),
+                onToggleCustomMyr: () {
+                  setState(() {
+                    _editingCustomMyr = !_editingCustomMyr;
+                    if (_editingCustomMyr &&
+                        _customMyrController.text.isEmpty &&
+                        foreignAmount != null &&
+                        _fxQuote != null) {
+                      final sen = _fxQuote!.convertToMyrSen(foreignAmount);
+                      _customMyrController.text = (sen / 100).toStringAsFixed(
+                        2,
+                      );
+                    } else if (!_editingCustomMyr) {
+                      _customMyrController.clear();
+                    }
+                  });
+                },
+              ),
+              if (_editingCustomMyr) ...[
+                const SizedBox(height: 10),
                 TextField(
-                  controller: _amountController,
+                  controller: _customMyrController,
                   onChanged: (_) => setState(() {}),
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
-                  decoration: InputDecoration(
-                    labelText:
-                        _isForeign ? 'Amount ($_selectedCurrency)' : 'Amount',
-                    prefixText: _isForeign ? '$_selectedCurrency ' : 'RM ',
+                  decoration: const InputDecoration(
+                    labelText: 'Transfer amount in MYR',
+                    prefixText: 'RM ',
                     hintText: '0.00',
                   ),
                 ),
-                const SizedBox(height: 8),
-                CurrencySelectorRow(
-                  selectedCode: _selectedCurrency,
-                  availableCodes: _availableCurrencies,
-                  onChanged: (code) => _selectCurrency(code),
-                ),
-                if (_isForeign) ...[
-                  const SizedBox(height: 10),
-                  LiveFxConversionCard(
-                    currencyCode: _selectedCurrency,
-                    foreignAmount: foreignAmount,
-                    quote: _fxQuote,
-                    loading: _loadingFx,
-                    customMyrSen:
-                        _editingCustomMyr
-                            ? Money.tryParse(_customMyrController.text)?.sen
-                            : null,
-                    editingCustomMyr: _editingCustomMyr,
-                    onRefresh:
-                        () => _selectCurrency(
-                          _selectedCurrency,
-                          forceRefresh: true,
+              ],
+            ],
+            const SizedBox(height: 16),
+            FormSection(
+              title: 'Accounts',
+              children: [
+                DropdownButtonFormField<int>(
+                  isExpanded: true,
+                  itemHeight: null,
+                  value: fromAccount.id,
+                  decoration: const InputDecoration(labelText: 'From'),
+                  items: [
+                    for (final account in accounts)
+                      DropdownMenuItem(
+                        value: account.id,
+                        child: Row(
+                          children: [
+                            Icon(
+                              AppIcons.getAccountIcon(account.type),
+                              size: 18,
+                              color: colors.primary,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                '${_accountLabel(account)} · ${Money(account.balanceSen).formatted}',
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
                         ),
-                    onToggleCustomMyr: () {
-                      setState(() {
-                        _editingCustomMyr = !_editingCustomMyr;
-                        if (_editingCustomMyr &&
-                            _customMyrController.text.isEmpty &&
-                            foreignAmount != null &&
-                            _fxQuote != null) {
-                          final sen = _fxQuote!.convertToMyrSen(foreignAmount);
-                          _customMyrController.text = (sen / 100)
-                              .toStringAsFixed(2);
-                        } else if (!_editingCustomMyr) {
-                          _customMyrController.clear();
-                        }
-                      });
-                    },
-                  ),
-                  if (_editingCustomMyr) ...[
-                    const SizedBox(height: 8),
-                    TextField(
-                      controller: _customMyrController,
-                      onChanged: (_) => setState(() {}),
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
                       ),
-                      decoration: const InputDecoration(
-                        labelText: 'Transfer amount in MYR',
-                        prefixText: 'RM ',
-                        hintText: '0.00',
-                      ),
-                    ),
                   ],
-                ],
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 8,
-                  children:
-                      _quickAmounts.map((amt) {
-                        return ActionChip(
-                          label: Text(
-                            _isForeign ? '$_selectedCurrency $amt' : 'RM $amt',
-                          ),
-                          labelStyle: TextStyle(
-                            fontWeight: FontWeight.w600,
-                            fontSize: 12,
-                            color: AppColors.textPrimary,
-                          ),
-                          backgroundColor: AppColors.surfaceHigh,
-                          side: BorderSide(color: AppColors.outline),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          onPressed: () => _onQuickAmountTap(amt),
-                        );
-                      }).toList(),
+                  onChanged: (value) {
+                    if (value == null) return;
+                    SoundFx.play(Sfx.select);
+                    setState(() {
+                      if (value == _toAccountId) {
+                        _toAccountId = _fromAccountId;
+                      }
+                      _fromAccountId = value;
+                    });
+                  },
                 ),
-                const SizedBox(height: 14),
-                TextField(
-                  controller: _noteController,
-                  style: TextStyle(color: AppColors.textPrimary),
-                  decoration: InputDecoration(
-                    hintText: 'Note (e.g. DuitNow QR topup, ATM withdrawal)',
-                    hintStyle: TextStyle(
-                      color: AppColors.textSecondary,
-                      fontSize: 13,
-                    ),
-                    prefixIcon: Icon(
-                      Icons.sync_alt_rounded,
-                      color: AppColors.textSecondary,
-                    ),
-                    filled: true,
-                    fillColor: AppColors.surfaceHigh,
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 12,
-                    ),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: BorderSide(color: AppColors.outline),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: BorderSide(color: AppColors.outline),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: Center(
+                    child: IconButton(
+                      tooltip: 'Swap accounts',
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () {
+                        SoundFx.play(Sfx.select);
+                        setState(() {
+                          final prevFrom = _fromAccountId;
+                          _fromAccountId = _toAccountId;
+                          _toAccountId = prevFrom;
+                        });
+                      },
+                      icon: Container(
+                        width: 34,
+                        height: 34,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: colors.primary.withValues(alpha: 0.14),
+                          border: Border.all(
+                            color: colors.primary.withValues(alpha: 0.30),
+                          ),
+                        ),
+                        child: Icon(
+                          Icons.swap_vert_rounded,
+                          size: 18,
+                          color: colors.primary,
+                        ),
+                      ),
                     ),
                   ),
                 ),
-                const SizedBox(height: 20),
-                SaveButton(
-                  label: 'Transfer ${Money(transferSen).formatted}',
-                  onPressed: () async {
-                    if (transferSen <= 0) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Please enter an amount to transfer'),
-                        ),
-                      );
-                      return;
-                    }
-                    if (_fromAccountId == _toAccountId) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text(
-                            'Source and destination must be different',
-                          ),
-                        ),
-                      );
-                      return;
-                    }
-
-                    final rawNote = _noteController.text.trim();
-                    final effectiveNote =
-                        _isForeign && foreignAmount != null && foreignAmount > 0
-                            ? CurrencyCatalog.appendForeignTag(
-                              rawNote,
-                              currencyCode: _selectedCurrency,
-                              amount: foreignAmount,
-                            )
-                            : rawNote;
-
-                    await ref
-                        .read(accountRepositoryProvider)
-                        .transferFunds(
-                          fromAccountId: _fromAccountId!,
-                          toAccountId: _toAccountId!,
-                          amountSen: transferSen,
-                          note: effectiveNote.isEmpty ? null : effectiveNote,
-                        );
-
-                    if (context.mounted) {
-                      final parent = Navigator.of(context).context;
-                      Navigator.of(context).pop();
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          backgroundColor: AppColors.surfaceHigh,
-                          content: Row(
-                            children: [
-                              Icon(
-                                Icons.check_circle_rounded,
-                                color: AppColors.primary,
+                DropdownButtonFormField<int>(
+                  isExpanded: true,
+                  itemHeight: null,
+                  value: toAccount.id,
+                  decoration: const InputDecoration(labelText: 'To'),
+                  items: [
+                    for (final account in accounts)
+                      DropdownMenuItem(
+                        value: account.id,
+                        child: Row(
+                          children: [
+                            Icon(
+                              AppIcons.getAccountIcon(account.type),
+                              size: 18,
+                              color: colors.accent,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                '${_accountLabel(account)} · ${Money(account.balanceSen).formatted}',
+                                overflow: TextOverflow.ellipsis,
                               ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Text(
-                                  'Transferred ${Money(transferSen).formatted} to ${toAccount.name}${effectiveNote.isNotEmpty ? " • \"$effectiveNote\"" : ""}',
-                                  style: TextStyle(
-                                    color: AppColors.textPrimary,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          action: SnackBarAction(
-                            label: 'History',
-                            textColor: AppColors.accent,
-                            onPressed:
-                                () => AccountDetailsHistorySheet.show(parent),
-                          ),
+                            ),
+                          ],
                         ),
-                      );
-                    }
+                      ),
+                  ],
+                  onChanged: (value) {
+                    if (value == null) return;
+                    SoundFx.play(Sfx.select);
+                    setState(() {
+                      if (value == _fromAccountId) {
+                        _fromAccountId = _toAccountId;
+                      }
+                      _toAccountId = value;
+                    });
                   },
                 ),
               ],
             ),
-          ),
+            const SizedBox(height: 16),
+            FormSection(
+              title: 'Note',
+              children: [
+                TextField(
+                  controller: _noteController,
+                  decoration: InputDecoration(
+                    hintText: 'e.g. DuitNow QR topup, ATM withdrawal',
+                    prefixIcon: Icon(
+                      Icons.sync_alt_rounded,
+                      color: colors.textSecondary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
         );
       },
     );

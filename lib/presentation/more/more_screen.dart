@@ -1,11 +1,16 @@
+import 'package:drift/drift.dart' as drift;
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:drift/drift.dart' as drift;
+import 'package:intl/intl.dart';
 import 'package:local_auth/local_auth.dart';
+
+import '../../core/feedback/sound_fx.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/utils/app_icons.dart';
+import '../../core/widgets/form_kit.dart';
+import '../../core/widgets/glass.dart';
 import '../../core/widgets/ledger.dart';
 import '../../core/widgets/surface_card.dart';
 import '../../data/local/app_database.dart';
@@ -40,9 +45,14 @@ class MoreScreen extends ConsumerWidget {
     final saved = ref.watch(_lastBackupProvider).value;
     final version = ref.watch(_versionProvider).value;
     final mode = ref.watch(themeModeProvider);
+    final feedback = ref.watch(feedbackSettingsProvider);
+    final colors = AppColors.of(context);
     final gutter = pageGutter(context);
     final text = Theme.of(context).textTheme;
+    final bottomPadding = 16.0 + MediaQuery.paddingOf(context).bottom;
+
     return Scaffold(
+      backgroundColor: Colors.transparent,
       body: SafeArea(
         bottom: false,
         child: ref
@@ -56,289 +66,532 @@ class MoreScreen extends ConsumerWidget {
                   ),
               data: (state) {
                 final profile = state.profile;
+                final displayName =
+                    profile.name.trim().isEmpty
+                        ? 'Profile'
+                        : profile.name.trim();
+                final initial = displayName.characters.first.toUpperCase();
+
                 return SingleChildScrollView(
-                  padding: EdgeInsets.fromLTRB(gutter, 16, gutter, 24),
+                  padding: EdgeInsets.fromLTRB(
+                    gutter,
+                    16,
+                    gutter,
+                    bottomPadding,
+                  ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const LedgerHeading('More', page: true),
-                      SurfaceCard(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            LedgerHeading(
-                              profile.name.isEmpty ? 'Profile' : profile.name,
-                              action: TextButton.icon(
-                                onPressed:
-                                    () =>
-                                        SalaryEditSheet.show(context, profile),
-                                icon: const Icon(Icons.edit_outlined, size: 18),
-                                label: const Text('Edit profile'),
-                              ),
-                            ),
-                            Text(
-                              '${state.employmentType.label} · Payday · ${profile.paydayDayOfMonth == 31 ? 'Last day' : profile.paydayDayOfMonth}',
-                              style: text.bodySmall,
-                            ),
-                            Text(
-                              'Gross income · ${state.netSalary.grossSalary.formatted}',
-                              style: text.bodySmall,
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 24),
-                      const LedgerHeading('Appearance and security'),
-                      SurfaceCard(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            for (final choice in AppThemeMode.values)
-                              RadioListTile<AppThemeMode>(
-                                value: choice,
-                                groupValue: mode,
-                                contentPadding: EdgeInsets.zero,
-                                title: Text(choice.displayName),
-                                secondary: Icon(
-                                  choice.isDark
-                                      ? Icons.dark_mode_outlined
-                                      : Icons.light_mode_outlined,
+                    FadeSlideIn(
+                      index: 0,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const LedgerHeading('More', page: true),
+                          GlassPanel(
+                            radius: 22,
+                            gradient: LinearGradient(
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                              colors: [
+                                colors.primary.withValues(
+                                  alpha: colors.isDark ? 0.12 : 0.08,
                                 ),
-                                onChanged:
-                                    (_) => ref
-                                        .read(themeModeProvider.notifier)
-                                        .setTheme(choice),
-                              ),
-                            const Divider(),
-                            SwitchListTile(
-                              contentPadding: EdgeInsets.zero,
-                              title: Text(
-                                'Biometric lock',
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w600,
-                                  color: AppColors.textPrimary,
-                                ),
-                              ),
-                              subtitle: Text(
-                                'Authenticate when opening DanBudget',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: AppColors.textSecondary,
-                                ),
-                              ),
-                              activeColor: AppColors.primary,
-                              value: profile.biometricLockEnabled,
-                              onChanged: (val) async {
-                                if (val) {
-                                  try {
-                                    final auth = LocalAuthentication();
-                                    final canCheck =
-                                        await auth.canCheckBiometrics;
-                                    final isSupported =
-                                        await auth.isDeviceSupported();
-
-                                    if (!canCheck && !isSupported) {
-                                      if (context.mounted) {
-                                        ScaffoldMessenger.of(
-                                          context,
-                                        ).showSnackBar(
-                                          SnackBar(
-                                            backgroundColor:
-                                                AppColors.surfaceHigh,
-                                            content: Text(
-                                              'Biometrics not enrolled or unavailable on this device.',
-                                              style: TextStyle(
-                                                color: AppColors.warning,
-                                              ),
-                                            ),
-                                          ),
-                                        );
-                                      }
-                                      return;
-                                    }
-
-                                    final didAuth = await auth.authenticate(
-                                      localizedReason:
-                                          'Scan fingerprint or Face ID to confirm biometric lock',
-                                      options: const AuthenticationOptions(
-                                        stickyAuth: true,
-                                        biometricOnly: false,
-                                      ),
-                                    );
-                                    if (!didAuth) {
-                                      if (context.mounted) {
-                                        ScaffoldMessenger.of(
-                                          context,
-                                        ).showSnackBar(
-                                          SnackBar(
-                                            backgroundColor:
-                                                AppColors.surfaceHigh,
-                                            content: Text(
-                                              'Biometric confirmation cancelled.',
-                                              style: TextStyle(
-                                                color: AppColors.textSecondary,
-                                              ),
-                                            ),
-                                          ),
-                                        );
-                                      }
-                                      return;
-                                    }
-                                  } catch (e) {
-                                    if (context.mounted) {
-                                      ScaffoldMessenger.of(
-                                        context,
-                                      ).showSnackBar(
-                                        SnackBar(
-                                          backgroundColor:
-                                              AppColors.surfaceHigh,
-                                          content: Text(
-                                            'Couldn’t verify your identity. Check your screen lock settings.',
-                                            style: TextStyle(
-                                              color: AppColors.danger,
-                                            ),
+                                colors.glassFill,
+                              ],
+                            ),
+                            borderColor: colors.primary.withValues(alpha: 0.24),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Row(
+                                  children: [
+                                    Container(
+                                      width: 44,
+                                      height: 44,
+                                      alignment: Alignment.center,
+                                      decoration: BoxDecoration(
+                                        color: colors.primary.withValues(
+                                          alpha: 0.16,
+                                        ),
+                                        borderRadius: BorderRadius.circular(14),
+                                        border: Border.all(
+                                          color: colors.primary.withValues(
+                                            alpha: 0.3,
                                           ),
                                         ),
-                                      );
-                                    }
-                                    return;
-                                  }
-                                }
-
-                                if (!context.mounted) return;
-                                await ref
-                                    .read(profileRepositoryProvider)
-                                    .updateProfile(
-                                      UserProfileTableCompanion(
-                                        biometricLockEnabled: drift.Value(val),
                                       ),
-                                    );
-                              },
-                            ),
-                            Divider(
-                              color: AppColors.outline.withValues(alpha: 0.5),
-                              height: 16,
-                            ),
-
-                            SwitchListTile(
-                              contentPadding: EdgeInsets.zero,
-                              title: Text(
-                                'Cashflow advice',
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w600,
-                                  color: AppColors.textPrimary,
-                                ),
-                              ),
-                              subtitle: Text(
-                                'Show budget advice on the Plan tab',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: AppColors.textSecondary,
-                                ),
-                              ),
-                              activeColor: AppColors.primary,
-                              value: profile.aiAdviceEnabled,
-                              onChanged: (val) {
-                                ref
-                                    .read(profileRepositoryProvider)
-                                    .updateProfile(
-                                      UserProfileTableCompanion(
-                                        aiAdviceEnabled: drift.Value(val),
-                                      ),
-                                    );
-                              },
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 24),
-                      const LedgerHeading('Auto-detect transactions'),
-                      const NotificationSettings(),
-                      const SizedBox(height: 24),
-                      const LedgerHeading('Financial tools'),
-                      SurfaceCard(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        child: Column(
-                          children: [
-                            if (!state.employmentType.isIntern) ...[
-                              ListTile(
-                                contentPadding: EdgeInsets.zero,
-                                title: const Text('Income tax (Form BE)'),
-                                subtitle: const Text(
-                                  'Reliefs, receipts and tax estimate',
-                                ),
-                                trailing: const Icon(Icons.chevron_right),
-                                onTap:
-                                    () => Navigator.of(context).push(
-                                      MaterialPageRoute(
-                                        builder:
-                                            (_) => const TaxOptimizerScreen(),
+                                      child: Text(
+                                        initial,
+                                        style: text.titleLarge?.copyWith(
+                                          color: colors.primary,
+                                        ),
                                       ),
                                     ),
-                              ),
-                              const Divider(),
-                            ],
-                            ListTile(
-                              contentPadding: EdgeInsets.zero,
-                              title: const Text('Money in'),
-                              subtitle: const Text(
-                                'Record a refund, payback or extra income',
-                              ),
-                              trailing: const Icon(Icons.add),
-                              onTap:
-                                  () => PendingTriageSheet.showManualInflow(
-                                    context,
-                                  ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            displayName,
+                                            style: text.titleLarge,
+                                          ),
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            '${state.employmentType.label} · Payday · ${profile.paydayDayOfMonth == 31 ? 'Last day' : profile.paydayDayOfMonth}',
+                                            style: text.bodySmall,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 12),
+                                Wrap(
+                                  alignment: WrapAlignment.spaceBetween,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  spacing: 8,
+                                  runSpacing: 6,
+                                  children: [
+                                    Text(
+                                      'Gross income · ${state.netSalary.grossSalary.formatted}',
+                                      style: text.bodySmall,
+                                    ),
+                                    TextButton.icon(
+                                      onPressed: () {
+                                        SoundFx.play(Sfx.tap);
+                                        SalaryEditSheet.show(context, profile);
+                                      },
+                                      icon: const Icon(
+                                        Icons.edit_outlined,
+                                        size: 18,
+                                      ),
+                                      label: const Text('Edit profile'),
+                                    ),
+                                  ],
+                                ),
+                              ],
                             ),
-                            const Divider(),
-                            HealthScoreCard(health: state.healthScore),
-                            const Divider(),
-                            const ExpansionTile(
-                              tilePadding: EdgeInsets.zero,
-                              shape: Border(),
-                              collapsedShape: Border(),
-                              title: Text('First salary checklist'),
-                              children: [ChecklistSection()],
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 24),
-                      const LedgerHeading('Backup'),
-                      if (saved != null)
-                        Text(
-                          'Last file saved · ${DateFormat('d MMM yyyy HH:mm').format(saved)}',
-                        ),
-                      const Text(
-                        'Anyone with the JSON file can read your records. Store it privately.',
-                      ),
-                      Text(
-                        'Save a copy of your local data before changing devices or uninstalling DanBudget.',
-                        style: text.bodySmall,
-                      ),
-                      const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          OutlinedButton.icon(
-                            onPressed: () => _exportDataAsJson(context, ref),
-                            icon: const Icon(Icons.download_outlined, size: 18),
-                            label: const Text('Export backup'),
-                          ),
-                          TextButton.icon(
-                            onPressed: () => _showRestoreDialog(context, ref),
-                            icon: const Icon(Icons.restore, size: 18),
-                            label: const Text('Restore backup'),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 24),
-                      Text('DanBudget ${version ?? ''}', style: text.bodySmall),
-                    ],
-                  ),
+                    ),
+                    const SizedBox(height: 24),
+                    FadeSlideIn(
+                      index: 1,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const LedgerHeading('Appearance and security'),
+                          SurfaceCard(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                for (final choice in AppThemeMode.values)
+                                  RadioListTile<AppThemeMode>(
+                                    value: choice,
+                                    groupValue: mode,
+                                    contentPadding: EdgeInsets.zero,
+                                    title: Text(choice.displayName),
+                                    secondary: AppIcons.badge(
+                                      icon:
+                                          choice.isDark
+                                              ? Icons.dark_mode_outlined
+                                              : Icons.light_mode_outlined,
+                                      color:
+                                          mode == choice
+                                              ? colors.primary
+                                              : colors.textSecondary,
+                                    ),
+                                    onChanged: (_) {
+                                      SoundFx.play(Sfx.select);
+                                      ref
+                                          .read(themeModeProvider.notifier)
+                                          .setTheme(choice);
+                                    },
+                                  ),
+                                const Divider(height: 16),
+                                SwitchListTile.adaptive(
+                                  contentPadding: EdgeInsets.zero,
+                                  secondary: AppIcons.badge(
+                                    icon:
+                                        feedback.soundOn
+                                            ? Icons.volume_up_rounded
+                                            : Icons.volume_off_rounded,
+                                    color:
+                                        feedback.soundOn
+                                            ? colors.primary
+                                            : colors.textSecondary,
+                                  ),
+                                  title: Text(
+                                    'Sound effects',
+                                    style: text.titleMedium,
+                                  ),
+                                  subtitle: Text(
+                                    'Subtle audio cues for taps and saves',
+                                    style: text.bodySmall,
+                                  ),
+                                  value: feedback.soundOn,
+                                  onChanged:
+                                      (v) => ref
+                                          .read(
+                                            feedbackSettingsProvider.notifier,
+                                          )
+                                          .setSoundOn(v),
+                                ),
+                                const Divider(height: 16),
+                                SwitchListTile.adaptive(
+                                  contentPadding: EdgeInsets.zero,
+                                  secondary: AppIcons.badge(
+                                    icon: Icons.vibration_rounded,
+                                    color:
+                                        feedback.hapticsOn
+                                            ? colors.primary
+                                            : colors.textSecondary,
+                                  ),
+                                  title: Text(
+                                    'Haptic feedback',
+                                    style: text.titleMedium,
+                                  ),
+                                  subtitle: Text(
+                                    'Tactile pulses on selections and actions',
+                                    style: text.bodySmall,
+                                  ),
+                                  value: feedback.hapticsOn,
+                                  onChanged:
+                                      (v) => ref
+                                          .read(
+                                            feedbackSettingsProvider.notifier,
+                                          )
+                                          .setHapticsOn(v),
+                                ),
+                                const Divider(height: 16),
+                                SwitchListTile.adaptive(
+                                  contentPadding: EdgeInsets.zero,
+                                  secondary: AppIcons.badge(
+                                    icon: Icons.fingerprint_rounded,
+                                    color:
+                                        profile.biometricLockEnabled
+                                            ? colors.primary
+                                            : colors.textSecondary,
+                                  ),
+                                  title: Text(
+                                    'Biometric lock',
+                                    style: text.titleMedium,
+                                  ),
+                                  subtitle: Text(
+                                    'Authenticate when opening DanBudget',
+                                    style: text.bodySmall,
+                                  ),
+                                  value: profile.biometricLockEnabled,
+                                  onChanged: (val) async {
+                                    if (val) {
+                                      try {
+                                        final auth = LocalAuthentication();
+                                        final canCheck =
+                                            await auth.canCheckBiometrics;
+                                        final isSupported =
+                                            await auth.isDeviceSupported();
+
+                                        if (!canCheck && !isSupported) {
+                                          SoundFx.play(Sfx.error);
+                                          if (context.mounted) {
+                                            ScaffoldMessenger.of(
+                                              context,
+                                            ).showSnackBar(
+                                              SnackBar(
+                                                content: Text(
+                                                  'Biometrics not enrolled or unavailable on this device.',
+                                                  style: TextStyle(
+                                                    color: colors.warning,
+                                                  ),
+                                                ),
+                                              ),
+                                            );
+                                          }
+                                          return;
+                                        }
+
+                                        final didAuth = await auth.authenticate(
+                                          localizedReason:
+                                              'Scan fingerprint or Face ID to confirm biometric lock',
+                                          options: const AuthenticationOptions(
+                                            stickyAuth: true,
+                                            biometricOnly: false,
+                                          ),
+                                        );
+                                        if (!didAuth) {
+                                          if (context.mounted) {
+                                            ScaffoldMessenger.of(
+                                              context,
+                                            ).showSnackBar(
+                                              const SnackBar(
+                                                content: Text(
+                                                  'Biometric confirmation cancelled.',
+                                                ),
+                                              ),
+                                            );
+                                          }
+                                          return;
+                                        }
+                                      } catch (_) {
+                                        SoundFx.play(Sfx.error);
+                                        if (context.mounted) {
+                                          ScaffoldMessenger.of(
+                                            context,
+                                          ).showSnackBar(
+                                            SnackBar(
+                                              content: Text(
+                                                'Couldn’t verify your identity. Check your screen lock settings.',
+                                                style: TextStyle(
+                                                  color: colors.danger,
+                                                ),
+                                              ),
+                                            ),
+                                          );
+                                        }
+                                        return;
+                                      }
+                                    }
+
+                                    if (!context.mounted) return;
+                                    SoundFx.play(Sfx.select);
+                                    await ref
+                                        .read(profileRepositoryProvider)
+                                        .updateProfile(
+                                          UserProfileTableCompanion(
+                                            biometricLockEnabled: drift.Value(
+                                              val,
+                                            ),
+                                          ),
+                                        );
+                                  },
+                                ),
+                                const Divider(height: 16),
+                                SwitchListTile.adaptive(
+                                  contentPadding: EdgeInsets.zero,
+                                  secondary: AppIcons.badge(
+                                    icon: Icons.insights_rounded,
+                                    color:
+                                        profile.aiAdviceEnabled
+                                            ? colors.accent
+                                            : colors.textSecondary,
+                                  ),
+                                  title: Text(
+                                    'Cashflow advice',
+                                    style: text.titleMedium,
+                                  ),
+                                  subtitle: Text(
+                                    'Show budget advice on the Plan tab',
+                                    style: text.bodySmall,
+                                  ),
+                                  value: profile.aiAdviceEnabled,
+                                  onChanged: (val) {
+                                    SoundFx.play(Sfx.select);
+                                    ref
+                                        .read(profileRepositoryProvider)
+                                        .updateProfile(
+                                          UserProfileTableCompanion(
+                                            aiAdviceEnabled: drift.Value(val),
+                                          ),
+                                        );
+                                  },
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 24),
+                    FadeSlideIn(
+                      index: 2,
+                      child: const Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          LedgerHeading('Auto-detect transactions'),
+                          NotificationSettings(),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 24),
+                    FadeSlideIn(
+                      index: 3,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const LedgerHeading('Financial tools'),
+                          SurfaceCard(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 4,
+                            ),
+                            child: Column(
+                              children: [
+                                if (!state.employmentType.isIntern) ...[
+                                  ListTile(
+                                    contentPadding: EdgeInsets.zero,
+                                    leading: AppIcons.badge(
+                                      icon: Icons.receipt_long_rounded,
+                                      color: colors.primary,
+                                    ),
+                                    title: const Text('Income tax (Form BE)'),
+                                    subtitle: const Text(
+                                      'Reliefs, receipts and tax estimate',
+                                    ),
+                                    trailing: const Icon(
+                                      Icons.chevron_right_rounded,
+                                    ),
+                                    onTap: () {
+                                      SoundFx.play(Sfx.tap);
+                                      Navigator.of(context).push(
+                                        MaterialPageRoute(
+                                          builder:
+                                              (_) => const TaxOptimizerScreen(),
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                  const Divider(),
+                                ],
+                                ListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  leading: AppIcons.badge(
+                                    icon: Icons.south_west_rounded,
+                                    color: colors.success,
+                                  ),
+                                  title: const Text('Money in'),
+                                  subtitle: const Text(
+                                    'Record a refund, payback or extra income',
+                                  ),
+                                  trailing: const Icon(Icons.add_rounded),
+                                  onTap: () {
+                                    SoundFx.play(Sfx.tap);
+                                    PendingTriageSheet.showManualInflow(
+                                      context,
+                                    );
+                                  },
+                                ),
+                                const Divider(),
+                                HealthScoreCard(health: state.healthScore),
+                                const Divider(),
+                                ExpansionTile(
+                                  tilePadding: EdgeInsets.zero,
+                                  shape: const Border(),
+                                  collapsedShape: const Border(),
+                                  leading: AppIcons.badge(
+                                    icon: Icons.checklist_rounded,
+                                    color: colors.accent,
+                                  ),
+                                  title: const Text('First salary checklist'),
+                                  children: const [
+                                    Padding(
+                                      padding: EdgeInsets.only(bottom: 12),
+                                      child: ChecklistSection(),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 24),
+                    FadeSlideIn(
+                      index: 4,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const LedgerHeading('Backup'),
+                          SurfaceCard(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                if (saved != null) ...[
+                                  Row(
+                                    children: [
+                                      Icon(
+                                        Icons.verified_outlined,
+                                        size: 16,
+                                        color: colors.success,
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: Text(
+                                          'Last file saved · ${DateFormat('d MMM yyyy HH:mm').format(saved)}',
+                                          style: text.titleMedium?.copyWith(
+                                            fontSize: 13.5,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 10),
+                                ],
+                                InlineNote(
+                                  icon: Icons.shield_outlined,
+                                  color: colors.warning,
+                                  text:
+                                      'Anyone with the JSON file can read your records. Store it privately.',
+                                ),
+                                const SizedBox(height: 10),
+                                Text(
+                                  'Save a copy of your local data before changing devices or uninstalling DanBudget.',
+                                  style: text.bodySmall,
+                                ),
+                                const SizedBox(height: 14),
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 8,
+                                  children: [
+                                    PressableScale(
+                                      child: OutlinedButton.icon(
+                                        onPressed: () {
+                                          SoundFx.play(Sfx.tap);
+                                          _exportDataAsJson(context, ref);
+                                        },
+                                        icon: const Icon(
+                                          Icons.download_outlined,
+                                          size: 18,
+                                        ),
+                                        label: const Text('Export backup'),
+                                      ),
+                                    ),
+                                    TextButton.icon(
+                                      onPressed: () {
+                                        SoundFx.play(Sfx.tap);
+                                        _showRestoreDialog(context, ref);
+                                      },
+                                      icon: const Icon(
+                                        Icons.restore_rounded,
+                                        size: 18,
+                                      ),
+                                      label: const Text('Restore backup'),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    FadeSlideIn(
+                      index: 5,
+                      child: Padding(
+                        padding: const EdgeInsets.only(left: 4),
+                        child: Text(
+                          'DanBudget ${version ?? ''}',
+                          style: text.bodySmall,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
                 );
               },
             ),
@@ -362,29 +615,18 @@ class MoreScreen extends ConsumerWidget {
             : jsonStr;
 
     if (!context.mounted) return;
+    final colors = AppColors.of(context);
+    final text = Theme.of(context).textTheme;
 
     showDialog(
       context: context,
       builder:
           (ctx) => AlertDialog(
-            backgroundColor: AppColors.surface,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-            ),
             title: Row(
               children: [
-                Icon(Icons.shield_outlined, color: AppColors.primary),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    'Export backup',
-                    style: TextStyle(
-                      color: AppColors.textPrimary,
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
+                Icon(Icons.shield_outlined, color: colors.primary),
+                const SizedBox(width: 10),
+                const Expanded(child: Text('Export backup')),
               ],
             ),
             content: SizedBox(
@@ -396,59 +638,29 @@ class MoreScreen extends ConsumerWidget {
                   children: [
                     Text(
                       'Backup ready: ${payload.accountCount} accounts, ${payload.expenseCount} expenses, ${payload.commitmentCount} commitments, and ${payload.dailyPlanCount} daily plans.',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: AppColors.textSecondary,
-                      ),
+                      style: text.bodySmall,
                     ),
                     const SizedBox(height: 10),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 8,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.warning.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(
-                          color: AppColors.warning.withValues(alpha: 0.3),
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.folder_outlined,
-                            size: 16,
-                            color: AppColors.warning,
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              'Save $fileName to Downloads/DanBudget or choose another folder.',
-                              style: TextStyle(
-                                fontSize: 11,
-                                color: AppColors.textSecondary,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
+                    InlineNote(
+                      icon: Icons.folder_outlined,
+                      color: colors.warning,
+                      text:
+                          'Save $fileName to Downloads/DanBudget or choose another folder.',
                     ),
                     const SizedBox(height: 10),
-                    Container(
-                      height: 120,
+                    GlassPanel(
+                      radius: 14,
                       padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: AppColors.surfaceHigh,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: SingleChildScrollView(
-                        child: Text(
-                          previewStr,
-                          style: TextStyle(
-                            fontFamily: 'monospace',
-                            fontSize: 10,
-                            color: AppColors.textPrimary,
+                      child: SizedBox(
+                        height: 120,
+                        child: SingleChildScrollView(
+                          child: Text(
+                            previewStr,
+                            style: TextStyle(
+                              fontFamily: 'monospace',
+                              fontSize: 10.5,
+                              color: colors.textPrimary,
+                            ),
                           ),
                         ),
                       ),
@@ -465,14 +677,12 @@ class MoreScreen extends ConsumerWidget {
                 children: [
                   TextButton(
                     onPressed: () => Navigator.of(ctx).pop(),
-                    child: Text(
-                      'Close',
-                      style: TextStyle(color: AppColors.textSecondary),
-                    ),
+                    child: const Text('Close'),
                   ),
                   TextButton.icon(
                     onPressed: () {
                       Clipboard.setData(ClipboardData(text: jsonStr));
+                      SoundFx.play(Sfx.success);
                       Navigator.of(ctx).pop();
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(
@@ -498,15 +708,8 @@ class MoreScreen extends ConsumerWidget {
                     },
                     icon: const Icon(Icons.folder_open_rounded, size: 15),
                     label: const Text('Save as…'),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: AppColors.textPrimary,
-                      side: BorderSide(color: AppColors.cardBorder),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                    ),
                   ),
-                  ElevatedButton.icon(
+                  FilledButton.icon(
                     onPressed: () async {
                       Navigator.of(ctx).pop();
                       await _saveBackupFile(
@@ -519,13 +722,6 @@ class MoreScreen extends ConsumerWidget {
                     },
                     icon: const Icon(Icons.save_alt_rounded, size: 16),
                     label: const Text('Save to Downloads'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.primary,
-                      foregroundColor: AppColors.onPrimary,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                    ),
                   ),
                 ],
               ),
@@ -568,6 +764,7 @@ class MoreScreen extends ConsumerWidget {
         );
         if (!context.mounted) return;
         ref.invalidate(_lastBackupProvider);
+        SoundFx.play(Sfx.success);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Backup saved to ${result.location ?? fileName}'),
@@ -575,6 +772,7 @@ class MoreScreen extends ConsumerWidget {
         );
       }
     } catch (e) {
+      SoundFx.play(Sfx.error);
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Failed to save backup file: $e')),
@@ -585,28 +783,18 @@ class MoreScreen extends ConsumerWidget {
 
   void _showRestoreDialog(BuildContext context, WidgetRef ref) {
     final controller = TextEditingController();
+    final colors = AppColors.of(context);
+    final text = Theme.of(context).textTheme;
+
     showDialog(
       context: context,
       builder:
           (ctx) => AlertDialog(
-            backgroundColor: AppColors.surface,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-            ),
             title: Row(
               children: [
-                Icon(Icons.restore_page_outlined, color: AppColors.primary),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    'Restore Backup',
-                    style: TextStyle(
-                      color: AppColors.textPrimary,
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
+                Icon(Icons.restore_page_outlined, color: colors.primary),
+                const SizedBox(width: 10),
+                const Expanded(child: Text('Restore Backup')),
               ],
             ),
             content: SizedBox(
@@ -618,13 +806,10 @@ class MoreScreen extends ConsumerWidget {
                   children: [
                     Text(
                       'Choose a saved .json backup file from Downloads/DanBudget (or any folder) to restore your data.',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: AppColors.textSecondary,
-                      ),
+                      style: text.bodySmall,
                     ),
                     const SizedBox(height: 12),
-                    ElevatedButton.icon(
+                    FilledButton.icon(
                       onPressed: () async {
                         try {
                           final picked = await BackupFileService.pickJsonFile();
@@ -652,6 +837,7 @@ class MoreScreen extends ConsumerWidget {
                             );
                           }
                         } catch (e) {
+                          SoundFx.play(Sfx.error);
                           if (context.mounted) {
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(
@@ -663,44 +849,24 @@ class MoreScreen extends ConsumerWidget {
                       },
                       icon: const Icon(Icons.upload_file_rounded, size: 18),
                       label: const Text('Choose .json File'),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primary,
-                        foregroundColor: AppColors.onPrimary,
-                        minimumSize: const Size(0, 44),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                      ),
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 14),
                     Text(
                       'Or paste JSON text below:',
-                      style: TextStyle(
-                        fontSize: 11,
+                      style: text.bodySmall?.copyWith(
                         fontWeight: FontWeight.w600,
-                        color: AppColors.textSecondary,
                       ),
                     ),
                     const SizedBox(height: 8),
                     TextField(
                       controller: controller,
                       maxLines: 5,
-                      style: TextStyle(
+                      style: const TextStyle(
                         fontFamily: 'monospace',
                         fontSize: 11,
-                        color: AppColors.textPrimary,
                       ),
-                      decoration: InputDecoration(
+                      decoration: const InputDecoration(
                         hintText: 'Paste JSON backup here...',
-                        hintStyle: TextStyle(
-                          color: AppColors.textSecondary.withValues(alpha: 0.5),
-                        ),
-                        filled: true,
-                        fillColor: AppColors.surfaceHigh,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(10),
-                          borderSide: BorderSide.none,
-                        ),
                       ),
                     ),
                     const SizedBox(height: 6),
@@ -710,14 +876,12 @@ class MoreScreen extends ConsumerWidget {
                         onPressed: () async {
                           final clip = await Clipboard.getData('text/plain');
                           if (clip?.text != null) {
+                            SoundFx.play(Sfx.select);
                             controller.text = clip!.text!;
                           }
                         },
                         icon: const Icon(Icons.paste_rounded, size: 16),
-                        label: const Text(
-                          'Paste from Clipboard',
-                          style: TextStyle(fontSize: 12),
-                        ),
+                        label: const Text('Paste from Clipboard'),
                       ),
                     ),
                   ],
@@ -727,27 +891,15 @@ class MoreScreen extends ConsumerWidget {
             actions: [
               TextButton(
                 onPressed: () => Navigator.of(ctx).pop(),
-                child: Text(
-                  'Cancel',
-                  style: TextStyle(color: AppColors.textSecondary),
-                ),
+                child: const Text('Cancel'),
               ),
               OutlinedButton(
                 onPressed: () async {
-                  final text = controller.text.trim();
-                  if (text.isEmpty) return;
+                  final raw = controller.text.trim();
+                  if (raw.isEmpty) return;
                   Navigator.of(ctx).pop();
-                  await _restoreDataFromJson(context, ref, text);
+                  await _restoreDataFromJson(context, ref, raw);
                 },
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: AppColors.primary,
-                  side: BorderSide(
-                    color: AppColors.primary.withValues(alpha: 0.5),
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                ),
                 child: const Text('Review backup'),
               ),
             ],
@@ -771,6 +923,7 @@ class MoreScreen extends ConsumerWidget {
         taxRepo: ref.read(taxRepositoryProvider),
       );
     } catch (_) {
+      SoundFx.play(Sfx.error);
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -821,6 +974,7 @@ class MoreScreen extends ConsumerWidget {
       final db = ref.read(databaseProvider);
       final taxRepo = ref.read(taxRepositoryProvider);
       await BackupService.restoreFromJson(db, jsonText, taxRepo: taxRepo);
+      SoundFx.play(Sfx.success);
 
       if (context.mounted) {
         final msg =
@@ -831,10 +985,11 @@ class MoreScreen extends ConsumerWidget {
           context,
         ).showSnackBar(SnackBar(content: Text(msg)));
       }
-    } catch (e) {
+    } catch (_) {
+      SoundFx.play(Sfx.error);
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
+          const SnackBar(
             content: Text(
               'Couldn’t restore the backup. Check that it is a valid DanBudget file.',
             ),

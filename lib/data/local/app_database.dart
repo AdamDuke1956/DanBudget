@@ -29,7 +29,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? e]) : super(e ?? _openConnection());
 
   @override
-  int get schemaVersion => 9;
+  int get schemaVersion => 10;
 
   static QueryExecutor _openConnection() {
     return driftDatabase(name: 'danbudget_db');
@@ -275,6 +275,9 @@ class AppDatabase extends _$AppDatabase {
         }
         if (from < 8) {
           await ensureAutomationTables();
+        }
+        if (from < 10) {
+          await m.addColumn(commitmentsTable, commitmentsTable.firstDueDate);
         }
       },
       beforeOpen: (details) async {
