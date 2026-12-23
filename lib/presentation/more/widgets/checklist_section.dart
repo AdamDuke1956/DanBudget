@@ -79,6 +79,7 @@ class ChecklistSection extends ConsumerWidget {
               backgroundColor: colors.glassFill,
               height: 6,
               borderRadius: 6,
+              showGlow: true,
             ),
             const SizedBox(height: 12),
             ...items.map(

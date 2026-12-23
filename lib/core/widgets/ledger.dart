@@ -57,6 +57,11 @@ class LedgerAmount extends StatelessWidget {
       alignment: Alignment.centerLeft,
       child: AnimatedMoneyCounter(
         sen: sen,
+        animateOnMount: primary,
+        duration:
+            primary
+                ? const Duration(milliseconds: 420)
+                : const Duration(milliseconds: 240),
         style: AppTypography.moneyAmount(
           fontSize: primary ? (wide ? 44 : 40) : 26,
           color: AppColors.of(context).textPrimary,

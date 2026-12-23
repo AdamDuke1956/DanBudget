@@ -390,66 +390,85 @@ class _AnimatedStepProgressBar extends StatelessWidget {
       child: LayoutBuilder(
         builder: (context, constraints) {
           final totalGap = gap * (totalSteps - 1);
-          final avail = (constraints.maxWidth - totalGap).clamp(
+          final avail = (constraints.maxWidth - totalGap - 0.5).clamp(
             0.0,
             double.infinity,
           );
-          final totalWeight = (totalSteps - 1) + activeWeight;
-          final unit = totalWeight > 0 ? avail / totalWeight : 0.0;
 
-          return Row(
-            children: List.generate(totalSteps, (i) {
-              final isActive = i == currentStep;
-              final isCompleted = i < currentStep;
-              final width = isActive ? unit * activeWeight : unit;
+          return TweenAnimationBuilder<double>(
+            tween: Tween<double>(end: currentStep.toDouble()),
+            duration: duration,
+            curve: Curves.easeOutCubic,
+            builder: (context, animatedStep, _) {
+              final weights = List<double>.generate(totalSteps, (i) {
+                final proximity = (1.0 - (animatedStep - i).abs()).clamp(
+                  0.0,
+                  1.0,
+                );
+                return 1.0 + (activeWeight - 1.0) * proximity;
+              });
+              final totalWeight = weights.fold<double>(0.0, (a, b) => a + b);
 
-              return Padding(
-                padding: EdgeInsets.only(right: i == totalSteps - 1 ? 0 : gap),
-                child: AnimatedContainer(
-                  duration: duration,
-                  curve: Curves.easeOutCubic,
-                  width: width,
-                  height: isActive ? 7 : 5.5,
-                  decoration: BoxDecoration(
-                    gradient:
-                        isActive
-                            ? LinearGradient(
-                              begin: Alignment.centerLeft,
-                              end: Alignment.centerRight,
-                              colors: [
-                                colors.primary,
-                                Color.alphaBlend(
-                                  colors.accent.withValues(alpha: 0.35),
-                                  colors.primary,
-                                ),
-                              ],
-                            )
-                            : null,
-                    color:
-                        isActive
-                            ? null
-                            : isCompleted
-                            ? colors.primary.withValues(alpha: 0.72)
-                            : colors.glassFill,
-                    borderRadius: BorderRadius.circular(999),
-                    border:
-                        isActive
-                            ? Border.all(
-                              color: colors.glassHighlight.withValues(
-                                alpha: colors.isDark ? 0.35 : 0.65,
-                              ),
-                              width: 0.75,
-                            )
-                            : isCompleted
-                            ? null
-                            : Border.all(
-                              color: colors.glassBorder,
-                              width: 0.8,
-                            ),
-                  ),
-                ),
+              return Row(
+                children: List.generate(totalSteps, (i) {
+                  final isActive = i == currentStep;
+                  final isCompleted = i < currentStep;
+                  final width =
+                      totalWeight > 0 ? avail * (weights[i] / totalWeight) : 0.0;
+
+                  return Padding(
+                    padding: EdgeInsets.only(
+                      right: i == totalSteps - 1 ? 0 : gap,
+                    ),
+                    child: SizedBox(
+                      width: width,
+                      child: AnimatedContainer(
+                        duration: duration,
+                        curve: Curves.easeOutCubic,
+                        height: isActive ? 7 : 5.5,
+                        decoration: BoxDecoration(
+                          gradient:
+                              isActive
+                                  ? LinearGradient(
+                                    begin: Alignment.centerLeft,
+                                    end: Alignment.centerRight,
+                                    colors: [
+                                      colors.primary,
+                                      Color.alphaBlend(
+                                        colors.accent.withValues(alpha: 0.35),
+                                        colors.primary,
+                                      ),
+                                    ],
+                                  )
+                                  : null,
+                          color:
+                              isActive
+                                  ? null
+                                  : isCompleted
+                                  ? colors.primary.withValues(alpha: 0.72)
+                                  : colors.glassFill,
+                          borderRadius: BorderRadius.circular(999),
+                          border:
+                              isActive
+                                  ? Border.all(
+                                    color: colors.glassHighlight.withValues(
+                                      alpha: colors.isDark ? 0.35 : 0.65,
+                                    ),
+                                    width: 0.75,
+                                  )
+                                  : isCompleted
+                                  ? null
+                                  : Border.all(
+                                    color: colors.glassBorder,
+                                    width: 0.8,
+                                  ),
+                        ),
+                      ),
+                    ),
+                  );
+                }),
               );
-            }),
+            },
           );
         },
       ),
