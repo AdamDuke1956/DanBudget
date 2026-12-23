@@ -526,15 +526,19 @@ class _CommitmentsScreenState extends ConsumerState<CommitmentsScreen> {
                         ),
                       ),
                     ),
-                    LedgerFilters(
-                      options: {
-                        'all': 'All',
-                        'necessities': 'Necessities (${bills.length})',
-                        'spaylater': 'SPayLater (${spay.length})',
-                        'loans': 'Loans (${loans.length})',
-                      },
-                      selected: _filterTab,
-                      onChanged: (value) => setState(() => _filterTab = value),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: LedgerFilters(
+                        options: {
+                          'all': 'All',
+                          'necessities': 'Necessities (${bills.length})',
+                          'spaylater': 'SPayLater (${spay.length})',
+                          'loans': 'Loans (${loans.length})',
+                        },
+                        selected: _filterTab,
+                        onChanged:
+                            (value) => setState(() => _filterTab = value),
+                      ),
                     ),
                     const SizedBox(height: 12),
                     if ((_filterTab == 'all' || _filterTab == 'necessities') &&
@@ -1086,20 +1090,7 @@ class _CommitmentsScreenState extends ConsumerState<CommitmentsScreen> {
     try {
       await ref
           .read(commitmentRepositoryProvider)
-          .updateCommitment(
-            id: item.id,
-            title: item.title,
-            type: 'bill',
-            totalAmountSen: 0,
-            monthlyPaymentSen: item.monthlyPaymentSen,
-            remainingAmountSen: 0,
-            interestRateAnnual: 0.0,
-            totalTenureMonths: 0,
-            remainingTenureMonths: 0,
-            dueDayOfMonth: item.dueDayOfMonth,
-            firstDueDate: item.firstDueDate,
-            isActive: true,
-          );
+          .convertToRecurringNecessity(item.id);
       SoundFx.play(Sfx.success);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

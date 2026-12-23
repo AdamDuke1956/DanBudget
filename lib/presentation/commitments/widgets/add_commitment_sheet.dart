@@ -12,6 +12,7 @@ import '../../../core/widgets/save_button.dart';
 import '../../../data/local/app_database.dart';
 import '../../../data/models/cycle_budget.dart';
 import '../../../data/providers/database_providers.dart';
+import '../../../domain/engine/commitment_classifier.dart';
 import '../../../domain/engine/pay_cycle.dart';
 import 'add_spaylater_sheet.dart';
 
@@ -77,50 +78,9 @@ class _AddCommitmentSheetState extends ConsumerState<AddCommitmentSheet> {
     ('personal_loan', 'Personal'),
   ];
 
-  static const _necessityKeywords = [
-    'my50',
-    'rapidkl',
-    'mrt',
-    'lrt',
-    'transit',
-    'internet',
-    'wifi',
-    'wi-fi',
-    'unifi',
-    'broadband',
-    'mobile plan',
-    'telco',
-    'rent',
-    'sewa',
-    'tnb',
-    'utilities',
-    'electric',
-    'water',
-    'netflix',
-    'spotify',
-    'icloud',
-    'monthly pass',
-  ];
-
-  static const _loanKeywords = [
-    'loan',
-    'pinjaman',
-    'ptptn',
-    'mara',
-    'spaylater',
-    'sloan',
-    'credit card',
-    'instalment',
-    'financing',
-  ];
-
   bool _matchesNecessitySuggestion(String rawTitle, String selectedType) {
     if (widget.isEditing || selectedType != 'other') return false;
-    final lower = rawTitle.trim().toLowerCase();
-    if (lower.isEmpty) return false;
-    if (!_necessityKeywords.any(lower.contains)) return false;
-    if (_loanKeywords.any(lower.contains)) return false;
-    return true;
+    return CommitmentClassifier.isLikelyRecurringNecessity(rawTitle);
   }
 
   void _onTitleChanged() {
