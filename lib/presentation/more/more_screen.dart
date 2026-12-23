@@ -156,7 +156,7 @@ class MoreScreen extends ConsumerWidget {
                                   runSpacing: 6,
                                   children: [
                                     Text(
-                                      'Gross income · ${state.netSalary.grossSalary.formatted}',
+                                      'Gross · ${state.netSalary.grossSalary.formatted}',
                                       style: text.bodySmall,
                                     ),
                                     TextButton.icon(
@@ -230,7 +230,7 @@ class MoreScreen extends ConsumerWidget {
                                     style: text.titleMedium,
                                   ),
                                   subtitle: Text(
-                                    'Subtle audio cues for taps and saves',
+                                    'Tap & save audio cues',
                                     style: text.bodySmall,
                                   ),
                                   value: feedback.soundOn,
@@ -256,7 +256,7 @@ class MoreScreen extends ConsumerWidget {
                                     style: text.titleMedium,
                                   ),
                                   subtitle: Text(
-                                    'Tactile pulses on selections and actions',
+                                    'Subtle touch vibrations',
                                     style: text.bodySmall,
                                   ),
                                   value: feedback.hapticsOn,
@@ -282,7 +282,7 @@ class MoreScreen extends ConsumerWidget {
                                     style: text.titleMedium,
                                   ),
                                   subtitle: Text(
-                                    'Authenticate when opening DanBudget',
+                                    'Require biometrics on launch',
                                     style: text.bodySmall,
                                   ),
                                   value: profile.biometricLockEnabled,
@@ -384,7 +384,7 @@ class MoreScreen extends ConsumerWidget {
                                     style: text.titleMedium,
                                   ),
                                   subtitle: Text(
-                                    'Show budget advice on the Plan tab',
+                                    'Budget tips on Plan tab',
                                     style: text.bodySmall,
                                   ),
                                   value: profile.aiAdviceEnabled,
@@ -439,7 +439,7 @@ class MoreScreen extends ConsumerWidget {
                                     ),
                                     title: const Text('Income tax (Form BE)'),
                                     subtitle: const Text(
-                                      'Reliefs, receipts and tax estimate',
+                                      'Reliefs, receipts & estimate',
                                     ),
                                     trailing: const Icon(
                                       Icons.chevron_right_rounded,
@@ -464,7 +464,7 @@ class MoreScreen extends ConsumerWidget {
                                   ),
                                   title: const Text('Money in'),
                                   subtitle: const Text(
-                                    'Record a refund, payback or extra income',
+                                    'Log refunds or extra income',
                                   ),
                                   trailing: const Icon(Icons.add_rounded),
                                   onTap: () {
@@ -535,12 +535,7 @@ class MoreScreen extends ConsumerWidget {
                                   icon: Icons.shield_outlined,
                                   color: colors.warning,
                                   text:
-                                      'Anyone with the JSON file can read your records. Store it privately.',
-                                ),
-                                const SizedBox(height: 10),
-                                Text(
-                                  'Save a copy of your local data before changing devices or uninstalling DanBudget.',
-                                  style: text.bodySmall,
+                                      'Back up locally before switching devices. Store the JSON file privately.',
                                 ),
                                 const SizedBox(height: 14),
                                 Wrap(
@@ -781,129 +776,17 @@ class MoreScreen extends ConsumerWidget {
     }
   }
 
-  void _showRestoreDialog(BuildContext context, WidgetRef ref) {
-    final controller = TextEditingController();
-    final colors = AppColors.of(context);
-    final text = Theme.of(context).textTheme;
-
-    showDialog(
+  Future<void> _showRestoreDialog(BuildContext context, WidgetRef ref) async {
+    final result = await showDialog<({String json, String? sourceLabel})>(
       context: context,
-      builder:
-          (ctx) => AlertDialog(
-            title: Row(
-              children: [
-                Icon(Icons.restore_page_outlined, color: colors.primary),
-                const SizedBox(width: 10),
-                const Expanded(child: Text('Restore Backup')),
-              ],
-            ),
-            content: SizedBox(
-              width: double.maxFinite,
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      'Choose a saved .json backup file from Downloads/DanBudget (or any folder) to restore your data.',
-                      style: text.bodySmall,
-                    ),
-                    const SizedBox(height: 12),
-                    FilledButton.icon(
-                      onPressed: () async {
-                        try {
-                          final picked = await BackupFileService.pickJsonFile();
-                          if (picked.cancelled || !picked.picked) return;
-                          final content = picked.content?.trim() ?? '';
-                          if (content.isEmpty) {
-                            if (context.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text(
-                                    'Selected backup file is empty.',
-                                  ),
-                                ),
-                              );
-                            }
-                            return;
-                          }
-                          if (ctx.mounted) Navigator.of(ctx).pop();
-                          if (context.mounted) {
-                            await _restoreDataFromJson(
-                              context,
-                              ref,
-                              content,
-                              sourceLabel: picked.fileName,
-                            );
-                          }
-                        } catch (e) {
-                          SoundFx.play(Sfx.error);
-                          if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text('Could not open backup file: $e'),
-                              ),
-                            );
-                          }
-                        }
-                      },
-                      icon: const Icon(Icons.upload_file_rounded, size: 18),
-                      label: const Text('Choose .json File'),
-                    ),
-                    const SizedBox(height: 14),
-                    Text(
-                      'Or paste JSON text below:',
-                      style: text.bodySmall?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    TextField(
-                      controller: controller,
-                      maxLines: 5,
-                      style: const TextStyle(
-                        fontFamily: 'monospace',
-                        fontSize: 11,
-                      ),
-                      decoration: const InputDecoration(
-                        hintText: 'Paste JSON backup here...',
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: TextButton.icon(
-                        onPressed: () async {
-                          final clip = await Clipboard.getData('text/plain');
-                          if (clip?.text != null) {
-                            SoundFx.play(Sfx.select);
-                            controller.text = clip!.text!;
-                          }
-                        },
-                        icon: const Icon(Icons.paste_rounded, size: 16),
-                        label: const Text('Paste from Clipboard'),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(ctx).pop(),
-                child: const Text('Cancel'),
-              ),
-              OutlinedButton(
-                onPressed: () async {
-                  final raw = controller.text.trim();
-                  if (raw.isEmpty) return;
-                  Navigator.of(ctx).pop();
-                  await _restoreDataFromJson(context, ref, raw);
-                },
-                child: const Text('Review backup'),
-              ),
-            ],
-          ),
+      builder: (_) => const _RestoreBackupDialog(),
+    );
+    if (!context.mounted || result == null) return;
+    await _restoreDataFromJson(
+      context,
+      ref,
+      result.json,
+      sourceLabel: result.sourceLabel,
     );
   }
 
@@ -997,5 +880,132 @@ class MoreScreen extends ConsumerWidget {
         );
       }
     }
+  }
+}
+
+class _RestoreBackupDialog extends StatefulWidget {
+  const _RestoreBackupDialog();
+
+  @override
+  State<_RestoreBackupDialog> createState() => _RestoreBackupDialogState();
+}
+
+class _RestoreBackupDialogState extends State<_RestoreBackupDialog> {
+  final TextEditingController _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    final text = Theme.of(context).textTheme;
+
+    return AlertDialog(
+      title: Row(
+        children: [
+          Icon(Icons.restore_page_outlined, color: colors.primary),
+          const SizedBox(width: 10),
+          const Expanded(child: Text('Restore Backup')),
+        ],
+      ),
+      content: SizedBox(
+        width: double.maxFinite,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Pick a saved .json backup file or paste JSON below.',
+                style: text.bodySmall,
+              ),
+              const SizedBox(height: 12),
+              FilledButton.icon(
+                onPressed: () async {
+                  try {
+                    final picked = await BackupFileService.pickJsonFile();
+                    if (picked.cancelled || !picked.picked) return;
+                    final content = picked.content?.trim() ?? '';
+                    if (content.isEmpty) {
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Selected backup file is empty.'),
+                          ),
+                        );
+                      }
+                      return;
+                    }
+                    if (context.mounted) {
+                      Navigator.of(
+                        context,
+                      ).pop((json: content, sourceLabel: picked.fileName));
+                    }
+                  } catch (e) {
+                    SoundFx.play(Sfx.error);
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text('Could not open backup file: $e'),
+                        ),
+                      );
+                    }
+                  }
+                },
+                icon: const Icon(Icons.upload_file_rounded, size: 18),
+                label: const Text('Choose .json File'),
+              ),
+              const SizedBox(height: 14),
+              Text(
+                'Or paste JSON:',
+                style: text.bodySmall?.copyWith(fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _controller,
+                maxLines: 5,
+                style: const TextStyle(fontFamily: 'monospace', fontSize: 11),
+                decoration: const InputDecoration(
+                  hintText: 'Paste JSON backup here...',
+                ),
+              ),
+              const SizedBox(height: 6),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: () async {
+                    final clip = await Clipboard.getData('text/plain');
+                    if (clip?.text != null && mounted) {
+                      SoundFx.play(Sfx.select);
+                      _controller.text = clip!.text!;
+                    }
+                  },
+                  icon: const Icon(Icons.paste_rounded, size: 16),
+                  label: const Text('Paste from Clipboard'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        OutlinedButton(
+          onPressed: () {
+            final raw = _controller.text.trim();
+            if (raw.isEmpty) return;
+            Navigator.of(context).pop((json: raw, sourceLabel: null));
+          },
+          child: const Text('Review backup'),
+        ),
+      ],
+    );
   }
 }

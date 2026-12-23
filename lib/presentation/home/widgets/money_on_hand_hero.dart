@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/feedback/sound_fx.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_typography.dart';
 import '../../../core/utils/app_icons.dart';
 import '../../../core/utils/money.dart';
 import '../../../core/utils/text_clean.dart';
@@ -37,7 +38,7 @@ class MoneyOnHandHero extends StatelessWidget {
             scrollable: true,
             title: const Text('Money on hand'),
             content: const Text(
-              'This total includes accounts marked as available cash. Update balance to match a balance to your bank or wallet. A transfer moves money between accounts without recording an expense.',
+              'Total across available cash accounts. Update balances to match your bank or wallet; transfers move funds without logging an expense.',
             ),
             actions: [
               TextButton(
@@ -123,11 +124,14 @@ class MoneyOnHandHero extends StatelessWidget {
           ),
           const SizedBox(height: 10),
           for (final account in liquid) ...[
-            LedgerRow(
-              cleanLabel(account.name).isNotEmpty
-                  ? cleanLabel(account.name)
-                  : account.name,
-              hidden ? 'Hidden' : Money(account.balanceSen).formatted,
+            _AccountBalanceRow(
+              name:
+                  cleanLabel(account.name).isNotEmpty
+                      ? cleanLabel(account.name)
+                      : account.name,
+              amountText: Money(account.balanceSen).formatted,
+              hidden: hidden,
+              reduceMotion: reduceMotion,
               icon: AppIcons.badge(
                 icon: AppIcons.getAccountIcon(account.type),
                 color:
@@ -184,6 +188,96 @@ class MoneyOnHandHero extends StatelessWidget {
             ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+class _AccountBalanceRow extends StatelessWidget {
+  const _AccountBalanceRow({
+    required this.name,
+    required this.amountText,
+    required this.hidden,
+    required this.reduceMotion,
+    required this.icon,
+    required this.onTap,
+  });
+
+  final String name;
+  final String amountText;
+  final bool hidden;
+  final bool reduceMotion;
+  final Widget icon;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final colors = AppColors.of(context);
+    final duration =
+        reduceMotion ? Duration.zero : const Duration(milliseconds: 180);
+
+    return Material(
+      type: MaterialType.transparency,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Row(
+              children: [
+                icon,
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    name,
+                    style: text.titleMedium,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                AnimatedSwitcher(
+                  duration: duration,
+                  switchInCurve: Curves.easeOutCubic,
+                  switchOutCurve: Curves.easeIn,
+                  transitionBuilder: (child, animation) {
+                    if (reduceMotion) return child;
+                    return FadeTransition(
+                      opacity: animation,
+                      child: SlideTransition(
+                        position: Tween<Offset>(
+                          begin: const Offset(0, 0.14),
+                          end: Offset.zero,
+                        ).animate(animation),
+                        child: child,
+                      ),
+                    );
+                  },
+                  child:
+                      hidden
+                          ? Text(
+                            '••••',
+                            key: const ValueKey('hidden'),
+                            semanticsLabel: 'Balance hidden',
+                            style: AppTypography.moneyAmount(
+                              fontSize: 15,
+                              color: colors.textSecondary,
+                            ),
+                            textAlign: TextAlign.end,
+                          )
+                          : Text(
+                            amountText,
+                            key: ValueKey(amountText),
+                            style: AppTypography.moneyAmount(fontSize: 15),
+                            textAlign: TextAlign.end,
+                          ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

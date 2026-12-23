@@ -20,6 +20,7 @@ import '../../../data/providers/database_providers.dart';
 import '../../../data/repositories/pending_transaction_repository.dart';
 import '../../../domain/engine/commitment_forecast.dart';
 import '../../commitments/widgets/upcoming_commitments_sheet.dart';
+import '../../home/widgets/daily_spending_calendar_sheet.dart';
 import 'add_expense_sheet.dart';
 
 /// Interactive month calendar that lets the user tap any date to inspect
@@ -30,11 +31,13 @@ class SpendingCalendarView extends ConsumerStatefulWidget {
     this.initialDate,
     this.categoryFilterId,
     this.showUpcomingShortcut = true,
+    this.onPlanDay,
   });
 
   final DateTime? initialDate;
   final String? categoryFilterId;
   final bool showUpcomingShortcut;
+  final void Function(DateTime date)? onPlanDay;
 
   @override
   ConsumerState<SpendingCalendarView> createState() =>
@@ -44,6 +47,7 @@ class SpendingCalendarView extends ConsumerStatefulWidget {
 class _SpendingCalendarViewState extends ConsumerState<SpendingCalendarView> {
   late DateTime _focusedMonth;
   late DateTime _selectedDate;
+  int _monthDirection = 0;
 
   static const _weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
@@ -69,6 +73,7 @@ class _SpendingCalendarViewState extends ConsumerState<SpendingCalendarView> {
     );
     final today = _today;
     setState(() {
+      _monthDirection = deltaMonths.sign;
       _focusedMonth = nextMonth;
       if (nextMonth.year == today.year && nextMonth.month == today.month) {
         _selectedDate = today;
@@ -81,10 +86,27 @@ class _SpendingCalendarViewState extends ConsumerState<SpendingCalendarView> {
   void _jumpToToday() {
     SoundFx.play(Sfx.select);
     final today = _today;
+    final todayMonth = DateTime(today.year, today.month, 1);
     setState(() {
-      _focusedMonth = DateTime(today.year, today.month, 1);
+      _monthDirection =
+          todayMonth.isAfter(_focusedMonth)
+              ? 1
+              : todayMonth.isBefore(_focusedMonth)
+              ? -1
+              : 0;
+      _focusedMonth = todayMonth;
       _selectedDate = today;
     });
+  }
+
+  void _openPlanDay(BuildContext context, DateTime date) {
+    SoundFx.play(Sfx.select);
+    if (widget.onPlanDay != null) {
+      widget.onPlanDay!(date);
+    } else {
+      // TODO(v1.9.6): wire to DailySpendingCalendarSheet.showEditDaySheet on merge
+      DailySpendingCalendarSheet.show(context, initialTab: 1);
+    }
   }
 
   void _selectDate(DateTime date) {
@@ -280,210 +302,298 @@ class _SpendingCalendarViewState extends ConsumerState<SpendingCalendarView> {
           0,
           (sum, i) => sum + i.amountSen,
         );
+        final reduceMotion = MediaQuery.disableAnimationsOf(context);
+        final monthAnimDuration =
+            reduceMotion ? Duration.zero : const Duration(milliseconds: 220);
+        final dayAnimDuration =
+            reduceMotion ? Duration.zero : const Duration(milliseconds: 180);
+        final monthKey = ValueKey(
+          'month_${_focusedMonth.year}_${_focusedMonth.month}',
+        );
+        final dayKey = ValueKey(
+          'day_${_selectedDate.year}_${_selectedDate.month}_${_selectedDate.day}',
+        );
+
+        Widget monthSlideTransition(Widget child, Animation<double> animation) {
+          if (reduceMotion || _monthDirection == 0) {
+            return FadeTransition(opacity: animation, child: child);
+          }
+          final incoming = child.key == monthKey;
+          final dx =
+              incoming ? _monthDirection * 0.14 : -_monthDirection * 0.14;
+          return FadeTransition(
+            opacity: animation,
+            child: SlideTransition(
+              position: Tween<Offset>(
+                begin: Offset(dx, 0),
+                end: Offset.zero,
+              ).animate(animation),
+              child: child,
+            ),
+          );
+        }
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            GlassPanel(
-              radius: 22,
-              padding: const EdgeInsets.fromLTRB(12, 12, 12, 14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      _navButton(
-                        context,
-                        icon: Icons.chevron_left_rounded,
-                        tooltip: 'Previous month',
-                        onTap: () => _changeMonth(-1),
-                      ),
-                      Expanded(
-                        child: Column(
-                          children: [
-                            Text(
-                              DateFormat('MMMM yyyy').format(_focusedMonth),
-                              textAlign: TextAlign.center,
-                              style: text.titleMedium?.copyWith(
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            if (showTodayButton) ...[
-                              const SizedBox(height: 2),
-                              InkWell(
-                                borderRadius: BorderRadius.circular(10),
-                                onTap: _jumpToToday,
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 2,
-                                  ),
-                                  child: Text(
-                                    'Jump to today',
-                                    style: TextStyle(
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w700,
-                                      color: colors.primary,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                      _navButton(
-                        context,
-                        icon: Icons.chevron_right_rounded,
-                        tooltip: 'Next month',
-                        onTap: () => _changeMonth(1),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _monthMetric(
+            GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onHorizontalDragEnd: (details) {
+                final v = details.primaryVelocity ?? 0;
+                if (v < -250) {
+                  _changeMonth(1);
+                } else if (v > 250) {
+                  _changeMonth(-1);
+                }
+              },
+              child: GlassPanel(
+                radius: 22,
+                padding: const EdgeInsets.fromLTRB(12, 12, 12, 14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        _navButton(
                           context,
-                          label: 'Spent',
-                          value: Money(monthSpentSen).formatted,
-                          tone: colors.primary,
+                          icon: Icons.chevron_left_rounded,
+                          tooltip: 'Previous month',
+                          onTap: () => _changeMonth(-1),
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: _monthMetric(
-                          context,
-                          label: 'Due',
-                          value: Money(monthCommitmentDueSen).formatted,
-                          tone: colors.accent,
-                          onTap:
-                              widget.showUpcomingShortcut
-                                  ? () => UpcomingCommitmentsSheet.show(
-                                    context,
-                                    referenceDate: widget.initialDate,
-                                  )
-                                  : null,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: _monthMetric(
-                          context,
-                          label: 'Money in',
-                          value: Money(monthInflowSen).formatted,
-                          tone: colors.success,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  Row(
-                    children: [
-                      for (final day in _weekdays)
                         Expanded(
-                          child: Padding(
-                            padding: const EdgeInsets.only(bottom: 6),
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Text(
-                                day,
-                                textAlign: TextAlign.center,
-                                style: text.bodySmall?.copyWith(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w700,
-                                  color: colors.textSecondary,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                  _buildMonthGrid(
-                    context,
-                    daysInMonth: daysInMonth,
-                    today: today,
-                    spentByDaySen: spentByDaySen,
-                    unpaidCommitmentByDaySen: unpaidCommitmentByDaySen,
-                    commitmentsByDay: commitmentsByDay,
-                    inflowsByDay: inflowsByDay,
-                    transfersByDay: transfersByDay,
-                  ),
-                  const SizedBox(height: 10),
-                  Wrap(
-                    alignment: WrapAlignment.spaceBetween,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: 10,
-                    runSpacing: 6,
-                    children: [
-                      Wrap(
-                        spacing: 10,
-                        runSpacing: 4,
-                        children: [
-                          _legendDot(context, colors.primary, 'Spend'),
-                          _legendDot(context, colors.accent, 'Due'),
-                          _legendDot(context, colors.success, 'In'),
-                          _legendDot(context, colors.wants, 'Transfer'),
-                        ],
-                      ),
-                      if (widget.showUpcomingShortcut)
-                        InkWell(
-                          borderRadius: BorderRadius.circular(10),
-                          onTap: () {
-                            SoundFx.play(Sfx.select);
-                            UpcomingCommitmentsSheet.show(
-                              context,
-                              referenceDate: widget.initialDate,
-                            );
-                          },
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 3,
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Flexible(
-                                  child: Text(
-                                    'Upcoming months',
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w700,
-                                      color: colors.primary,
-                                    ),
+                          child: Column(
+                            children: [
+                              AnimatedSwitcher(
+                                duration: monthAnimDuration,
+                                switchInCurve: Curves.easeOutCubic,
+                                switchOutCurve: Curves.easeIn,
+                                transitionBuilder: monthSlideTransition,
+                                child: Text(
+                                  DateFormat('MMMM yyyy').format(_focusedMonth),
+                                  key: monthKey,
+                                  textAlign: TextAlign.center,
+                                  style: text.titleMedium?.copyWith(
+                                    fontWeight: FontWeight.w700,
                                   ),
                                 ),
-                                Icon(
-                                  Icons.chevron_right_rounded,
-                                  size: 16,
-                                  color: colors.primary,
+                              ),
+                              if (showTodayButton) ...[
+                                const SizedBox(height: 2),
+                                InkWell(
+                                  borderRadius: BorderRadius.circular(10),
+                                  onTap: _jumpToToday,
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 2,
+                                    ),
+                                    child: Text(
+                                      'Today',
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: colors.primary,
+                                      ),
+                                    ),
+                                  ),
                                 ),
                               ],
-                            ),
+                            ],
                           ),
                         ),
-                    ],
-                  ),
-                ],
+                        _navButton(
+                          context,
+                          icon: Icons.chevron_right_rounded,
+                          tooltip: 'Next month',
+                          onTap: () => _changeMonth(1),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _monthMetric(
+                            context,
+                            label: 'Spent',
+                            value: Money(monthSpentSen).formatted,
+                            tone: colors.primary,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: _monthMetric(
+                            context,
+                            label: 'Due',
+                            value: Money(monthCommitmentDueSen).formatted,
+                            tone: colors.accent,
+                            onTap:
+                                widget.showUpcomingShortcut
+                                    ? () => UpcomingCommitmentsSheet.show(
+                                      context,
+                                      referenceDate: widget.initialDate,
+                                    )
+                                    : null,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: _monthMetric(
+                            context,
+                            label: 'Money in',
+                            value: Money(monthInflowSen).formatted,
+                            tone: colors.success,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    Row(
+                      children: [
+                        for (final day in _weekdays)
+                          Expanded(
+                            child: Padding(
+                              padding: const EdgeInsets.only(bottom: 6),
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  day,
+                                  textAlign: TextAlign.center,
+                                  style: text.bodySmall?.copyWith(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    color: colors.textSecondary,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                    ClipRect(
+                      child: AnimatedSwitcher(
+                        duration: monthAnimDuration,
+                        switchInCurve: Curves.easeOutCubic,
+                        switchOutCurve: Curves.easeIn,
+                        transitionBuilder: monthSlideTransition,
+                        child: KeyedSubtree(
+                          key: monthKey,
+                          child: _buildMonthGrid(
+                            context,
+                            daysInMonth: daysInMonth,
+                            today: today,
+                            spentByDaySen: spentByDaySen,
+                            unpaidCommitmentByDaySen: unpaidCommitmentByDaySen,
+                            commitmentsByDay: commitmentsByDay,
+                            inflowsByDay: inflowsByDay,
+                            transfersByDay: transfersByDay,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 10,
+                      runSpacing: 6,
+                      children: [
+                        Wrap(
+                          spacing: 10,
+                          runSpacing: 4,
+                          children: [
+                            _legendDot(context, colors.primary, 'Spend'),
+                            _legendDot(context, colors.accent, 'Due'),
+                            _legendDot(context, colors.success, 'In'),
+                            _legendDot(context, colors.wants, 'Transfer'),
+                          ],
+                        ),
+                        if (widget.showUpcomingShortcut)
+                          InkWell(
+                            borderRadius: BorderRadius.circular(10),
+                            onTap: () {
+                              SoundFx.play(Sfx.select);
+                              UpcomingCommitmentsSheet.show(
+                                context,
+                                referenceDate: widget.initialDate,
+                              );
+                            },
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 3,
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      'Upcoming',
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                        color: colors.primary,
+                                      ),
+                                    ),
+                                  ),
+                                  Icon(
+                                    Icons.chevron_right_rounded,
+                                    size: 16,
+                                    color: colors.primary,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ),
             const SizedBox(height: 14),
-            _buildSelectedDayCard(
-              context,
-              today: today,
-              selectedExpenses: selectedExpenses,
-              selectedCommitments: selectedCommitments,
-              selectedTransfers: selectedTransfers,
-              selectedInflows: selectedInflows,
-              selectedPlan: selectedPlan,
-              selectedSpentSen: selectedSpentSen,
-              selectedDueSen: selectedDueSen,
-              selectedInflowSen: selectedInflowSen,
-              accountNames: accountNames,
+            AnimatedSwitcher(
+              duration: dayAnimDuration,
+              switchInCurve: Curves.easeOutCubic,
+              switchOutCurve: Curves.easeIn,
+              layoutBuilder:
+                  (currentChild, previousChildren) => Stack(
+                    alignment: Alignment.topCenter,
+                    children: [
+                      ...previousChildren,
+                      if (currentChild != null) currentChild,
+                    ],
+                  ),
+              transitionBuilder: (child, animation) {
+                if (reduceMotion) return child;
+                return FadeTransition(
+                  opacity: animation,
+                  child: SlideTransition(
+                    position: Tween<Offset>(
+                      begin: const Offset(0, 0.03),
+                      end: Offset.zero,
+                    ).animate(animation),
+                    child: child,
+                  ),
+                );
+              },
+              child: KeyedSubtree(
+                key: dayKey,
+                child: _buildSelectedDayCard(
+                  context,
+                  today: today,
+                  selectedExpenses: selectedExpenses,
+                  selectedCommitments: selectedCommitments,
+                  selectedTransfers: selectedTransfers,
+                  selectedInflows: selectedInflows,
+                  selectedPlan: selectedPlan,
+                  selectedSpentSen: selectedSpentSen,
+                  selectedDueSen: selectedDueSen,
+                  selectedInflowSen: selectedInflowSen,
+                  accountNames: accountNames,
+                ),
+              ),
             ),
           ],
         );
@@ -808,6 +918,7 @@ class _SpendingCalendarViewState extends ConsumerState<SpendingCalendarView> {
     final colors = AppColors.of(context);
     final text = Theme.of(context).textTheme;
     final isToday = _selectedDate == today;
+    final isFuture = _selectedDate.isAfter(today);
     final hasAnyActivity =
         selectedExpenses.isNotEmpty ||
         selectedCommitments.isNotEmpty ||
@@ -858,18 +969,28 @@ class _SpendingCalendarViewState extends ConsumerState<SpendingCalendarView> {
                     ),
                 ],
               ),
-              TextButton.icon(
-                onPressed:
-                    () => AddExpenseSheet.show(
-                      context,
-                      initialDate: _selectedDate,
-                    ),
-                icon: const Icon(Icons.add_rounded, size: 17),
-                label: const Text('Log'),
-                style: TextButton.styleFrom(
-                  visualDensity: VisualDensity.compact,
+              if (isFuture)
+                TextButton.icon(
+                  onPressed: () => _openPlanDay(context, _selectedDate),
+                  icon: const Icon(Icons.edit_calendar_rounded, size: 16),
+                  label: const Text('Plan day'),
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                  ),
+                )
+              else
+                TextButton.icon(
+                  onPressed:
+                      () => AddExpenseSheet.show(
+                        context,
+                        initialDate: _selectedDate,
+                      ),
+                  icon: const Icon(Icons.add_rounded, size: 17),
+                  label: const Text('Log'),
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                  ),
                 ),
-              ),
             ],
           ),
           if (selectedSpentSen > 0 ||
@@ -922,19 +1043,23 @@ class _SpendingCalendarViewState extends ConsumerState<SpendingCalendarView> {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'No spending or commitments on ${DateFormat('d MMM').format(_selectedDate)}',
+                    'No activity on ${DateFormat('d MMM').format(_selectedDate)}',
                     style: text.bodySmall,
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 6),
                   TextButton(
                     onPressed:
-                        () => AddExpenseSheet.show(
-                          context,
-                          initialDate: _selectedDate,
-                        ),
+                        isFuture
+                            ? () => _openPlanDay(context, _selectedDate)
+                            : () => AddExpenseSheet.show(
+                              context,
+                              initialDate: _selectedDate,
+                            ),
                     child: Text(
-                      'Log expense for ${DateFormat('d MMM').format(_selectedDate)}',
+                      isFuture
+                          ? 'Plan ${DateFormat('d MMM').format(_selectedDate)}'
+                          : 'Log expense for ${DateFormat('d MMM').format(_selectedDate)}',
                     ),
                   ),
                 ],

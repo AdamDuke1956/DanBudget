@@ -28,7 +28,7 @@ class NameStep extends StatelessWidget {
         const OnboardingStepHeader(
           icon: Icons.person_rounded,
           title: 'What should we call you?',
-          subtitle: 'Use a name or nickname for your profile.',
+          subtitle: 'A name or nickname for your profile.',
         ),
         const SizedBox(height: 24),
         GlassPanel(
@@ -58,8 +58,7 @@ class NameStep extends StatelessWidget {
         const SizedBox(height: 16),
         const OnboardingInfoPill(
           icon: Icons.lock_rounded,
-          text:
-              'DanBudget stores your profile and financial records on this device.',
+          text: 'All records stay privately on this device.',
         ),
       ],
     );

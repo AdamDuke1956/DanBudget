@@ -222,6 +222,66 @@ class _PressableScaleState extends State<PressableScale> {
   }
 }
 
+/// Broadcasts whether the enclosing tab is currently active so entrance
+/// animations like [FadeSlideIn] play when a tab first becomes visible.
+class TabVisibilityScope extends InheritedWidget {
+  const TabVisibilityScope({
+    super.key,
+    required this.isVisible,
+    required super.child,
+  });
+
+  final bool isVisible;
+
+  static bool of(BuildContext context) {
+    return context
+            .dependOnInheritedWidgetOfExactType<TabVisibilityScope>()
+            ?.isVisible ??
+        true;
+  }
+
+  @override
+  bool updateShouldNotify(TabVisibilityScope oldWidget) =>
+      isVisible != oldWidget.isVisible;
+}
+
+/// Smoothly expands/collapses [child] when [expanded] toggles, bypassing
+/// [AnimatedSize] when reduced motion is enabled to avoid zero-duration
+/// layout assertions in [RenderAnimatedSize].
+class AnimatedDisclosure extends StatelessWidget {
+  const AnimatedDisclosure({
+    super.key,
+    required this.expanded,
+    required this.child,
+    this.duration = const Duration(milliseconds: 220),
+    this.fade = true,
+  });
+
+  final bool expanded;
+  final Widget child;
+  final Duration duration;
+  final bool fade;
+
+  @override
+  Widget build(BuildContext context) {
+    final content = expanded ? child : const SizedBox.shrink();
+    if (MediaQuery.disableAnimationsOf(context)) return content;
+    return AnimatedSize(
+      duration: duration,
+      curve: Curves.easeOutCubic,
+      alignment: Alignment.topCenter,
+      child:
+          fade
+              ? AnimatedOpacity(
+                duration: duration,
+                opacity: expanded ? 1.0 : 0.0,
+                child: content,
+              )
+              : content,
+    );
+  }
+}
+
 /// One-shot entrance fade + 16px upward glide driven by a single controller
 /// with an [Interval] stagger (never uses Timer or Future.delayed).
 class FadeSlideIn extends StatefulWidget {
@@ -265,11 +325,13 @@ class _FadeSlideInState extends State<FadeSlideIn>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_started) return;
-    _started = true;
-    if (MediaQuery.disableAnimationsOf(context)) {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final visible = TabVisibilityScope.of(context);
+    if (reduceMotion) {
+      _started = true;
       _controller.value = 1.0;
-    } else {
+    } else if (!_started && visible) {
+      _started = true;
       _controller.forward();
     }
   }
