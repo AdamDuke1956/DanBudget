@@ -7,6 +7,7 @@ import '../../../core/widgets/animated_counter.dart';
 import '../../../core/widgets/form_kit.dart';
 import '../../../core/widgets/glass.dart';
 import '../../../core/widgets/ledger.dart';
+import '../../../core/widgets/motion.dart';
 import '../../../core/widgets/save_button.dart';
 import '../../../data/local/app_database.dart';
 import '../../../data/providers/database_providers.dart';
@@ -20,7 +21,23 @@ class ChecklistSection extends ConsumerWidget {
     final colors = AppColors.of(context);
 
     return checklistAsync.when(
-      loading: () => const Center(child: CircularProgressIndicator()),
+      loading:
+          () => Semantics(
+            label: 'Loading goals',
+            excludeSemantics: true,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: const [
+                GlassShimmerSkeleton(width: 120, height: 12, radius: 6),
+                SizedBox(height: 10),
+                GlassShimmerSkeleton(height: 6, radius: 6),
+                SizedBox(height: 16),
+                GlassShimmerSkeleton(height: 44, radius: 12),
+                SizedBox(height: 10),
+                GlassShimmerSkeleton(height: 44, radius: 12),
+              ],
+            ),
+          ),
       error:
           (_, __) => LoadFailure(
             'Couldn’t load goals.',
@@ -30,6 +47,7 @@ class ChecklistSection extends ConsumerWidget {
         final completedCount = items.where((i) => i.isCompleted).length;
         final totalCount = items.length;
         final progress = totalCount > 0 ? completedCount / totalCount : 0.0;
+        final allComplete = totalCount > 0 && completedCount == totalCount;
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -39,9 +57,13 @@ class ChecklistSection extends ConsumerWidget {
               crossAxisAlignment: WrapCrossAlignment.center,
               spacing: 8,
               children: [
-                Text(
-                  '$completedCount of $totalCount complete',
-                  style: Theme.of(context).textTheme.bodySmall,
+                AnimatedCountText(
+                  value: completedCount.toDouble(),
+                  builder: (v) => '${v.round()} of $totalCount complete',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: allComplete ? colors.success : colors.textSecondary,
+                    fontWeight: allComplete ? FontWeight.w700 : null,
+                  ),
                 ),
                 TextButton.icon(
                   onPressed: () => _editGoal(context),
@@ -53,13 +75,20 @@ class ChecklistSection extends ConsumerWidget {
             const SizedBox(height: 6),
             AnimatedProgressBar(
               value: progress,
-              color: colors.primary,
+              color: allComplete ? colors.success : colors.primary,
               backgroundColor: colors.glassFill,
               height: 6,
               borderRadius: 6,
             ),
             const SizedBox(height: 12),
-            ...items.map((item) => _buildChecklistItem(context, ref, item)),
+            ...items.map(
+              (item) => _ChecklistItemTile(
+                key: ValueKey(item.id),
+                item: item,
+                onEdit: () => _editGoal(context, item),
+                onDelete: () => _delete(context, ref, item),
+              ),
+            ),
           ],
         );
       },
@@ -111,70 +140,167 @@ class ChecklistSection extends ConsumerWidget {
     }
   }
 
-  Widget _buildChecklistItem(
-    BuildContext context,
-    WidgetRef ref,
-    ChecklistItemsTableData item,
-  ) {
+}
+
+class _ChecklistItemTile extends ConsumerStatefulWidget {
+  const _ChecklistItemTile({
+    super.key,
+    required this.item,
+    required this.onEdit,
+    required this.onDelete,
+  });
+
+  final ChecklistItemsTableData item;
+  final VoidCallback onEdit;
+  final VoidCallback onDelete;
+
+  @override
+  ConsumerState<_ChecklistItemTile> createState() => _ChecklistItemTileState();
+}
+
+class _ChecklistItemTileState extends ConsumerState<_ChecklistItemTile>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _popController;
+  late final Animation<double> _popScale;
+  int _burstTrigger = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _popController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 240),
+    );
+    _popScale = TweenSequence<double>([
+      TweenSequenceItem(
+        tween: Tween<double>(
+          begin: 1.0,
+          end: 1.2,
+        ).chain(CurveTween(curve: Curves.easeOutCubic)),
+        weight: 45,
+      ),
+      TweenSequenceItem(
+        tween: Tween<double>(
+          begin: 1.2,
+          end: 1.0,
+        ).chain(CurveTween(curve: Curves.easeOutBack)),
+        weight: 55,
+      ),
+    ]).animate(_popController);
+  }
+
+  @override
+  void dispose() {
+    _popController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _toggle(bool? value) async {
+    final next = value ?? false;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    try {
+      await ref
+          .read(checklistRepositoryProvider)
+          .toggleItem(widget.item.id, next);
+      SoundFx.play(next ? Sfx.success : Sfx.select);
+      if (mounted && next && !reduceMotion) {
+        setState(() => _burstTrigger++);
+        _popController.forward(from: 0.0);
+      }
+    } catch (_) {
+      SoundFx.play(Sfx.error);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Couldn’t update this goal. Try again.')),
+        );
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final item = widget.item;
     final text = Theme.of(context).textTheme;
     final colors = AppColors.of(context);
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final animDuration =
+        reduceMotion ? Duration.zero : const Duration(milliseconds: 200);
+
+    final checkbox = Checkbox(
+      semanticLabel: item.title,
+      value: item.isCompleted,
+      onChanged: _toggle,
+    );
+
     return Column(
-      key: ValueKey(item.id),
       children: [
         const Divider(),
         ExpansionTile(
           tilePadding: EdgeInsets.zero,
           shape: const Border(),
           collapsedShape: const Border(),
-          leading: Checkbox(
-            semanticLabel: item.title,
-            value: item.isCompleted,
-            onChanged: (value) async {
-              final next = value ?? false;
-              try {
-                await ref
-                    .read(checklistRepositoryProvider)
-                    .toggleItem(item.id, next);
-                SoundFx.play(next ? Sfx.success : Sfx.select);
-              } catch (_) {
-                SoundFx.play(Sfx.error);
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Couldn’t update this goal. Try again.'),
+          leading: CelebrationBurst(
+            trigger: _burstTrigger,
+            color: colors.success,
+            secondaryColor: colors.primary,
+            radius: 24,
+            child:
+                reduceMotion
+                    ? checkbox
+                    : AnimatedBuilder(
+                      animation: _popScale,
+                      child: checkbox,
+                      builder: (context, child) {
+                        return Transform.scale(
+                          scale: _popScale.value,
+                          child: child,
+                        );
+                      },
                     ),
-                  );
-                }
-              }
-            },
           ),
-          title: Text(
-            item.title,
-            style: text.bodyMedium?.copyWith(
-              decoration: item.isCompleted ? TextDecoration.lineThrough : null,
-              color:
-                  item.isCompleted ? colors.textSecondary : colors.textPrimary,
+          title: AnimatedOpacity(
+            duration: animDuration,
+            curve: Curves.easeOutCubic,
+            opacity: item.isCompleted ? 0.68 : 1.0,
+            child: AnimatedDefaultTextStyle(
+              duration: animDuration,
+              curve: Curves.easeOutCubic,
+              style: (text.bodyMedium ?? const TextStyle()).copyWith(
+                decoration:
+                    item.isCompleted
+                        ? TextDecoration.lineThrough
+                        : TextDecoration.none,
+                decorationColor: colors.textSecondary,
+                color:
+                    item.isCompleted ? colors.textSecondary : colors.textPrimary,
+              ),
+              child: Text(item.title),
             ),
           ),
-          subtitle: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                _categories[item.category.toLowerCase()] ?? item.category,
-                style: text.bodySmall,
-              ),
-              if (item.targetDate != null)
+          subtitle: AnimatedOpacity(
+            duration: animDuration,
+            curve: Curves.easeOutCubic,
+            opacity: item.isCompleted ? 0.72 : 1.0,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
                 Text(
-                  _formatTargetDateBadge(item.targetDate!, item.isCompleted),
-                  style: text.bodySmall?.copyWith(
-                    color: _targetDateColor(
-                      colors,
-                      item.targetDate!,
-                      item.isCompleted,
+                  _categories[item.category.toLowerCase()] ?? item.category,
+                  style: text.bodySmall,
+                ),
+                if (item.targetDate != null)
+                  Text(
+                    _formatTargetDateBadge(item.targetDate!, item.isCompleted),
+                    style: text.bodySmall?.copyWith(
+                      color: _targetDateColor(
+                        colors,
+                        item.targetDate!,
+                        item.isCompleted,
+                      ),
                     ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
           expandedCrossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -186,12 +312,9 @@ class ChecklistSection extends ConsumerWidget {
             Wrap(
               spacing: 8,
               children: [
+                TextButton(onPressed: widget.onEdit, child: const Text('Edit')),
                 TextButton(
-                  onPressed: () => _editGoal(context, item),
-                  child: const Text('Edit'),
-                ),
-                TextButton(
-                  onPressed: () => _delete(context, ref, item),
+                  onPressed: widget.onDelete,
                   child: Text('Delete', style: TextStyle(color: colors.danger)),
                 ),
               ],

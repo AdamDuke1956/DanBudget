@@ -5,13 +5,13 @@ import '../../core/feedback/sound_fx.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/money.dart';
 import '../../core/widgets/glass.dart';
+import '../../core/widgets/motion.dart';
 import '../../data/providers/database_providers.dart';
 import '../../domain/engine/employment_type.dart';
 import '../../domain/engine/net_salary_calculator.dart';
 import 'widgets/employment_step.dart';
 import 'widgets/income_step.dart';
 import 'widgets/name_step.dart';
-import 'widgets/onboarding_widgets.dart';
 import 'widgets/payday_step.dart';
 
 /// First-run wizard: name -> employment type -> income -> payday & starters.
@@ -28,13 +28,14 @@ class OnboardingScreen extends ConsumerStatefulWidget {
 class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   static const int _totalSteps = 4;
   static const int _lastStep = _totalSteps - 1;
-  static const Duration _pageDuration = Duration(milliseconds: 220);
+  static const Duration _pageDuration = Duration(milliseconds: 280);
 
   final PageController _pageController = PageController();
   final TextEditingController _nameController = TextEditingController();
   final TextEditingController _incomeController = TextEditingController();
 
   int _step = 0;
+  int _stepDirection = 0;
   bool _saving = false;
 
   EmploymentType? _employmentType;
@@ -109,7 +110,11 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   Future<void> _goToStep(int step) async {
     FocusScope.of(context).unfocus();
     SoundFx.play(Sfx.select);
-    setState(() => _step = step);
+    final dir = step == _step ? 0 : (step > _step ? 1 : -1);
+    setState(() {
+      _stepDirection = dir;
+      _step = step;
+    });
     if (MediaQuery.disableAnimationsOf(context)) {
       _pageController.jumpToPage(step);
       return;
@@ -205,6 +210,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                         physics: const NeverScrollableScrollPhysics(),
                         children: [
                           _StepPage(
+                            controller: _pageController,
+                            index: 0,
                             child: NameStep(
                               controller: _nameController,
                               onChanged: (_) => setState(() {}),
@@ -212,12 +219,16 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                             ),
                           ),
                           _StepPage(
+                            controller: _pageController,
+                            index: 1,
                             child: EmploymentStep(
                               selected: _employmentType,
                               onSelected: _onEmploymentSelected,
                             ),
                           ),
                           _StepPage(
+                            controller: _pageController,
+                            index: 2,
                             child: IncomeStep(
                               employmentType:
                                   _employmentType ?? EmploymentType.intern,
@@ -230,6 +241,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                             ),
                           ),
                           _StepPage(
+                            controller: _pageController,
+                            index: 3,
                             child: PaydayStep(
                               opening: _opening,
                               employmentType:
@@ -281,14 +294,17 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
             ),
           ),
           Expanded(
-            child: OnboardingProgressBar(
+            child: _AnimatedStepProgressBar(
               currentStep: _step,
               totalSteps: _totalSteps,
             ),
           ),
           const SizedBox(width: 12),
-          AnimatedSwitcher(
-            duration: animDuration,
+          DirectionalSlideSwitcher(
+            direction: _stepDirection,
+            duration: const Duration(milliseconds: 200),
+            slideDistance: 0.25,
+            alignment: Alignment.center,
             child: Text(
               '${_step + 1}/$_totalSteps',
               key: ValueKey(_step),
@@ -348,18 +364,140 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   }
 }
 
-/// Each step scrolls independently when the keyboard is visible.
-class _StepPage extends StatelessWidget {
-  const _StepPage({required this.child});
+/// Segmented progress bar where the active step smoothly expands into a
+/// wider luminous glass pill with [AnimatedContainer].
+class _AnimatedStepProgressBar extends StatelessWidget {
+  const _AnimatedStepProgressBar({
+    required this.currentStep,
+    required this.totalSteps,
+  });
 
+  final int currentStep;
+  final int totalSteps;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    final duration =
+        MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 240);
+    const gap = 6.0;
+    const activeWeight = 1.85;
+
+    return Semantics(
+      label: 'Step ${currentStep + 1} of $totalSteps',
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final totalGap = gap * (totalSteps - 1);
+          final avail = (constraints.maxWidth - totalGap).clamp(
+            0.0,
+            double.infinity,
+          );
+          final totalWeight = (totalSteps - 1) + activeWeight;
+          final unit = totalWeight > 0 ? avail / totalWeight : 0.0;
+
+          return Row(
+            children: List.generate(totalSteps, (i) {
+              final isActive = i == currentStep;
+              final isCompleted = i < currentStep;
+              final width = isActive ? unit * activeWeight : unit;
+
+              return Padding(
+                padding: EdgeInsets.only(right: i == totalSteps - 1 ? 0 : gap),
+                child: AnimatedContainer(
+                  duration: duration,
+                  curve: Curves.easeOutCubic,
+                  width: width,
+                  height: isActive ? 7 : 5.5,
+                  decoration: BoxDecoration(
+                    gradient:
+                        isActive
+                            ? LinearGradient(
+                              begin: Alignment.centerLeft,
+                              end: Alignment.centerRight,
+                              colors: [
+                                colors.primary,
+                                Color.alphaBlend(
+                                  colors.accent.withValues(alpha: 0.35),
+                                  colors.primary,
+                                ),
+                              ],
+                            )
+                            : null,
+                    color:
+                        isActive
+                            ? null
+                            : isCompleted
+                            ? colors.primary.withValues(alpha: 0.72)
+                            : colors.glassFill,
+                    borderRadius: BorderRadius.circular(999),
+                    border:
+                        isActive
+                            ? Border.all(
+                              color: colors.glassHighlight.withValues(
+                                alpha: colors.isDark ? 0.35 : 0.65,
+                              ),
+                              width: 0.75,
+                            )
+                            : isCompleted
+                            ? null
+                            : Border.all(
+                              color: colors.glassBorder,
+                              width: 0.8,
+                            ),
+                  ),
+                ),
+              );
+            }),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// Each step scrolls independently when the keyboard is visible and glides
+/// smoothly into focus with subtle opacity/scale polish during page transitions.
+class _StepPage extends StatelessWidget {
+  const _StepPage({
+    required this.controller,
+    required this.index,
+    required this.child,
+  });
+
+  final PageController controller;
+  final int index;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    return SingleChildScrollView(
+    final content = SingleChildScrollView(
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
       child: child,
+    );
+
+    if (MediaQuery.disableAnimationsOf(context)) {
+      return content;
+    }
+
+    return AnimatedBuilder(
+      animation: controller,
+      child: content,
+      builder: (context, scrollable) {
+        double delta = 0.0;
+        if (controller.hasClients && controller.position.haveDimensions) {
+          final page = controller.page ?? controller.initialPage.toDouble();
+          delta = (page - index).abs().clamp(0.0, 1.0);
+        }
+        final opacity = (1.0 - delta * 0.55).clamp(0.45, 1.0);
+        final scale = 1.0 - delta * 0.03;
+        return Opacity(
+          opacity: opacity,
+          child: Transform.scale(scale: scale, child: scrollable),
+        );
+      },
     );
   }
 }

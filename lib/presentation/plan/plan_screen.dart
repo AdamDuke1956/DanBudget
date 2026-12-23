@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/feedback/sound_fx.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/app_icons.dart';
 import '../../core/widgets/glass.dart';
 import '../../core/widgets/ledger.dart';
+import '../../core/widgets/motion.dart';
 import '../../core/widgets/surface_card.dart';
 import '../../data/providers/dashboard_provider.dart';
 import '../../data/providers/tax_provider.dart';
@@ -14,14 +16,24 @@ import 'widgets/cashflow_advisor_card.dart';
 import 'widgets/planning_tools.dart';
 import 'widgets/salary_edit_sheet.dart';
 
-class PlanScreen extends ConsumerWidget {
+class PlanScreen extends ConsumerStatefulWidget {
   const PlanScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<PlanScreen> createState() => _PlanScreenState();
+}
+
+class _PlanScreenState extends ConsumerState<PlanScreen> {
+  bool _payBreakdownExpanded = false;
+
+  @override
+  Widget build(BuildContext context) {
     final colors = AppColors.of(context);
     final gutter = pageGutter(context);
     final text = Theme.of(context).textTheme;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final animDuration =
+        reduceMotion ? Duration.zero : const Duration(milliseconds: 240);
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: SafeArea(
@@ -29,7 +41,7 @@ class PlanScreen extends ConsumerWidget {
         child: ref
             .watch(dashboardStateProvider)
             .when(
-              loading: () => const Center(child: CircularProgressIndicator()),
+              loading: () => const DashboardSkeleton(),
               error:
                   (_, __) => LoadFailure(
                     'Couldn’t load your plan.',
@@ -66,89 +78,149 @@ class PlanScreen extends ConsumerWidget {
                     const SizedBox(height: 6),
                     FadeSlideIn(
                       index: 1,
-                      child: GlassPanel(
+                      child: GlassSheenOverlay(
                         radius: 24,
-                        padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
-                        gradient: LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: [
-                            colors.primary.withValues(
-                              alpha: colors.isDark ? 0.14 : 0.10,
-                            ),
-                            colors.accent.withValues(
-                              alpha: colors.isDark ? 0.08 : 0.06,
-                            ),
-                            colors.glassFill,
-                          ],
-                        ),
-                        borderColor: colors.primary.withValues(alpha: 0.28),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Text(
-                              intern
-                                  ? 'Monthly allowance'
-                                  : 'Monthly take-home pay',
-                              style: text.bodySmall,
-                            ),
-                            const SizedBox(height: 4),
-                            LedgerAmount(net.netSalary.sen, primary: true),
-                            const SizedBox(height: 8),
-                            const Divider(height: 1),
-                            Theme(
-                              data: Theme.of(
-                                context,
-                              ).copyWith(dividerColor: Colors.transparent),
-                              child: ExpansionTile(
-                                tilePadding: EdgeInsets.zero,
-                                childrenPadding: const EdgeInsets.only(
-                                  bottom: 4,
-                                ),
-                                shape: const Border(),
-                                collapsedShape: const Border(),
-                                title: Text(
-                                  'Pay breakdown',
-                                  style: text.titleMedium,
-                                ),
-                                children: [
-                                  LedgerRow(
-                                    intern ? 'Allowance' : 'Gross salary',
-                                    net.grossSalary.formatted,
-                                  ),
-                                  if (net.allowances.sen > 0)
-                                    LedgerRow(
-                                      'Fixed allowances',
-                                      '+${net.allowances.formatted}',
-                                    ),
-                                  if (intern)
-                                    const LedgerRow(
-                                      'EPF, SOCSO and EIS',
-                                      'Exempt',
-                                    )
-                                  else ...[
-                                    LedgerRow(
-                                      'EPF / KWSP (${(state.profile.epfRate * 100).round()}%)',
-                                      '−${net.epfEmployee.formatted}',
-                                    ),
-                                    LedgerRow(
-                                      'SOCSO / PERKESO',
-                                      '−${net.socsoEmployee.formatted}',
-                                    ),
-                                    LedgerRow(
-                                      'EIS / SIP',
-                                      '−${net.eisEmployee.formatted}',
-                                    ),
-                                    if (net.pcbTax.sen > 0)
-                                      LedgerRow(
-                                        'PCB / MTD',
-                                        '−${net.pcbTax.formatted}',
-                                      ),
-                                  ],
-                                ],
+                        child: GlassPanel(
+                          radius: 24,
+                          padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [
+                              colors.primary.withValues(
+                                alpha: colors.isDark ? 0.14 : 0.10,
                               ),
-                            ),
-                          ],
+                              colors.accent.withValues(
+                                alpha: colors.isDark ? 0.08 : 0.06,
+                              ),
+                              colors.glassFill,
+                            ],
+                          ),
+                          borderColor: colors.primary.withValues(alpha: 0.28),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Text(
+                                intern
+                                    ? 'Monthly allowance'
+                                    : 'Monthly take-home pay',
+                                style: text.bodySmall,
+                              ),
+                              const SizedBox(height: 4),
+                              LedgerAmount(net.netSalary.sen, primary: true),
+                              const SizedBox(height: 12),
+                              InkWell(
+                                borderRadius: BorderRadius.circular(14),
+                                onTap: () {
+                                  SoundFx.play(Sfx.select);
+                                  setState(
+                                    () =>
+                                        _payBreakdownExpanded =
+                                            !_payBreakdownExpanded,
+                                  );
+                                },
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 10,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: colors.glassFill,
+                                    borderRadius: BorderRadius.circular(14),
+                                    border: Border.all(
+                                      color: colors.glassBorder,
+                                    ),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          'Pay breakdown',
+                                          style: text.bodyMedium?.copyWith(
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                      ),
+                                      AnimatedRotation(
+                                        turns:
+                                            _payBreakdownExpanded ? 0.5 : 0.0,
+                                        duration: animDuration,
+                                        curve: Curves.easeOutCubic,
+                                        child: Icon(
+                                          Icons.expand_more_rounded,
+                                          size: 20,
+                                          color: colors.textSecondary,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              AnimatedDisclosure(
+                                expanded: _payBreakdownExpanded,
+                                duration: const Duration(milliseconds: 240),
+                                fade: false,
+                                child: Padding(
+                                  padding: const EdgeInsets.only(top: 10),
+                                  child: GlassPanel(
+                                    radius: 16,
+                                    padding: const EdgeInsets.fromLTRB(
+                                      14,
+                                      6,
+                                      14,
+                                      10,
+                                    ),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      children: [
+                                        LedgerRow(
+                                          intern ? 'Allowance' : 'Gross salary',
+                                          net.grossSalary.formatted,
+                                        ),
+                                        if (net.allowances.sen > 0) ...[
+                                          const Divider(),
+                                          LedgerRow(
+                                            'Fixed allowances',
+                                            '+${net.allowances.formatted}',
+                                          ),
+                                        ],
+                                        const Divider(),
+                                        if (intern)
+                                          const LedgerRow(
+                                            'EPF, SOCSO and EIS',
+                                            'Exempt',
+                                          )
+                                        else ...[
+                                          LedgerRow(
+                                            'EPF / KWSP (${(state.profile.epfRate * 100).round()}%)',
+                                            '−${net.epfEmployee.formatted}',
+                                          ),
+                                          const Divider(),
+                                          LedgerRow(
+                                            'SOCSO / PERKESO',
+                                            '−${net.socsoEmployee.formatted}',
+                                          ),
+                                          const Divider(),
+                                          LedgerRow(
+                                            'EIS / SIP',
+                                            '−${net.eisEmployee.formatted}',
+                                          ),
+                                          if (net.pcbTax.sen > 0) ...[
+                                            const Divider(),
+                                            LedgerRow(
+                                              'PCB / MTD',
+                                              '−${net.pcbTax.formatted}',
+                                            ),
+                                          ],
+                                        ],
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
