@@ -94,9 +94,8 @@ class PaydayStep extends StatelessWidget {
       children: [
         const OnboardingStepHeader(
           icon: Icons.calendar_month_rounded,
-          title: 'Payday & starter costs',
-          subtitle:
-              'Tell us when money lands so we can pace your daily budget. Starter costs are optional.',
+          title: 'Payday & starting bills',
+          subtitle: 'Sets your daily pace. Bills are optional.',
         ),
         const SizedBox(height: 22),
         GlassPanel(
@@ -178,9 +177,8 @@ class PaydayStep extends StatelessWidget {
             decoration: const InputDecoration(
               labelText: 'Main bank balance',
               prefixText: 'RM ',
-              helperText:
-                  'Enter what is available now, including zero. Leave blank to set it later.',
-              helperMaxLines: 6,
+              helperText: 'Current available cash (optional).',
+              helperMaxLines: 3,
             ),
           ),
         ),

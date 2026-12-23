@@ -110,7 +110,7 @@ class _NotificationSettingsState extends ConsumerState<NotificationSettings>
       builder:
           (context) => GlassSheetScaffold(
             title: 'Test notification detector',
-            subtitle: 'Try a sample Malaysian bank or e-wallet alert',
+            subtitle: 'Try a sample bank or e-wallet alert',
             leadingIcon: Icons.notifications_active_outlined,
             trailing: IconButton(
               tooltip: 'Close',
@@ -119,8 +119,7 @@ class _NotificationSettingsState extends ConsumerState<NotificationSettings>
             ),
             children: [
               const InlineNote(
-                text:
-                    'Confirming a sample records it in your ledger. Choose Ignore to dismiss it.',
+                text: 'Confirming adds to your ledger; Ignore dismisses.',
               ),
               const SizedBox(height: 14),
               FormSection(
@@ -201,14 +200,14 @@ class _NotificationSettingsState extends ConsumerState<NotificationSettings>
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 6),
               child: Text(
-                'Notification access is available only on Android. Live currency conversion, frequent presets and smart categories work on this device.',
+                'Android-only. Live FX rates & smart categories still work here.',
               ),
             ),
             const Divider(),
             LedgerRow(
               'Live currency rates (MYR)',
               'View rates',
-              detail: 'USD, SGD, EUR, GBP, JPY & 150+ currencies',
+              detail: '150+ currencies',
               onTap: () => _showRatesSheet(context),
             ),
           ],
@@ -229,7 +228,7 @@ class _NotificationSettingsState extends ConsumerState<NotificationSettings>
             contentPadding: EdgeInsets.zero,
             title: const Text('Detect bank & e-wallet notifications'),
             subtitle: const Text(
-              'Review MYR & foreign-currency alerts on Home. Notifications stay on this device; only live FX rates are fetched.',
+              'On-device MYR & foreign alert capture.',
             ),
             value: _enabled,
             onChanged: _loaded && !_busy ? _toggle : null,
@@ -248,7 +247,7 @@ class _NotificationSettingsState extends ConsumerState<NotificationSettings>
                 : 'Disconnected',
             detail:
                 _enabled && _granted && !_connected
-                    ? 'If this persists, turn Android notification access off and back on.'
+                    ? 'Toggle notification access off and back on.'
                     : null,
             color:
                 _granted && (!_enabled || _connected)
@@ -264,8 +263,7 @@ class _NotificationSettingsState extends ConsumerState<NotificationSettings>
                 : _unrestricted
                 ? 'Unrestricted'
                 : 'Battery restricted',
-            detail:
-                'On Samsung, Xiaomi or Oppo, allow DanBudget to run in the background.',
+            detail: 'Allow background activity in battery settings.',
             color: _unrestricted ? colors.success : colors.warning,
             onTap: () => _openSettings(battery: true),
           ),
@@ -283,7 +281,7 @@ class _NotificationSettingsState extends ConsumerState<NotificationSettings>
           LedgerRow(
             'Live currency rates (MYR)',
             'View rates',
-            detail: 'Auto-converts USD & foreign transactions to MYR',
+            detail: 'Auto-converts foreign alerts to MYR',
             onTap: () => _showRatesSheet(context),
           ),
           const Divider(),

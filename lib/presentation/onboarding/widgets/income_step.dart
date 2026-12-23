@@ -49,14 +49,11 @@ class IncomeStep extends StatelessWidget {
       children: [
         OnboardingStepHeader(
           icon: isIntern ? Icons.school_rounded : Icons.work_rounded,
-          title:
-              isIntern
-                  ? "What's your monthly allowance?"
-                  : "What's your monthly salary?",
+          title: isIntern ? 'Monthly allowance' : 'Monthly salary',
           subtitle:
               isIntern
-                  ? 'The amount you receive from your internship each month.'
-                  : 'Your gross basic salary before EPF, SOCSO, EIS and tax.',
+                  ? 'Amount received each month.'
+                  : 'Gross basic salary before deductions.',
         ),
         const SizedBox(height: 24),
         GlassPanel(
@@ -110,8 +107,8 @@ class IncomeStep extends StatelessWidget {
             icon: Icons.verified_rounded,
             text:
                 amount > 0
-                    ? 'No statutory deductions. You take home the full ${Money.fromRinggit(amount).formatted}.'
-                    : 'No statutory deductions. You take home your full allowance.',
+                    ? 'Full ${Money.fromRinggit(amount).formatted} take-home, no deductions.'
+                    : 'No statutory deductions.',
           )
         else ...[
           GlassPanel(
@@ -121,7 +118,7 @@ class IncomeStep extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'EPF (KWSP) employee contribution',
+                  'EPF employee rate',
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w700,
@@ -179,7 +176,7 @@ class _TakeHomePreview extends StatelessWidget {
     return OnboardingInfoPill(
       icon: Icons.account_balance_wallet_rounded,
       text:
-          'Estimated take-home: ${result.netSalary.formatted} after ${result.totalDeductions.formatted} in EPF, SOCSO, EIS and tax.',
+          'Est. take-home: ${result.netSalary.formatted} (−${result.totalDeductions.formatted} deductions)',
     );
   }
 }

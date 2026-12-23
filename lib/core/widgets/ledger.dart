@@ -205,48 +205,74 @@ class LedgerFilters<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final duration =
+        reduceMotion ? Duration.zero : const Duration(milliseconds: 180);
+    final fontFamily = Theme.of(context).textTheme.labelLarge?.fontFamily;
+
     return Wrap(
       spacing: 6,
       runSpacing: 6,
       children: [
         for (final entry in options.entries)
-          Semantics(
-            selected: selected == entry.key,
-            child: TextButton(
-              onPressed: () {
-                if (selected != entry.key) {
-                  SoundFx.play(Sfx.select);
-                  onChanged(entry.key);
-                }
-              },
-              style: TextButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                foregroundColor:
-                    selected == entry.key
-                        ? colors.primary
-                        : colors.textSecondary,
-                backgroundColor:
-                    selected == entry.key
-                        ? colors.primary.withValues(alpha: 0.16)
-                        : colors.glassFill,
-                side: BorderSide(
-                  color:
-                      selected == entry.key
-                          ? colors.primary.withValues(alpha: 0.45)
-                          : colors.glassBorder,
+          () {
+            final isSelected = selected == entry.key;
+            return Semantics(
+              selected: isSelected,
+              button: true,
+              child: Material(
+                type: MaterialType.transparency,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(999),
+                  onTap: () {
+                    if (!isSelected) {
+                      SoundFx.play(Sfx.select);
+                      onChanged(entry.key);
+                    }
+                  },
+                  child: AnimatedContainer(
+                    duration: duration,
+                    curve: Curves.easeOutCubic,
+                    constraints: const BoxConstraints(
+                      minWidth: 48,
+                      minHeight: 38,
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color:
+                          isSelected
+                              ? colors.primary.withValues(alpha: 0.16)
+                              : colors.glassFill,
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(
+                        color:
+                            isSelected
+                                ? colors.primary.withValues(alpha: 0.45)
+                                : colors.glassBorder,
+                      ),
+                    ),
+                    alignment: Alignment.center,
+                    child: AnimatedDefaultTextStyle(
+                      duration: duration,
+                      curve: Curves.easeOutCubic,
+                      style: TextStyle(
+                        fontFamily: fontFamily,
+                        fontSize: 13.5,
+                        fontWeight:
+                            isSelected ? FontWeight.w700 : FontWeight.w500,
+                        color:
+                            isSelected ? colors.primary : colors.textSecondary,
+                      ),
+                      child: Text(entry.value),
+                    ),
+                  ),
                 ),
-                shape: const StadiumBorder(),
-                minimumSize: const Size(48, 38),
               ),
-              child: Text(
-                entry.value,
-                style: TextStyle(
-                  fontWeight:
-                      selected == entry.key ? FontWeight.w700 : FontWeight.w500,
-                ),
-              ),
-            ),
-          ),
+            );
+          }(),
       ],
     );
   }
@@ -273,33 +299,12 @@ class AllocationBreakdown extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ClipRRect(
-          borderRadius: BorderRadius.circular(6),
-          child: ColoredBox(
-            color: colors.glassFill,
-            child: SizedBox(
-              height: 10,
-              child: Row(
-                children: [
-                  for (final (_, bucket, color) in buckets)
-                    if (bucket.percentage > 0)
-                      Expanded(
-                        flex: (bucket.percentage * 10000).round().clamp(
-                          1,
-                          10000,
-                        ),
-                        child: Container(
-                          margin: const EdgeInsets.symmetric(horizontal: 1),
-                          decoration: BoxDecoration(
-                            color: color,
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                        ),
-                      ),
-                ],
-              ),
-            ),
-          ),
+        _AnimatedAllocationBar(
+          segments: [
+            for (final (_, bucket, color) in buckets)
+              (ratio: bucket.percentage, color: color),
+          ],
+          backgroundColor: colors.glassFill,
         ),
         const SizedBox(height: 8),
         for (final (label, bucket, color) in buckets) ...[
@@ -323,6 +328,115 @@ class AllocationBreakdown extends StatelessWidget {
           if (bucket != allocation.giving) const Divider(),
         ],
       ],
+    );
+  }
+}
+
+class _AnimatedAllocationBar extends StatefulWidget {
+  const _AnimatedAllocationBar({
+    required this.segments,
+    required this.backgroundColor,
+  });
+
+  final List<({double ratio, Color color})> segments;
+  final Color backgroundColor;
+
+  @override
+  State<_AnimatedAllocationBar> createState() => _AnimatedAllocationBarState();
+}
+
+class _AnimatedAllocationBarState extends State<_AnimatedAllocationBar>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late List<double> _from;
+  late List<double> _to;
+
+  @override
+  void initState() {
+    super.initState();
+    _to = [for (final s in widget.segments) s.ratio.clamp(0.0, 1.0)];
+    _from = List<double>.from(_to);
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 300),
+      value: 1.0,
+    );
+  }
+
+  @override
+  void didUpdateWidget(covariant _AnimatedAllocationBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final next = [for (final s in widget.segments) s.ratio.clamp(0.0, 1.0)];
+    var changed = next.length != _to.length;
+    if (!changed) {
+      for (var i = 0; i < next.length; i++) {
+        if ((next[i] - _to[i]).abs() > 0.0001) {
+          changed = true;
+          break;
+        }
+      }
+    }
+    if (!changed) return;
+
+    final t = Curves.easeOutCubic.transform(_controller.value);
+    _from = [
+      for (var i = 0; i < next.length; i++)
+        i < _from.length && i < _to.length
+            ? _from[i] + (_to[i] - _from[i]) * t
+            : next[i],
+    ];
+    _to = next;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _controller.value = 1.0;
+    } else {
+      _controller.forward(from: 0.0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(6),
+      child: ColoredBox(
+        color: widget.backgroundColor,
+        child: SizedBox(
+          height: 10,
+          child: AnimatedBuilder(
+            animation: _controller,
+            builder: (context, _) {
+              final t = Curves.easeOutCubic.transform(_controller.value);
+              return Row(
+                children: [
+                  for (var i = 0; i < widget.segments.length; i++)
+                    () {
+                      final ratio =
+                          i < _from.length && i < _to.length
+                              ? _from[i] + (_to[i] - _from[i]) * t
+                              : widget.segments[i].ratio;
+                      if (ratio <= 0.0005) return const SizedBox.shrink();
+                      return Expanded(
+                        flex: (ratio * 10000).round().clamp(1, 10000),
+                        child: Container(
+                          margin: const EdgeInsets.symmetric(horizontal: 1),
+                          decoration: BoxDecoration(
+                            color: widget.segments[i].color,
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                        ),
+                      );
+                    }(),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
     );
   }
 }

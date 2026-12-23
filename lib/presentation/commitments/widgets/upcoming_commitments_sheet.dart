@@ -76,9 +76,7 @@ class _UpcomingCommitmentsSheetState
       final k = rm / 1000;
       return '${k.toStringAsFixed(k == k.truncateToDouble() ? 0 : 1)}k';
     }
-    return rm == rm.truncateToDouble()
-        ? rm.toStringAsFixed(0)
-        : rm.toStringAsFixed(0);
+    return rm.toStringAsFixed(0);
   }
 
   bool _isMonthExpanded(
@@ -172,14 +170,10 @@ class _UpcomingCommitmentsSheetState
         );
 
         final subtitle = switch (_filter) {
-          CommitmentForecastFilter.spayLater =>
-            'See how much SPayLater you owe in each upcoming month',
-          CommitmentForecastFilter.loans =>
-            'Monthly instalment outlook for active loans',
-          CommitmentForecastFilter.bills =>
-            'Recurring monthly bills across upcoming months',
-          CommitmentForecastFilter.all =>
-            'SPayLater, loans, and bills scheduled over the next months',
+          CommitmentForecastFilter.spayLater => 'Monthly SPayLater schedule',
+          CommitmentForecastFilter.loans => 'Active loan instalments',
+          CommitmentForecastFilter.bills => 'Monthly recurring bills',
+          CommitmentForecastFilter.all => 'Scheduled payments ahead',
         };
 
         return GlassSheetScaffold(
@@ -424,34 +418,42 @@ class _UpcomingCommitmentsSheetState
           Text(heroEyebrow, style: text.bodySmall),
           const SizedBox(height: 4),
           LedgerAmount(heroAmountSen, primary: true),
-          if (!isBillsOnly && result.clearMonth != null) ...[
-            const SizedBox(height: 6),
-            Row(
+          if ((!isBillsOnly && result.clearMonth != null) ||
+              (_filter == CommitmentForecastFilter.all &&
+                  (result.spayLaterRemainingBalanceSen > 0 ||
+                      result.monthlyRecurringBillsSen > 0))) ...[
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
               children: [
-                Icon(
-                  Icons.event_available_rounded,
-                  size: 15,
-                  color: colors.success,
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    '${_filter == CommitmentForecastFilter.spayLater ? 'SPayLater' : 'Finite debts'} clear in ${DateFormat('MMM yyyy').format(result.clearMonth!)} · $remainingMonthsWithDue ${remainingMonthsWithDue == 1 ? 'month' : 'months'} of payments',
-                    style: text.bodySmall?.copyWith(
-                      color: colors.success,
-                      fontWeight: FontWeight.w600,
-                    ),
+                if (!isBillsOnly && result.clearMonth != null) ...[
+                  _tagPill(
+                    'Clears ${DateFormat('MMM yyyy').format(result.clearMonth!)}',
+                    colors.success,
+                    colors,
                   ),
-                ),
+                  _tagPill(
+                    '$remainingMonthsWithDue ${remainingMonthsWithDue == 1 ? 'mo' : 'mos'}',
+                    colors.textSecondary,
+                    colors,
+                  ),
+                ],
+                if (_filter == CommitmentForecastFilter.all &&
+                    result.spayLaterRemainingBalanceSen > 0)
+                  _tagPill(
+                    'SPayLater ${Money(result.spayLaterRemainingBalanceSen).formatted}',
+                    colors.accent,
+                    colors,
+                  ),
+                if (_filter == CommitmentForecastFilter.all &&
+                    result.monthlyRecurringBillsSen > 0)
+                  _tagPill(
+                    'Bills +${Money(result.monthlyRecurringBillsSen).formatted}/mo',
+                    colors.wants,
+                    colors,
+                  ),
               ],
-            ),
-          ],
-          if (_filter == CommitmentForecastFilter.all &&
-              result.spayLaterRemainingBalanceSen > 0) ...[
-            const SizedBox(height: 4),
-            Text(
-              'Includes ${Money(result.spayLaterRemainingBalanceSen).formatted} SPayLater${result.monthlyRecurringBillsSen > 0 ? ' · +${Money(result.monthlyRecurringBillsSen).formatted}/mo recurring bills' : ''}',
-              style: text.bodySmall,
             ),
           ],
           const SizedBox(height: 12),
@@ -944,9 +946,9 @@ class _UpcomingCommitmentsSheetState
                           child: Text(
                             month.remainingFiniteBalanceAfterMonthSen == 0
                                 ? (month.totalRemainingDueSen > 0
-                                    ? 'All $finiteLabel paid off after ${DateFormat('MMM').format(month.month)}'
-                                    : 'RM 0.00 $finiteLabel remaining')
-                                : '${Money(month.remainingFiniteBalanceAfterMonthSen).formatted} $finiteLabel left after ${DateFormat('MMM').format(month.month)}',
+                                    ? 'Cleared after ${DateFormat('MMM').format(month.month)}'
+                                    : 'RM 0.00 $finiteLabel left')
+                                : '${Money(month.remainingFiniteBalanceAfterMonthSen).formatted} $finiteLabel left',
                             style: text.bodySmall?.copyWith(
                               fontSize: 12,
                               color:
@@ -967,26 +969,21 @@ class _UpcomingCommitmentsSheetState
               ),
             ),
           ),
-          AnimatedSize(
-            duration: animDuration,
-            curve: Curves.easeOutCubic,
-            alignment: Alignment.topCenter,
-            child:
-                expanded && month.payments.isNotEmpty
-                    ? Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                      child: Column(
-                        children: [
-                          const Divider(height: 1),
-                          for (final (i, p) in month.payments.indexed) ...[
-                            _paymentRow(context, p),
-                            if (i < month.payments.length - 1)
-                              const Divider(height: 1),
-                          ],
-                        ],
-                      ),
-                    )
-                    : const SizedBox.shrink(),
+          AnimatedDisclosure(
+            expanded: expanded && month.payments.isNotEmpty,
+            fade: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Column(
+                children: [
+                  const Divider(height: 1),
+                  for (final (i, p) in month.payments.indexed) ...[
+                    _paymentRow(context, p),
+                    if (i < month.payments.length - 1) const Divider(height: 1),
+                  ],
+                ],
+              ),
+            ),
           ),
         ],
       ),

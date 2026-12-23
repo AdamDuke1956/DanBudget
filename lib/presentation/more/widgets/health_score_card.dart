@@ -1,7 +1,8 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
-import '../../../core/utils/app_icons.dart';
 import '../../../core/widgets/animated_counter.dart';
 import '../../../core/widgets/glass.dart';
 import '../../../domain/engine/financial_health_score.dart';
@@ -26,9 +27,10 @@ class HealthScoreCard extends StatelessWidget {
       tilePadding: EdgeInsets.zero,
       shape: const Border(),
       collapsedShape: const Border(),
-      leading: AppIcons.badge(
-        icon: Icons.favorite_outline_rounded,
+      leading: _AnimatedScoreRing(
+        score: health.totalScore,
         color: gradeColor,
+        trackColor: colors.glassBorder,
       ),
       title: const Text('Financial health'),
       subtitle: Text(
@@ -178,4 +180,102 @@ class HealthScoreCard extends StatelessWidget {
       ],
     );
   }
+}
+
+class _AnimatedScoreRing extends StatelessWidget {
+  const _AnimatedScoreRing({
+    required this.score,
+    required this.color,
+    required this.trackColor,
+  });
+
+  final int score;
+  final Color color;
+  final Color trackColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final clamped = (score / 100.0).clamp(0.0, 1.0);
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    return SizedBox(
+      width: 42,
+      height: 42,
+      child: TweenAnimationBuilder<double>(
+        tween: Tween<double>(begin: 0.0, end: clamped),
+        duration:
+            reduceMotion ? Duration.zero : const Duration(milliseconds: 620),
+        curve: Curves.easeOutCubic,
+        builder: (context, progress, _) {
+          final displayScore = (progress * 100).round();
+          return CustomPaint(
+            painter: _ScoreRingPainter(
+              progress: progress,
+              color: color,
+              trackColor: trackColor,
+            ),
+            child: Center(
+              child: Text(
+                '$displayScore',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                  color: color,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _ScoreRingPainter extends CustomPainter {
+  _ScoreRingPainter({
+    required this.progress,
+    required this.color,
+    required this.trackColor,
+  });
+
+  final double progress;
+  final Color color;
+  final Color trackColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const strokeWidth = 3.5;
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = (math.min(size.width, size.height) - strokeWidth) / 2;
+
+    final trackPaint =
+        Paint()
+          ..color = trackColor
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = strokeWidth;
+    canvas.drawCircle(center, radius, trackPaint);
+
+    if (progress <= 0) return;
+
+    final arcPaint =
+        Paint()
+          ..color = color
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = strokeWidth
+          ..strokeCap = StrokeCap.round;
+
+    canvas.drawArc(
+      Rect.fromCircle(center: center, radius: radius),
+      -math.pi / 2,
+      2 * math.pi * progress,
+      false,
+      arcPaint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _ScoreRingPainter oldDelegate) =>
+      oldDelegate.progress != progress ||
+      oldDelegate.color != color ||
+      oldDelegate.trackColor != trackColor;
 }

@@ -44,7 +44,7 @@ class _CommitmentsScreenState extends ConsumerState<CommitmentsScreen> {
         final text = Theme.of(context).textTheme;
         return GlassSheetScaffold(
           title: 'Add commitment',
-          subtitle: 'Choose how you want to track this payment',
+          subtitle: 'Pick a payment type',
           leadingIcon: Icons.add_card_rounded,
           children: [
             GlassPanel(
@@ -72,7 +72,7 @@ class _CommitmentsScreenState extends ConsumerState<CommitmentsScreen> {
                         Text('SPayLater purchase', style: text.titleMedium),
                         const SizedBox(height: 2),
                         Text(
-                          'Shopee billing cycle, statement cutoff, and instalments',
+                          'Shopee billing cycle & instalments',
                           style: text.bodySmall,
                         ),
                       ],
@@ -105,12 +105,12 @@ class _CommitmentsScreenState extends ConsumerState<CommitmentsScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Loan or recurring payment',
+                          'Loan or recurring bill',
                           style: text.titleMedium,
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          'Car loan, PTPTN, credit card, or fixed monthly bill',
+                          'Car, PTPTN, card or fixed bill',
                           style: text.bodySmall,
                         ),
                       ],
@@ -197,7 +197,7 @@ class _CommitmentsScreenState extends ConsumerState<CommitmentsScreen> {
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        'Payments before this month will not be reserved from Safe to Spend.',
+                        'Months before this are not reserved from Safe to Spend.',
                         textAlign: TextAlign.center,
                         style: text.bodySmall?.copyWith(fontSize: 12),
                       ),
@@ -391,7 +391,7 @@ class _CommitmentsScreenState extends ConsumerState<CommitmentsScreen> {
                             ),
                             const SizedBox(height: 8),
                             Text(
-                              'Share of ${state.netSalary.netSalary.formatted} monthly take-home pay',
+                              'Of ${state.netSalary.netSalary.formatted} net pay',
                               style: text.bodySmall,
                             ),
                           ],
@@ -450,14 +450,28 @@ class _CommitmentsScreenState extends ConsumerState<CommitmentsScreen> {
                             SoundFx.play(Sfx.select);
                             setState(() => _isCompactView = !_isCompactView);
                           },
-                          icon: Icon(
-                            _isCompactView
-                                ? Icons.view_agenda_outlined
-                                : Icons.view_list_outlined,
-                            size: 18,
+                          icon: AnimatedSwitcher(
+                            duration:
+                                MediaQuery.disableAnimationsOf(context)
+                                    ? Duration.zero
+                                    : const Duration(milliseconds: 180),
+                            child: Icon(
+                              _isCompactView
+                                  ? Icons.view_agenda_outlined
+                                  : Icons.view_list_outlined,
+                              key: ValueKey(_isCompactView),
+                              size: 18,
+                            ),
                           ),
-                          label: Text(
-                            _isCompactView ? 'Show details' : 'Compact view',
+                          label: AnimatedSwitcher(
+                            duration:
+                                MediaQuery.disableAnimationsOf(context)
+                                    ? Duration.zero
+                                    : const Duration(milliseconds: 180),
+                            child: Text(
+                              _isCompactView ? 'Detailed' : 'Compact',
+                              key: ValueKey(_isCompactView),
+                            ),
                           ),
                         ),
                       ),
@@ -587,7 +601,7 @@ class _CommitmentsScreenState extends ConsumerState<CommitmentsScreen> {
 
     return GlassPanel(
       radius: 18,
-      padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
       tint: tone.withValues(alpha: colors.isDark ? 0.10 : 0.07),
       borderColor: tone.withValues(alpha: 0.28),
       onTap:
@@ -598,14 +612,49 @@ class _CommitmentsScreenState extends ConsumerState<CommitmentsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          LedgerRow(
-            'SPayLater · $status',
-            '${monthly.formatted}/mo',
-            color: tone,
-            detail:
-                '${ratio.toStringAsFixed(1)}% of ${intern ? "allowance" : "salary"} · ${balance.formatted} outstanding',
+          Row(
+            children: [
+              Expanded(
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text('SPayLater', style: text.titleMedium),
+                    _metricPill(context, status, tone),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                '${monthly.formatted}/mo',
+                style: text.titleMedium?.copyWith(
+                  color: tone,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              _metricPill(
+                context,
+                '${ratio.toStringAsFixed(1)}% of ${intern ? "allowance" : "pay"}',
+                colors.textSecondary,
+                filled: false,
+              ),
+              _metricPill(
+                context,
+                '${balance.formatted} left',
+                colors.accent,
+              ),
+            ],
           ),
           if (upcomingPreview.isNotEmpty) ...[
+            const SizedBox(height: 10),
             const Divider(height: 1),
             const SizedBox(height: 10),
             Row(
@@ -616,27 +665,13 @@ class _CommitmentsScreenState extends ConsumerState<CommitmentsScreen> {
                     runSpacing: 6,
                     children: [
                       for (final m in upcomingPreview)
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: colors.glassFill,
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: colors.glassBorder),
-                          ),
-                          child: Text(
-                            '${DateFormat('MMM').format(m.month)} ${Money(m.totalRemainingDueSen).formatted}',
-                            style: text.bodySmall?.copyWith(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w600,
-                              color:
-                                  m.totalRemainingDueSen == 0
-                                      ? colors.success
-                                      : colors.textPrimary,
-                            ),
-                          ),
+                        _metricPill(
+                          context,
+                          '${DateFormat('MMM').format(m.month)} ${Money(m.totalRemainingDueSen).formatted}',
+                          m.totalRemainingDueSen == 0
+                              ? colors.success
+                              : colors.textPrimary,
+                          filled: false,
                         ),
                     ],
                   ),
@@ -655,11 +690,64 @@ class _CommitmentsScreenState extends ConsumerState<CommitmentsScreen> {
     );
   }
 
+  Widget _metricPill(
+    BuildContext context,
+    String label,
+    Color color, {
+    bool filled = true,
+    IconData? icon,
+    VoidCallback? onTap,
+  }) {
+    final colors = AppColors.of(context);
+    final pill = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
+      decoration: BoxDecoration(
+        color:
+            filled
+                ? color.withValues(alpha: colors.isDark ? 0.16 : 0.10)
+                : colors.glassFill,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: filled ? color.withValues(alpha: 0.30) : colors.glassBorder,
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[
+            Icon(icon, size: 12, color: color),
+            const SizedBox(width: 4),
+          ],
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+                color: color,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (onTap == null) return pill;
+    return InkWell(
+      borderRadius: BorderRadius.circular(10),
+      onTap: onTap,
+      child: pill,
+    );
+  }
+
   Widget _payment(CommitmentsTableData item, bool spay, CycleBudget budget) {
     final colors = AppColors.of(context);
     final text = Theme.of(context).textTheme;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final bill = item.type == 'bill';
-    final dues = budget.due.where((d) => d.item.id == item.id);
+    final dues = budget.due.where((d) => d.item.id == item.id).toList();
     final first = item.firstDue;
     final upcoming = first != null && !first.isBefore(budget.cycle.end);
     final displayTitle = CommitmentLabels.display(item);
@@ -670,20 +758,6 @@ class _CommitmentsScreenState extends ConsumerState<CommitmentsScreen> {
             : AppIcons.getCommitmentIcon(item.type);
     final badgeColor = spay ? colors.accent : colors.primary;
 
-    final detail =
-        upcoming
-            ? 'Next due · ${DateFormat('d MMM yyyy').format(first)}'
-            : dues.isEmpty
-            ? 'No payment due this cycle'
-            : dues
-                .map((d) {
-                  final date =
-                      d.date.isBefore(budget.cycle.start)
-                          ? 'Carried forward'
-                          : DateFormat('d MMM').format(d.date);
-                  return '${d.status} · $date · ${Money(d.left).formatted} left';
-                })
-                .join('\n');
     final actions = [
       if (!bill) 'Settle early',
       if (dues.any((d) => d.left > 0)) 'Record payment',
@@ -702,7 +776,7 @@ class _CommitmentsScreenState extends ConsumerState<CommitmentsScreen> {
       padding: const EdgeInsets.only(bottom: 12),
       child: GlassPanel(
         radius: 20,
-        padding: const EdgeInsets.fromLTRB(16, 10, 10, 10),
+        padding: const EdgeInsets.fromLTRB(16, 10, 10, 12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -748,34 +822,56 @@ class _CommitmentsScreenState extends ConsumerState<CommitmentsScreen> {
                             ),
                           ],
                         ),
-                        const SizedBox(height: 3),
-                        if (upcoming && !bill)
-                          GestureDetector(
-                            onTap:
-                                busy ? null : () => _changeFirstPayment(item),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Flexible(
-                                  child: Text(
-                                    detail,
-                                    style: text.bodySmall?.copyWith(
-                                      color: colors.primary,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
+                        const SizedBox(height: 6),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            if (upcoming && !bill)
+                              _metricPill(
+                                context,
+                                'Starts ${DateFormat('d MMM y').format(first)}',
+                                colors.primary,
+                                icon: Icons.edit_calendar_rounded,
+                                onTap:
+                                    busy
+                                        ? null
+                                        : () => _changeFirstPayment(item),
+                              )
+                            else if (dues.isEmpty)
+                              _metricPill(
+                                context,
+                                'None due this cycle',
+                                colors.textSecondary,
+                                filled: false,
+                              )
+                            else
+                              for (final d in dues)
+                                _metricPill(
+                                  context,
+                                  '${d.status} · ${d.date.isBefore(budget.cycle.start) ? "Carried" : DateFormat('d MMM').format(d.date)}${d.left > 0 ? " · ${Money(d.left).formatted}" : ""}',
+                                  d.left == 0
+                                      ? colors.success
+                                      : d.date.isBefore(budget.cycle.start)
+                                      ? colors.warning
+                                      : colors.accent,
                                 ),
-                                const SizedBox(width: 4),
-                                Icon(
-                                  Icons.edit_calendar_rounded,
-                                  size: 13,
-                                  color: colors.primary,
-                                ),
-                              ],
-                            ),
-                          )
-                        else
-                          Text(detail, style: text.bodySmall),
+                            if (!bill) ...[
+                              _metricPill(
+                                context,
+                                '${Money(item.remainingAmountSen).formatted} left',
+                                colors.textSecondary,
+                                filled: false,
+                              ),
+                              _metricPill(
+                                context,
+                                '${item.remainingTenureMonths}m left',
+                                colors.textSecondary,
+                                filled: false,
+                              ),
+                            ],
+                          ],
+                        ),
                       ],
                     ),
                   ),
@@ -807,54 +903,53 @@ class _CommitmentsScreenState extends ConsumerState<CommitmentsScreen> {
                 ),
               ],
             ),
-            if (!bill) ...[
-              Padding(
-                padding: const EdgeInsets.only(right: 6, top: 2),
-                child: Text(
-                  '${Money(item.remainingAmountSen).formatted} remaining · ${item.remainingTenureMonths} ${item.remainingTenureMonths == 1 ? "month" : "months"} left',
-                  style: text.bodySmall,
-                ),
-              ),
-              if (!_isCompactView && item.totalAmountSen > 0)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8, right: 6),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(5),
-                    child: TweenAnimationBuilder<double>(
-                      tween: Tween(begin: 0, end: progress),
-                      duration:
-                          MediaQuery.disableAnimationsOf(context)
-                              ? Duration.zero
-                              : const Duration(milliseconds: 350),
-                      curve: Curves.easeOutCubic,
-                      builder:
-                          (_, value, __) => LinearProgressIndicator(
-                            value: value,
-                            minHeight: 5,
-                            backgroundColor: colors.outline.withValues(
-                              alpha: 0.45,
-                            ),
-                            color: badgeColor,
-                          ),
-                    ),
-                  ),
-                ),
-            ],
-            if (!_isCompactView && actions.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Wrap(
-                  alignment: WrapAlignment.end,
-                  spacing: 4,
-                  children: [
-                    for (final a in actions)
-                      TextButton(
-                        onPressed: busy ? null : () => _confirm(item, a),
-                        child: Text(a),
+            AnimatedDisclosure(
+              expanded: !_isCompactView,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (!bill && item.totalAmountSen > 0)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8, right: 6),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(5),
+                        child: TweenAnimationBuilder<double>(
+                          tween: Tween(begin: 0, end: progress),
+                          duration:
+                              reduceMotion
+                                  ? Duration.zero
+                                  : const Duration(milliseconds: 350),
+                          curve: Curves.easeOutCubic,
+                          builder:
+                              (_, value, __) => LinearProgressIndicator(
+                                value: value,
+                                minHeight: 5,
+                                backgroundColor: colors.outline.withValues(
+                                  alpha: 0.45,
+                                ),
+                                color: badgeColor,
+                              ),
+                        ),
                       ),
-                  ],
-                ),
+                    ),
+                  if (actions.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Wrap(
+                        alignment: WrapAlignment.end,
+                        spacing: 4,
+                        children: [
+                          for (final a in actions)
+                            TextButton(
+                              onPressed: busy ? null : () => _confirm(item, a),
+                              child: Text(a),
+                            ),
+                        ],
+                      ),
+                    ),
+                ],
               ),
+            ),
           ],
         ),
       ),

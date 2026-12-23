@@ -15,6 +15,7 @@ import '../../core/widgets/save_button.dart';
 import '../../core/widgets/surface_card.dart';
 import '../../data/providers/database_providers.dart';
 import '../../data/providers/tax_provider.dart';
+import '../../data/services/backup_service.dart';
 import '../../domain/engine/lhdn_tax_engine.dart';
 import 'widgets/log_tax_receipt_sheet.dart';
 import 'widgets/tax_profile_edit_sheet.dart';
@@ -29,6 +30,7 @@ class TaxOptimizerScreen extends ConsumerStatefulWidget {
 class _TaxOptimizerScreenState extends ConsumerState<TaxOptimizerScreen>
     with SingleTickerProviderStateMixin {
   late final TabController _tabController;
+  bool _showCalcDetails = false;
   final TextEditingController _simDescCtrl = TextEditingController(
     text: 'Home broadband bill',
   );
@@ -83,10 +85,18 @@ class _TaxOptimizerScreenState extends ConsumerState<TaxOptimizerScreen>
 
   Future<void> _copyEFilingSummary(TaxDashboardData data) async {
     final r = data.taxResult;
+    var versionSuffix = '';
+    try {
+      final raw = await BackupService.version();
+      final clean = raw.split('+').first.trim();
+      if (clean.isNotEmpty) {
+        versionSuffix = ' v$clean';
+      }
+    } catch (_) {}
     final buffer =
         StringBuffer()
           ..writeln(
-            '=== LHDN FORM BE SUMMARY (YA ${data.assessmentYear}) — DANBUDGET v1.7.2 ===',
+            '=== LHDN FORM BE SUMMARY (YA ${data.assessmentYear}) — DANBUDGET$versionSuffix ===',
           )
           ..writeln(
             '1. Total Annual Gross Income: ${r.totalGrossIncome.formatted}',
@@ -324,47 +334,72 @@ class _TaxOptimizerScreenState extends ConsumerState<TaxOptimizerScreen>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const LedgerHeading('How your tax is calculated'),
+                LedgerHeading(
+                  'Tax calculation',
+                  action: TextButton.icon(
+                    key: const Key('tax_calc_details_toggle'),
+                    onPressed: () {
+                      SoundFx.play(Sfx.select);
+                      setState(() => _showCalcDetails = !_showCalcDetails);
+                    },
+                    icon: AnimatedRotation(
+                      turns: _showCalcDetails ? 0.5 : 0.0,
+                      duration:
+                          MediaQuery.disableAnimationsOf(context)
+                              ? Duration.zero
+                              : const Duration(milliseconds: 200),
+                      child: const Icon(Icons.expand_more_rounded, size: 18),
+                    ),
+                    label: Text(_showCalcDetails ? 'Hide details' : 'Details'),
+                    style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                    ),
+                  ),
+                ),
                 _StepRow(
                   step: '1',
-                  label: 'Total Annual Gross Income',
+                  label: 'Annual gross income',
                   sublabel:
-                      'Base (${data.taxInput.annualBaseSalary.formattedCompact}) + Bonus (${data.taxInput.annualBonuses.formattedCompact}) + Allowances (${data.taxInput.annualTaxableAllowances.formattedCompact}) + Other (${data.taxInput.annualOtherIncome.formattedCompact})',
+                      'Base ${data.taxInput.annualBaseSalary.formattedCompact} + Bonus ${data.taxInput.annualBonuses.formattedCompact} + Allowances ${data.taxInput.annualTaxableAllowances.formattedCompact} + Other ${data.taxInput.annualOtherIncome.formattedCompact}',
                   value: r.totalGrossIncome.formatted,
+                  showDetails: _showCalcDetails,
                   colors: colors,
                 ),
                 _StepRow(
                   step: '2',
-                  label: 'Total Statutory Reliefs (Pelepasan Cukai)',
-                  sublabel:
-                      'Sum of all valid claimable categories (strictly capped)',
+                  label: 'Statutory reliefs',
+                  sublabel: 'Capped claimable categories (Pelepasan Cukai)',
                   value: '-${r.totalStatutoryReliefs.formatted}',
                   valueColor: colors.success,
+                  showDetails: _showCalcDetails,
                   colors: colors,
                 ),
                 const Divider(height: 16),
                 _StepRow(
                   step: '3',
-                  label: 'Chargeable Income (Pendapatan Bercukai)',
-                  sublabel: 'Total Gross Income minus Total Statutory Reliefs',
+                  label: 'Chargeable income',
+                  sublabel: 'Gross income minus statutory reliefs',
                   value: r.chargeableIncome.formatted,
                   isBold: true,
+                  showDetails: _showCalcDetails,
                   colors: colors,
                 ),
                 _StepRow(
                   step: '4',
-                  label: 'Calculated Tax (Progressive 0% – 30%)',
-                  sublabel: 'Marginal Tax Rate: ${r.marginalRatePercentLabel}',
+                  label: 'Tax before rebates',
+                  sublabel: 'Marginal bracket ${r.marginalRatePercentLabel}',
                   value: r.calculatedTaxBeforeRebates.formatted,
+                  showDetails: _showCalcDetails,
                   colors: colors,
                 ),
                 _StepRow(
                   step: '5',
-                  label: 'Tax Rebates (Individual RM400 + Zakat 1:1)',
+                  label: 'Tax rebates',
                   sublabel:
-                      'Ind. Rebate: ${r.individualRebate.formattedCompact} ${r.qualifiesForIndividualRebate ? "(<= RM35k)" : "(> RM35k)"} • Zakat: ${r.zakatRebateApplied.formattedCompact}',
+                      'Individual ${r.individualRebate.formattedCompact} ${r.qualifiesForIndividualRebate ? "(<= RM35k)" : "(> RM35k)"} · Zakat ${r.zakatRebateApplied.formattedCompact}',
                   value: '-${r.totalTaxRebates.formatted}',
                   valueColor: colors.success,
+                  showDetails: _showCalcDetails,
                   colors: colors,
                 ),
                 const Divider(height: 16),
@@ -374,10 +409,10 @@ class _TaxOptimizerScreenState extends ConsumerState<TaxOptimizerScreen>
                       r.netRefundOrPayable.sen == 0
                           ? 'Tax balance'
                           : r.isRefund
-                          ? 'Final Tax Refund (PCB Paid - Final Tax)'
-                          : 'Final Tax Payable (PCB Paid - Final Tax)',
+                          ? 'Estimated refund'
+                          : 'Tax payable',
                   sublabel:
-                      'PCB Paid (${r.annualPcbPaid.formatted}) - Final Tax (${r.finalCalculatedTax.formatted})',
+                      'PCB paid (${r.annualPcbPaid.formatted}) − Final tax (${r.finalCalculatedTax.formatted})',
                   value:
                       r.netRefundOrPayable.sen == 0
                           ? Money.zero.formatted
@@ -386,6 +421,7 @@ class _TaxOptimizerScreenState extends ConsumerState<TaxOptimizerScreen>
                           : '-${r.additionalTaxPayable.formatted}',
                   valueColor: r.isRefund ? colors.success : colors.warning,
                   isBold: true,
+                  showDetails: _showCalcDetails,
                   colors: colors,
                 ),
               ],
@@ -466,7 +502,7 @@ class _TaxOptimizerScreenState extends ConsumerState<TaxOptimizerScreen>
                           Text('Estimate tax relief', style: text.titleMedium),
                           const SizedBox(height: 2),
                           Text(
-                            'Type an expense or tap a preset to see its relief bucket and tax saved.',
+                            'Test an item to check its relief bucket & tax saved.',
                             style: text.bodySmall,
                           ),
                         ],
@@ -746,13 +782,13 @@ class _TaxOptimizerScreenState extends ConsumerState<TaxOptimizerScreen>
                       ),
                       const SizedBox(height: 12),
                       Text(
-                        'No receipts logged for YA ${data.assessmentYear} yet.',
+                        'No receipts for YA ${data.assessmentYear}.',
                         textAlign: TextAlign.center,
                         style: text.titleMedium,
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'Tap "Add receipt" or use the simulator to log one.',
+                        'Add a receipt or save one from the estimator.',
                         textAlign: TextAlign.center,
                         style: text.bodySmall,
                       ),
@@ -1142,6 +1178,7 @@ class _StepRow extends StatelessWidget {
   final String value;
   final Color? valueColor;
   final bool isBold;
+  final bool showDetails;
   final AppPalette colors;
 
   const _StepRow({
@@ -1151,13 +1188,14 @@ class _StepRow extends StatelessWidget {
     required this.value,
     this.valueColor,
     this.isBold = false,
+    required this.showDetails,
     required this.colors,
   });
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
+      padding: const EdgeInsets.symmetric(vertical: 7),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1182,15 +1220,24 @@ class _StepRow extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 4),
-          Text(sublabel, style: Theme.of(context).textTheme.bodySmall),
+          AnimatedDisclosure(
+            expanded: showDetails,
+            duration: const Duration(milliseconds: 200),
+            child: Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                sublabel,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
+          ),
         ],
       ),
     );
   }
 }
 
-class _ReliefBucketCard extends StatelessWidget {
+class _ReliefBucketCard extends StatefulWidget {
   final BucketUtilization utilization;
   final double marginalRate;
   final AppPalette colors;
@@ -1204,8 +1251,16 @@ class _ReliefBucketCard extends StatelessWidget {
   });
 
   @override
+  State<_ReliefBucketCard> createState() => _ReliefBucketCardState();
+}
+
+class _ReliefBucketCardState extends State<_ReliefBucketCard> {
+  bool _showRule = false;
+
+  @override
   Widget build(BuildContext context) {
-    final u = utilization;
+    final u = widget.utilization;
+    final colors = widget.colors;
     final text = Theme.of(context).textTheme;
     final barColor =
         u.isSaturated
@@ -1225,7 +1280,7 @@ class _ReliefBucketCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 Expanded(
                   child: Text(
@@ -1233,10 +1288,26 @@ class _ReliefBucketCard extends StatelessWidget {
                     style: text.titleMedium?.copyWith(fontSize: 14),
                   ),
                 ),
-                if (onTapAddReceipt != null)
+                IconButton(
+                  tooltip: _showRule ? 'Hide relief rules' : 'Relief rules',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () {
+                    SoundFx.play(Sfx.select);
+                    setState(() => _showRule = !_showRule);
+                  },
+                  icon: Icon(
+                    _showRule
+                        ? Icons.info_rounded
+                        : Icons.info_outline_rounded,
+                    size: 19,
+                    color: _showRule ? colors.primary : colors.textSecondary,
+                  ),
+                ),
+                if (widget.onTapAddReceipt != null)
                   IconButton(
                     tooltip: 'Add receipt for ${u.bucket.title}',
-                    onPressed: onTapAddReceipt,
+                    visualDensity: VisualDensity.compact,
+                    onPressed: widget.onTapAddReceipt,
                     icon: Icon(
                       Icons.add_circle_outline_rounded,
                       color: colors.primary,
@@ -1306,10 +1377,16 @@ class _ReliefBucketCard extends StatelessWidget {
                     }).toList(),
               ),
             ],
-            const SizedBox(height: 8),
-            Text(
-              u.bucket.ruleSummary,
-              style: text.bodySmall?.copyWith(fontSize: 12, height: 1.35),
+            AnimatedDisclosure(
+              expanded: _showRule,
+              duration: const Duration(milliseconds: 200),
+              child: Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: Text(
+                  u.bucket.ruleSummary,
+                  style: text.bodySmall?.copyWith(fontSize: 12, height: 1.35),
+                ),
+              ),
             ),
           ],
         ),
