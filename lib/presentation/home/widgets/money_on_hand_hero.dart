@@ -217,6 +217,43 @@ class _AccountBalanceRow extends StatelessWidget {
     final duration =
         reduceMotion ? Duration.zero : const Duration(milliseconds: 180);
 
+    final amountWidget = AnimatedSwitcher(
+      duration: duration,
+      switchInCurve: Curves.easeOutCubic,
+      switchOutCurve: Curves.easeIn,
+      transitionBuilder: (child, animation) {
+        if (reduceMotion) return child;
+        return FadeTransition(
+          opacity: animation,
+          child: SlideTransition(
+            position: Tween<Offset>(
+              begin: const Offset(0, 0.14),
+              end: Offset.zero,
+            ).animate(animation),
+            child: child,
+          ),
+        );
+      },
+      child:
+          hidden
+              ? Text(
+                '••••',
+                key: const ValueKey('hidden'),
+                semanticsLabel: 'Balance hidden',
+                style: AppTypography.moneyAmount(
+                  fontSize: 15,
+                  color: colors.textSecondary,
+                ),
+                textAlign: TextAlign.end,
+              )
+              : Text(
+                amountText,
+                key: ValueKey(amountText),
+                style: AppTypography.moneyAmount(fontSize: 15),
+                textAlign: TextAlign.end,
+              ),
+    );
+
     return Material(
       type: MaterialType.transparency,
       child: InkWell(
@@ -231,48 +268,38 @@ class _AccountBalanceRow extends StatelessWidget {
                 icon,
                 const SizedBox(width: 12),
                 Expanded(
-                  child: Text(
-                    name,
-                    style: text.titleMedium,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                AnimatedSwitcher(
-                  duration: duration,
-                  switchInCurve: Curves.easeOutCubic,
-                  switchOutCurve: Curves.easeIn,
-                  transitionBuilder: (child, animation) {
-                    if (reduceMotion) return child;
-                    return FadeTransition(
-                      opacity: animation,
-                      child: SlideTransition(
-                        position: Tween<Offset>(
-                          begin: const Offset(0, 0.14),
-                          end: Offset.zero,
-                        ).animate(animation),
-                        child: child,
-                      ),
-                    );
-                  },
-                  child:
-                      hidden
-                          ? Text(
-                            '••••',
-                            key: const ValueKey('hidden'),
-                            semanticsLabel: 'Balance hidden',
-                            style: AppTypography.moneyAmount(
-                              fontSize: 15,
-                              color: colors.textSecondary,
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      if (constraints.maxWidth <
+                          MediaQuery.textScalerOf(context).scale(200)) {
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              name,
+                              style: text.titleMedium,
+                              overflow: TextOverflow.ellipsis,
                             ),
-                            textAlign: TextAlign.end,
-                          )
-                          : Text(
-                            amountText,
-                            key: ValueKey(amountText),
-                            style: AppTypography.moneyAmount(fontSize: 15),
-                            textAlign: TextAlign.end,
+                            const SizedBox(height: 2),
+                            amountWidget,
+                          ],
+                        );
+                      }
+                      return Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              name,
+                              style: text.titleMedium,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
+                          const SizedBox(width: 8),
+                          amountWidget,
+                        ],
+                      );
+                    },
+                  ),
                 ),
               ],
             ),

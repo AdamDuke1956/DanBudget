@@ -30,14 +30,16 @@ class CommitmentsScreen extends ConsumerStatefulWidget {
   ConsumerState<CommitmentsScreen> createState() => _CommitmentsScreenState();
 }
 
+enum _AddCommitmentChoice { spayLater, necessity, loan }
+
 class _CommitmentsScreenState extends ConsumerState<CommitmentsScreen> {
-  String _filterTab = 'all'; // 'all', 'spaylater', 'loans'
+  String _filterTab = 'all'; // 'all', 'necessities', 'spaylater', 'loans'
   bool _isCompactView = false;
 
   final _busy = <int>{};
 
   Future<void> _showAddChoice() async {
-    final spay = await showGlassSheet<bool>(
+    final choice = await showGlassSheet<_AddCommitmentChoice>(
       context,
       builder: (context) {
         final colors = AppColors.of(context);
@@ -54,7 +56,7 @@ class _CommitmentsScreenState extends ConsumerState<CommitmentsScreen> {
                 alpha: colors.isDark ? 0.12 : 0.08,
               ),
               borderColor: colors.primary.withValues(alpha: 0.30),
-              onTap: () => Navigator.pop(context, true),
+              onTap: () => Navigator.pop(context, _AddCommitmentChoice.spayLater),
               child: Row(
                 children: [
                   AppIcons.badge(
@@ -89,7 +91,49 @@ class _CommitmentsScreenState extends ConsumerState<CommitmentsScreen> {
             GlassPanel(
               radius: 20,
               padding: const EdgeInsets.all(16),
-              onTap: () => Navigator.pop(context, false),
+              tint: colors.success.withValues(
+                alpha: colors.isDark ? 0.10 : 0.07,
+              ),
+              borderColor: colors.success.withValues(alpha: 0.28),
+              onTap: () => Navigator.pop(context, _AddCommitmentChoice.necessity),
+              child: Row(
+                children: [
+                  AppIcons.badge(
+                    icon: Icons.receipt_long_rounded,
+                    color: colors.success,
+                    size: 22,
+                    containerSize: 44,
+                    borderRadius: 14,
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Monthly necessity or bill',
+                          style: text.titleMedium,
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'My50 Pass, Internet, Rent — not counted as debt',
+                          style: text.bodySmall,
+                        ),
+                      ],
+                    ),
+                  ),
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    color: colors.textSecondary,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            GlassPanel(
+              radius: 20,
+              padding: const EdgeInsets.all(16),
+              onTap: () => Navigator.pop(context, _AddCommitmentChoice.loan),
               child: Row(
                 children: [
                   AppIcons.badge(
@@ -105,12 +149,12 @@ class _CommitmentsScreenState extends ConsumerState<CommitmentsScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Loan or recurring bill',
+                          'Loan or instalment',
                           style: text.titleMedium,
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          'Car, PTPTN, card or fixed bill',
+                          'Car loan, PTPTN, credit card, personal loan',
                           style: text.bodySmall,
                         ),
                       ],
@@ -127,11 +171,14 @@ class _CommitmentsScreenState extends ConsumerState<CommitmentsScreen> {
         );
       },
     );
-    if (!mounted || spay == null) return;
-    if (spay) {
-      await AddSpayLaterSheet.show(context);
-    } else {
-      await AddCommitmentSheet.show(context);
+    if (!mounted || choice == null) return;
+    switch (choice) {
+      case _AddCommitmentChoice.spayLater:
+        await AddSpayLaterSheet.show(context);
+      case _AddCommitmentChoice.necessity:
+        await AddCommitmentSheet.show(context, initialType: 'bill');
+      case _AddCommitmentChoice.loan:
+        await AddCommitmentSheet.show(context, initialType: 'other');
     }
   }
 
@@ -269,9 +316,10 @@ class _CommitmentsScreenState extends ConsumerState<CommitmentsScreen> {
                     state.activeCommitments
                         .where((c) => c.type != 'bill')
                         .toList();
-                final bills = state.activeCommitments.where(
-                  (c) => c.type == 'bill',
-                );
+                final bills =
+                    state.activeCommitments
+                        .where((c) => c.type == 'bill')
+                        .toList();
                 final spay =
                     commitments
                         .where((c) => c.type.toLowerCase() == 'spaylater')
@@ -409,12 +457,14 @@ class _CommitmentsScreenState extends ConsumerState<CommitmentsScreen> {
                             onPressed:
                                 () => UpcomingCommitmentsSheet.show(
                                   context,
-                                  initialFilter:
-                                      _filterTab == 'spaylater'
-                                          ? CommitmentForecastFilter.spayLater
-                                          : _filterTab == 'loans'
-                                          ? CommitmentForecastFilter.loans
-                                          : CommitmentForecastFilter.all,
+                                  initialFilter: switch (_filterTab) {
+                                    'necessities' =>
+                                      CommitmentForecastFilter.bills,
+                                    'spaylater' =>
+                                      CommitmentForecastFilter.spayLater,
+                                    'loans' => CommitmentForecastFilter.loans,
+                                    _ => CommitmentForecastFilter.all,
+                                  },
                                 ),
                             icon: const Icon(
                               Icons.calendar_month_outlined,
@@ -479,6 +529,7 @@ class _CommitmentsScreenState extends ConsumerState<CommitmentsScreen> {
                     LedgerFilters(
                       options: {
                         'all': 'All',
+                        'necessities': 'Necessities (${bills.length})',
                         'spaylater': 'SPayLater (${spay.length})',
                         'loans': 'Loans (${loans.length})',
                       },
@@ -486,9 +537,28 @@ class _CommitmentsScreenState extends ConsumerState<CommitmentsScreen> {
                       onChanged: (value) => setState(() => _filterTab = value),
                     ),
                     const SizedBox(height: 12),
-                    if (_filterTab == 'all' &&
+                    if ((_filterTab == 'all' || _filterTab == 'necessities') &&
                         (bills.isNotEmpty || paused.isNotEmpty)) ...[
-                      const LedgerHeading('Recurring bills'),
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Semantics(
+                              header: true,
+                              child: Text(
+                                'Monthly necessities',
+                                style: text.titleLarge,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              'Reserved monthly · Not counted as debt',
+                              style: text.bodySmall,
+                            ),
+                          ],
+                        ),
+                      ),
                       for (final c in bills) _payment(c, false, state.budget),
                       for (final c in paused)
                         Padding(
@@ -516,7 +586,33 @@ class _CommitmentsScreenState extends ConsumerState<CommitmentsScreen> {
                           ),
                         ),
                     ],
-                    if ((commitments.isEmpty &&
+                    if (_filterTab == 'necessities' &&
+                        bills.isEmpty &&
+                        paused.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 20),
+                        child: GlassPanel(
+                          radius: 20,
+                          padding: const EdgeInsets.all(20),
+                          child: Column(
+                            children: [
+                              Text(
+                                'No monthly necessities yet',
+                                style: text.titleMedium,
+                                textAlign: TextAlign.center,
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                'Add recurring costs like My50 Pass, internet, or rent without counting them as debt.',
+                                style: text.bodySmall,
+                                textAlign: TextAlign.center,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    if ((_filterTab == 'all' &&
+                            commitments.isEmpty &&
                             bills.isEmpty &&
                             paused.isEmpty) ||
                         (_filterTab == 'loans' && loans.isEmpty) ||
@@ -527,7 +623,7 @@ class _CommitmentsScreenState extends ConsumerState<CommitmentsScreen> {
                           radius: 20,
                           padding: const EdgeInsets.all(20),
                           child: Text(
-                            commitments.isEmpty
+                            commitments.isEmpty && _filterTab == 'all'
                                 ? 'No active commitments'
                                 : 'No payments in this group',
                             style: text.bodySmall,
@@ -535,7 +631,8 @@ class _CommitmentsScreenState extends ConsumerState<CommitmentsScreen> {
                           ),
                         ),
                       ),
-                    if (_filterTab != 'loans' && spay.isNotEmpty) ...[
+                    if ((_filterTab == 'all' || _filterTab == 'spaylater') &&
+                        spay.isNotEmpty) ...[
                       _spaySummary(
                         spay,
                         state,
@@ -544,7 +641,8 @@ class _CommitmentsScreenState extends ConsumerState<CommitmentsScreen> {
                       for (final item in spay)
                         _payment(item, true, state.budget),
                     ],
-                    if (_filterTab != 'spaylater' && loans.isNotEmpty) ...[
+                    if ((_filterTab == 'all' || _filterTab == 'loans') &&
+                        loans.isNotEmpty) ...[
                       const SizedBox(height: 10),
                       Padding(
                         padding: const EdgeInsets.only(left: 4, bottom: 8),
@@ -884,6 +982,8 @@ class _CommitmentsScreenState extends ConsumerState<CommitmentsScreen> {
                       spay
                           ? AddSpayLaterSheet.edit(context, item)
                           : AddCommitmentSheet.edit(context, item);
+                    } else if (action == 'Move to necessities') {
+                      _moveToNecessities(item);
                     } else if (action == 'Change first payment') {
                       _changeFirstPayment(item);
                     } else {
@@ -894,6 +994,7 @@ class _CommitmentsScreenState extends ConsumerState<CommitmentsScreen> {
                       (_) => [
                         for (final action in [
                           'Edit',
+                          if (!bill && !spay) 'Move to necessities',
                           if (!bill) 'Change first payment',
                           if (_isCompactView) ...actions,
                           if (!bill) 'Delete',
@@ -954,6 +1055,71 @@ class _CommitmentsScreenState extends ConsumerState<CommitmentsScreen> {
         ),
       ),
     );
+  }
+
+  Future<void> _moveToNecessities(CommitmentsTableData item) async {
+    if (_busy.contains(item.id)) return;
+    final displayTitle = CommitmentLabels.display(item);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder:
+          (context) => AlertDialog(
+            scrollable: true,
+            title: Text('Move $displayTitle to necessities?'),
+            content: const Text(
+              'Removes the loan balance and 12-month tenure from debt totals while keeping past payments and reserving the monthly amount each cycle.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('Move'),
+              ),
+            ],
+          ),
+    );
+    if (!mounted || confirmed != true || _busy.contains(item.id)) return;
+    setState(() => _busy.add(item.id));
+    try {
+      await ref
+          .read(commitmentRepositoryProvider)
+          .updateCommitment(
+            id: item.id,
+            title: item.title,
+            type: 'bill',
+            totalAmountSen: 0,
+            monthlyPaymentSen: item.monthlyPaymentSen,
+            remainingAmountSen: 0,
+            interestRateAnnual: 0.0,
+            totalTenureMonths: 0,
+            remainingTenureMonths: 0,
+            dueDayOfMonth: item.dueDayOfMonth,
+            firstDueDate: item.firstDueDate,
+            isActive: true,
+          );
+      SoundFx.play(Sfx.success);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Moved $displayTitle to monthly necessities'),
+          ),
+        );
+      }
+    } catch (_) {
+      SoundFx.play(Sfx.error);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Couldn’t update the commitment. Try again.'),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy.remove(item.id));
+    }
   }
 
   Future<void> _confirm(CommitmentsTableData item, String action) async {

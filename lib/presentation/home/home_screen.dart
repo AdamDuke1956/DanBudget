@@ -30,8 +30,17 @@ class HomeScreen extends ConsumerStatefulWidget {
 enum _Activity { all, expenses, transfers }
 
 class _HomeScreenState extends ConsumerState<HomeScreen> {
+  static const int _activityPageSize = 5;
+
   bool _balancesHidden = false;
   _Activity _filter = _Activity.all;
+  int _activityPage = 0;
+
+  void _setActivityPage(int page) {
+    if (page == _activityPage) return;
+    SoundFx.play(Sfx.select);
+    setState(() => _activityPage = page);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -63,6 +72,19 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 );
                 final name = cleanLabel(state.profile.name);
                 final items = _activity(state, inflows);
+                final totalPages =
+                    items.isEmpty
+                        ? 1
+                        : (items.length + _activityPageSize - 1) ~/
+                            _activityPageSize;
+                final currentPage = _activityPage.clamp(0, totalPages - 1);
+                final startIndex = currentPage * _activityPageSize;
+                final endIndex = (startIndex + _activityPageSize).clamp(
+                  0,
+                  items.length,
+                );
+                final pageItems = items.sublist(startIndex, endIndex);
+                final reduceMotion = MediaQuery.disableAnimationsOf(context);
                 return RefreshIndicator.adaptive(
                   color: colors.primary,
                   onRefresh: () async {
@@ -343,7 +365,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                             },
                             selected: _filter,
                             onChanged:
-                                (value) => setState(() => _filter = value),
+                                (value) => setState(() {
+                                  _filter = value;
+                                  _activityPage = 0;
+                                }),
                           ),
                           const SizedBox(height: 12),
                           if (items.isEmpty)
@@ -371,9 +396,60 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
-                                  for (final (i, item) in items.indexed) ...[
-                                    item.row,
-                                    if (i < items.length - 1) const Divider(),
+                                  AnimatedSwitcher(
+                                    duration:
+                                        reduceMotion
+                                            ? Duration.zero
+                                            : const Duration(milliseconds: 200),
+                                    switchInCurve: Curves.easeOutCubic,
+                                    switchOutCurve: Curves.easeInCubic,
+                                    layoutBuilder:
+                                        (currentChild, previousChildren) =>
+                                            Stack(
+                                              alignment: Alignment.topCenter,
+                                              children: [
+                                                ...previousChildren,
+                                                if (currentChild != null)
+                                                  currentChild,
+                                              ],
+                                            ),
+                                    transitionBuilder: (child, animation) {
+                                      if (reduceMotion) return child;
+                                      return FadeTransition(
+                                        opacity: animation,
+                                        child: SlideTransition(
+                                          position: Tween<Offset>(
+                                            begin: const Offset(0, 0.03),
+                                            end: Offset.zero,
+                                          ).animate(animation),
+                                          child: child,
+                                        ),
+                                      );
+                                    },
+                                    child: Column(
+                                      key: ValueKey((_filter, currentPage)),
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      children: [
+                                        for (final (i, item)
+                                            in pageItems.indexed) ...[
+                                          item.row,
+                                          if (i < pageItems.length - 1)
+                                            const Divider(),
+                                        ],
+                                      ],
+                                    ),
+                                  ),
+                                  if (totalPages > 1) ...[
+                                    const Divider(),
+                                    _ActivityPaginationBar(
+                                      currentPage: currentPage,
+                                      totalPages: totalPages,
+                                      startItem: startIndex + 1,
+                                      endItem: endIndex,
+                                      totalItems: items.length,
+                                      onPageSelected: _setActivityPage,
+                                    ),
                                   ],
                                 ],
                               ),
@@ -845,6 +921,182 @@ class _HeroStatusPill extends StatelessWidget {
                 color: color,
               ),
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ActivityPaginationBar extends StatelessWidget {
+  const _ActivityPaginationBar({
+    required this.currentPage,
+    required this.totalPages,
+    required this.startItem,
+    required this.endItem,
+    required this.totalItems,
+    required this.onPageSelected,
+  });
+
+  final int currentPage;
+  final int totalPages;
+  final int startItem;
+  final int endItem;
+  final int totalItems;
+  final ValueChanged<int> onPageSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    final text = Theme.of(context).textTheme;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final animDuration =
+        reduceMotion ? Duration.zero : const Duration(milliseconds: 200);
+    final canPrev = currentPage > 0;
+    final canNext = currentPage < totalPages - 1;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        children: [
+          IconButton(
+            key: const Key('recent_activity_prev_page'),
+            tooltip: 'Previous page',
+            onPressed: canPrev ? () => onPageSelected(currentPage - 1) : null,
+            constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+            color: colors.textPrimary,
+            disabledColor: colors.textSecondary.withValues(alpha: 0.35),
+            icon: const Icon(Icons.chevron_left_rounded),
+          ),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child:
+                  totalPages <= 7
+                      ? Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Wrap(
+                            alignment: WrapAlignment.center,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: 2,
+                            runSpacing: 2,
+                            children: [
+                              for (var i = 0; i < totalPages; i++)
+                                Semantics(
+                                  button: true,
+                                  selected: i == currentPage,
+                                  label: 'Page ${i + 1} of $totalPages',
+                                  child: InkWell(
+                                    borderRadius: BorderRadius.circular(999),
+                                    onTap:
+                                        i == currentPage
+                                            ? null
+                                            : () => onPageSelected(i),
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 4,
+                                        vertical: 8,
+                                      ),
+                                      child: AnimatedContainer(
+                                        duration: animDuration,
+                                        curve: Curves.easeOutCubic,
+                                        width: i == currentPage ? 18 : 6,
+                                        height: 6,
+                                        decoration: BoxDecoration(
+                                          color:
+                                              i == currentPage
+                                                  ? colors.primary
+                                                  : colors.controlOutline
+                                                      .withValues(
+                                                        alpha:
+                                                            colors.isDark
+                                                                ? 0.65
+                                                                : 0.5,
+                                                      ),
+                                          borderRadius: BorderRadius.circular(
+                                            999,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                          Text(
+                            '${currentPage + 1} / $totalPages',
+                            key: const Key('recent_activity_page_label'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: text.labelSmall?.copyWith(
+                              color: colors.textSecondary,
+                              fontWeight: FontWeight.w600,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                        ],
+                      )
+                      : Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: colors.primary.withValues(
+                                alpha: colors.isDark ? 0.16 : 0.10,
+                              ),
+                              borderRadius: BorderRadius.circular(999),
+                              border: Border.all(
+                                color: colors.primary.withValues(alpha: 0.30),
+                              ),
+                            ),
+                            child: Text(
+                              '${currentPage + 1} / $totalPages',
+                              key: const Key('recent_activity_page_label'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.center,
+                              style: text.labelSmall?.copyWith(
+                                color: colors.primary,
+                                fontWeight: FontWeight.w700,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            '$startItem-$endItem of $totalItems',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: text.labelSmall?.copyWith(
+                              color: colors.textSecondary,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+            ),
+          ),
+          IconButton(
+            key: const Key('recent_activity_next_page'),
+            tooltip: 'Next page',
+            onPressed: canNext ? () => onPageSelected(currentPage + 1) : null,
+            constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+            color: colors.textPrimary,
+            disabledColor: colors.textSecondary.withValues(alpha: 0.35),
+            icon: const Icon(Icons.chevron_right_rounded),
           ),
         ],
       ),

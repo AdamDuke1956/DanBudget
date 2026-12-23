@@ -47,6 +47,14 @@ const List<StarterOption> kStarterOptions = [
     dueDay: 1,
   ),
   StarterOption(
+    id: 'internet',
+    icon: Icons.wifi_rounded,
+    title: 'Monthly Internet Pass',
+    subtitle: 'Home Wi-Fi or broadband',
+    monthlySen: 10000,
+    dueDay: 1,
+  ),
+  StarterOption(
     id: 'telco',
     icon: Icons.phone_android_rounded,
     title: 'Mobile Plan',
@@ -184,7 +192,7 @@ class PaydayStep extends StatelessWidget {
         ),
         const SizedBox(height: 20),
         Text(
-          'Recurring bills (optional)',
+          'Monthly necessities (optional)',
           style: TextStyle(
             fontSize: 13,
             fontWeight: FontWeight.w700,
