@@ -278,9 +278,16 @@ class _SpendingCalendarViewState extends ConsumerState<SpendingCalendarView> {
       }
     }
 
-    final plansStream = ref
-        .watch(dailyPlanRepositoryProvider)
-        .watchPlansForRange(monthStart, monthEnd);
+    final plans =
+        ref
+            .watch(
+              dailyPlansRangeStreamProvider((
+                startMs: monthStart.millisecondsSinceEpoch,
+                endMs: monthEnd.millisecondsSinceEpoch,
+              )),
+            )
+            .value ??
+        const <DailySpendingPlansTableData>[];
 
     final accountNames = {
       for (final a in dash.accounts)
@@ -290,13 +297,10 @@ class _SpendingCalendarViewState extends ConsumerState<SpendingCalendarView> {
     final showTodayButton =
         _focusedMonth != currentMonth || _selectedDate != today;
 
-    return StreamBuilder<List<DailySpendingPlansTableData>>(
-      stream: plansStream,
-      builder: (context, planSnap) {
-        final plansByDay = {
-          for (final p in (planSnap.data ?? const <DailySpendingPlansTableData>[]))
-            DateTime(p.date.year, p.date.month, p.date.day): p,
-        };
+    final plansByDay = {
+      for (final p in plans)
+        DateTime(p.date.year, p.date.month, p.date.day): p,
+    };
 
         final selectedExpenses = expensesByDay[_selectedDate] ?? const [];
         final selectedCommitments = commitmentsByDay[_selectedDate] ?? const [];
@@ -605,8 +609,6 @@ class _SpendingCalendarViewState extends ConsumerState<SpendingCalendarView> {
             ),
           ],
         );
-      },
-    );
   }
 
   Widget _navButton(

@@ -6,6 +6,7 @@
 
 ## Features
 
+- **DanBudget 2.0 — Streamlined Glass UI, Reduced-Motion Animations & Accuracy Fixes (v2.0.0)**: Decluttered copy across Home, Spend, Debts, Tax, More, and Onboarding; smooth Light/Dark glass theme interpolation (`AppPalette.lerp`), sliding frosted-glass bottom navigation pill, tab-aware entrance transitions, animated cycle meter & radial financial health score ring, pull-to-refresh on Home, collapsible Spend filters, horizontal swipe calendar month transitions, future-date `"Plan day"` target editor, accurate annualized 18% SPayLater Debt Avalanche ranking with stored interest/balance overrides, memoized daily spending plan streams, and safe future-date clamping in expense entry.
 - **Interactive Spending Calendar & Upcoming Commitments Forecast (v1.9.5)**: Tap any day on the calendar (from Home or Spend → Calendar) to inspect that day's spends, debt payments, commitments due, transfers, and inflows without scrolling through long lists, and view month-by-month upcoming SPayLater, loan, and recurring bill schedules with payoff dates and remaining balance drop-offs in Commitments → Upcoming.
 - **Frosted Glass Redesign, Tactile Sound & Haptics, and SPayLater First-Payment Control (v1.9.0)**: Complete iOS-inspired frosted glass interface with static ambient aurora backdrops, floating blurred capsule navigation, smooth transitions, native Android sound effects and haptics (toggleable in More), redesigned inset-grouped forms, and statement-aware SPayLater billing cutoffs with one-tap first-payment month overrides.
 - **Safe-to-Spend & Smart Allocation**: Calculates realistic daily and monthly spending limits based on your actual income and fixed obligations.
@@ -27,7 +28,7 @@
 ### Option 1: Install the Android APK (Quickest)
 You can directly download and install the pre-built APK without installing Flutter or Android Studio:
 1. Go to the [Releases](https://github.com/AdamDuke1956/DanBudget/releases) section.
-2. Download `DanBudget-v1.9.5.apk`.
+2. Download `DanBudget-v2.0.0.apk`.
 3. Open the downloaded `.apk` file on your Android device to install.
 
 ### Option 2: Run from Source
