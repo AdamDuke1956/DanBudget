@@ -31,15 +31,21 @@ class _BiometricGuardState extends ConsumerState<BiometricGuard> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       _checkAndPromptBiometric();
     });
   }
 
   Future<void> _checkAndPromptBiometric() async {
-    final profile = await ref.read(userProfileStreamProvider.future);
+    UserProfileTableData profile;
+    try {
+      profile = await ref.read(userProfileStreamProvider.future);
+    } catch (_) {
+      return;
+    }
     if (!mounted) return;
     if (!profile.biometricLockEnabled) {
-      if (mounted) setState(() => _isUnlocked = true);
+      setState(() => _isUnlocked = true);
       return;
     }
 
@@ -210,7 +216,11 @@ class _BiometricGuardState extends ConsumerState<BiometricGuard> {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           Center(
-                            child: _BreathingLockIcon(color: colors.primary),
+                            child: _BreathingLockIcon(
+                              color: colors.primary,
+                              active:
+                                  !_isUnlocked && profile.biometricLockEnabled,
+                            ),
                           ),
                           const SizedBox(height: 22),
                           Text(
@@ -278,9 +288,10 @@ class _BiometricGuardState extends ConsumerState<BiometricGuard> {
 }
 
 class _BreathingLockIcon extends StatefulWidget {
-  const _BreathingLockIcon({required this.color});
+  const _BreathingLockIcon({required this.color, this.active = true});
 
   final Color color;
+  final bool active;
 
   @override
   State<_BreathingLockIcon> createState() => _BreathingLockIconState();
@@ -289,7 +300,6 @@ class _BreathingLockIcon extends StatefulWidget {
 class _BreathingLockIconState extends State<_BreathingLockIcon>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
-  late final Animation<double> _pulse;
 
   @override
   void initState() {
@@ -298,39 +308,63 @@ class _BreathingLockIconState extends State<_BreathingLockIcon>
       vsync: this,
       duration: const Duration(milliseconds: 2200),
     );
-    _pulse = CurvedAnimation(parent: _controller, curve: Curves.easeInOutSine);
   }
 
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) {
-      _controller.stop();
-      _controller.value = 0.0;
+  void _syncAnimation() {
+    final shouldAnimate =
+        widget.active && !MediaQuery.disableAnimationsOf(context);
+    if (!shouldAnimate) {
+      if (_controller.isAnimating) {
+        _controller.stop();
+      }
+      if (_controller.value != 0.0) {
+        _controller.value = 0.0;
+      }
     } else if (!_controller.isAnimating) {
       _controller.repeat(reverse: true);
     }
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncAnimation();
+  }
+
+  @override
+  void didUpdateWidget(covariant _BreathingLockIcon oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.active != oldWidget.active) {
+      _syncAnimation();
+    }
+  }
+
+  @override
   void dispose() {
+    _controller.stop();
     _controller.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    if (reduceMotion) {
-      return _buildBadge(0.0);
+    final icon = Icon(Icons.fingerprint_rounded, size: 44, color: widget.color);
+    if (!widget.active || MediaQuery.disableAnimationsOf(context)) {
+      return RepaintBoundary(child: _buildBadge(0.0, icon));
     }
-    return AnimatedBuilder(
-      animation: _pulse,
-      builder: (context, _) => _buildBadge(_pulse.value),
+    return RepaintBoundary(
+      child: AnimatedBuilder(
+        animation: _controller,
+        child: icon,
+        builder: (context, child) {
+          final t = Curves.easeInOutSine.transform(_controller.value);
+          return _buildBadge(t, child!);
+        },
+      ),
     );
   }
 
-  Widget _buildBadge(double t) {
+  Widget _buildBadge(double t, Widget icon) {
     final scale = 1.0 + (t * 0.06);
     final fillAlpha = 0.12 + (t * 0.10);
     final borderAlpha = 0.30 + (t * 0.22);
@@ -346,7 +380,7 @@ class _BreathingLockIconState extends State<_BreathingLockIcon>
             color: widget.color.withValues(alpha: borderAlpha),
           ),
         ),
-        child: Icon(Icons.fingerprint_rounded, size: 44, color: widget.color),
+        child: icon,
       ),
     );
   }

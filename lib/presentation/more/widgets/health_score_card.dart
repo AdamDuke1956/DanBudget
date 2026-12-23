@@ -16,6 +16,7 @@ class HealthScoreCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
     final text = Theme.of(context).textTheme;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final gradeColor = switch (health.grade) {
       'A' => colors.primary,
       'B' => colors.accent,
@@ -33,12 +34,15 @@ class HealthScoreCard extends StatelessWidget {
         trackColor: colors.glassBorder,
       ),
       title: const Text('Financial health'),
-      subtitle: Text(
-        '${health.totalScore}/100 · Grade ${health.grade}',
-        style: text.bodySmall?.copyWith(
+      subtitle: AnimatedDefaultTextStyle(
+        duration:
+            reduceMotion ? Duration.zero : const Duration(milliseconds: 300),
+        curve: Curves.easeOutCubic,
+        style: (text.bodySmall ?? const TextStyle()).copyWith(
           color: gradeColor,
           fontWeight: FontWeight.w600,
         ),
+        child: Text('${health.totalScore}/100 · Grade ${health.grade}'),
       ),
       childrenPadding: const EdgeInsets.only(bottom: 16),
       expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
@@ -182,7 +186,7 @@ class HealthScoreCard extends StatelessWidget {
   }
 }
 
-class _AnimatedScoreRing extends StatelessWidget {
+class _AnimatedScoreRing extends StatefulWidget {
   const _AnimatedScoreRing({
     required this.score,
     required this.color,
@@ -194,38 +198,149 @@ class _AnimatedScoreRing extends StatelessWidget {
   final Color trackColor;
 
   @override
-  Widget build(BuildContext context) {
-    final clamped = (score / 100.0).clamp(0.0, 1.0);
+  State<_AnimatedScoreRing> createState() => _AnimatedScoreRingState();
+}
+
+class _AnimatedScoreRingState extends State<_AnimatedScoreRing>
+    with SingleTickerProviderStateMixin {
+  static const _scoreDuration = Duration(milliseconds: 620);
+  static const _colorDuration = Duration(milliseconds: 300);
+
+  late final AnimationController _controller;
+  late double _beginProgress;
+  late double _endProgress;
+  late Color _beginColor;
+  late Color _endColor;
+  bool _started = false;
+  bool _reduceMotion = false;
+
+  double _clampedProgress(int score) => (score / 100.0).clamp(0.0, 1.0);
+
+  double get _currentProgress {
+    final t = Curves.easeOutCubic.transform(_controller.value.clamp(0.0, 1.0));
+    return (_beginProgress + (_endProgress - _beginProgress) * t).clamp(
+      0.0,
+      1.0,
+    );
+  }
+
+  Color get _currentColor {
+    final t = Curves.easeOutCubic.transform(_controller.value.clamp(0.0, 1.0));
+    return Color.lerp(_beginColor, _endColor, t) ?? _endColor;
+  }
+
+  void _jumpToTarget() {
+    if (_controller.isAnimating) {
+      _controller.stop();
+    }
+    _beginProgress = _endProgress;
+    _beginColor = _endColor;
+    _controller.value = 1.0;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _beginProgress = 0.0;
+    _endProgress = _clampedProgress(widget.score);
+    _beginColor = widget.color;
+    _endColor = widget.color;
+    _controller = AnimationController(vsync: this, duration: _scoreDuration);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    return SizedBox(
-      width: 42,
-      height: 42,
-      child: TweenAnimationBuilder<double>(
-        tween: Tween<double>(begin: 0.0, end: clamped),
-        duration:
-            reduceMotion ? Duration.zero : const Duration(milliseconds: 620),
-        curve: Curves.easeOutCubic,
-        builder: (context, progress, _) {
-          final displayScore = (progress * 100).round();
-          return CustomPaint(
-            painter: _ScoreRingPainter(
-              progress: progress,
-              color: color,
-              trackColor: trackColor,
-            ),
-            child: Center(
-              child: Text(
-                '$displayScore',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w800,
-                  color: color,
-                  fontFeatures: const [FontFeature.tabularFigures()],
+    _reduceMotion = reduceMotion;
+    if (reduceMotion) {
+      _started = true;
+      _jumpToTarget();
+    } else if (!_started) {
+      _started = true;
+      if (_endProgress > 0.0) {
+        _controller.forward(from: 0.0);
+      } else {
+        _jumpToTarget();
+      }
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant _AnimatedScoreRing oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final nextProgress = _clampedProgress(widget.score);
+    final progressChanged = nextProgress != _endProgress;
+    final colorChanged = widget.color != _endColor;
+
+    if (!progressChanged && !colorChanged) return;
+
+    if (_reduceMotion) {
+      _endProgress = nextProgress;
+      _endColor = widget.color;
+      _jumpToTarget();
+    } else {
+      _beginProgress = _currentProgress;
+      _beginColor = _currentColor;
+      _endProgress = nextProgress;
+      _endColor = widget.color;
+      _controller.duration = progressChanged ? _scoreDuration : _colorDuration;
+      _controller.forward(from: 0.0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.stop();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    return RepaintBoundary(
+      child: SizedBox(
+        width: 42,
+        height: 42,
+        child:
+            reduceMotion
+                ? _buildRing(_endProgress, _endColor)
+                : AnimatedBuilder(
+                  animation: _controller,
+                  builder:
+                      (context, _) =>
+                          _buildRing(_currentProgress, _currentColor),
                 ),
+      ),
+    );
+  }
+
+  Widget _buildRing(double progress, Color color) {
+    final displayScore = (progress * 100).round();
+    return CustomPaint(
+      painter: _ScoreRingPainter(
+        progress: progress,
+        color: color,
+        trackColor: widget.trackColor,
+      ),
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(6),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              '$displayScore',
+              maxLines: 1,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w800,
+                color: color,
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
-          );
-        },
+          ),
+        ),
       ),
     );
   }
@@ -246,7 +361,8 @@ class _ScoreRingPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     const strokeWidth = 3.5;
     final center = Offset(size.width / 2, size.height / 2);
-    final radius = (math.min(size.width, size.height) - strokeWidth) / 2;
+    final radius = (math.min(size.width, size.height) - strokeWidth - 4.0) / 2;
+    if (radius <= 0) return;
 
     final trackPaint =
         Paint()
@@ -255,22 +371,49 @@ class _ScoreRingPainter extends CustomPainter {
           ..strokeWidth = strokeWidth;
     canvas.drawCircle(center, radius, trackPaint);
 
-    if (progress <= 0) return;
+    final clampedProgress = progress.clamp(0.0, 1.0);
+    if (clampedProgress <= 0) return;
+
+    final sweepAngle = 2 * math.pi * clampedProgress;
+    final rect = Rect.fromCircle(center: center, radius: radius);
+    final tailColor = color.withValues(alpha: 0.45);
+    final highlightColor = Color.lerp(color, Colors.white, 0.35)!;
+    final capOffset =
+        math.min(0.18, (2 * math.pi - sweepAngle) / 2).clamp(0.0, 0.18);
+    final gradEnd = math.min(capOffset + math.max(sweepAngle, 0.01), 2 * math.pi);
 
     final arcPaint =
         Paint()
-          ..color = color
+          ..shader = SweepGradient(
+            startAngle: capOffset,
+            endAngle: gradEnd,
+            tileMode: TileMode.clamp,
+            colors: [tailColor, color, highlightColor],
+            stops: const [0.0, 0.62, 1.0],
+            transform: GradientRotation(-math.pi / 2 - capOffset),
+          ).createShader(rect)
           ..style = PaintingStyle.stroke
           ..strokeWidth = strokeWidth
           ..strokeCap = StrokeCap.round;
 
-    canvas.drawArc(
-      Rect.fromCircle(center: center, radius: radius),
-      -math.pi / 2,
-      2 * math.pi * progress,
-      false,
-      arcPaint,
+    canvas.drawArc(rect, -math.pi / 2, sweepAngle, false, arcPaint);
+
+    final tipAngle = -math.pi / 2 + sweepAngle;
+    final tipCenter = Offset(
+      center.dx + radius * math.cos(tipAngle),
+      center.dy + radius * math.sin(tipAngle),
     );
+    final haloPaint =
+        Paint()
+          ..color = highlightColor.withValues(alpha: 0.48)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.8);
+    canvas.drawCircle(tipCenter, strokeWidth * 0.85, haloPaint);
+
+    final tipDotPaint =
+        Paint()
+          ..color = Color.lerp(color, Colors.white, 0.68)!
+          ..style = PaintingStyle.fill;
+    canvas.drawCircle(tipCenter, strokeWidth * 0.44, tipDotPaint);
   }
 
   @override

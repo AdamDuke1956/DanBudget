@@ -327,7 +327,8 @@ class _SpendingCalendarViewState extends ConsumerState<SpendingCalendarView> {
         );
 
         Widget monthSlideTransition(Widget child, Animation<double> animation) {
-          if (reduceMotion || _monthDirection == 0) {
+          if (reduceMotion) return child;
+          if (_monthDirection == 0) {
             return FadeTransition(opacity: animation, child: child);
           }
           final incoming = child.key == monthKey;
@@ -377,6 +378,7 @@ class _SpendingCalendarViewState extends ConsumerState<SpendingCalendarView> {
                             children: [
                               AnimatedSwitcher(
                                 duration: monthAnimDuration,
+                                reverseDuration: monthAnimDuration,
                                 switchInCurve: Curves.easeOutCubic,
                                 switchOutCurve: Curves.easeIn,
                                 transitionBuilder: monthSlideTransition,
@@ -485,6 +487,7 @@ class _SpendingCalendarViewState extends ConsumerState<SpendingCalendarView> {
                     ClipRect(
                       child: AnimatedSwitcher(
                         duration: monthAnimDuration,
+                        reverseDuration: monthAnimDuration,
                         switchInCurve: Curves.easeOutCubic,
                         switchOutCurve: Curves.easeIn,
                         transitionBuilder: monthSlideTransition,
@@ -567,6 +570,7 @@ class _SpendingCalendarViewState extends ConsumerState<SpendingCalendarView> {
             const SizedBox(height: 14),
             AnimatedSwitcher(
               duration: dayAnimDuration,
+              reverseDuration: dayAnimDuration,
               switchInCurve: Curves.easeOutCubic,
               switchOutCurve: Curves.easeIn,
               layoutBuilder:
@@ -579,6 +583,10 @@ class _SpendingCalendarViewState extends ConsumerState<SpendingCalendarView> {
                   ),
               transitionBuilder: (child, animation) {
                 if (reduceMotion) return child;
+                final incoming = child.key == dayKey;
+                if (!incoming) {
+                  return FadeTransition(opacity: animation, child: child);
+                }
                 return FadeTransition(
                   opacity: animation,
                   child: SlideTransition(
@@ -768,104 +776,114 @@ class _SpendingCalendarViewState extends ConsumerState<SpendingCalendarView> {
                             ),
                             borderRadius: BorderRadius.circular(12),
                             onTap: () => _selectDate(date),
-                            child: AnimatedContainer(
+                            child: AnimatedScale(
+                              scale: isSelected && !reduceMotion ? 1.04 : 1.0,
                               duration: animDuration,
-                              constraints: const BoxConstraints(minHeight: 50),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 2,
-                                vertical: 5,
-                              ),
-                              decoration: BoxDecoration(
-                                color:
-                                    isSelected
-                                        ? colors.primary.withValues(
-                                          alpha: colors.isDark ? 0.22 : 0.16,
-                                        )
-                                        : isToday
-                                        ? colors.accent.withValues(
-                                          alpha: colors.isDark ? 0.12 : 0.08,
-                                        )
-                                        : Colors.transparent,
-                                borderRadius: BorderRadius.circular(12),
-                                border: Border.all(
+                              curve: Curves.easeOutBack,
+                              child: AnimatedContainer(
+                                duration: animDuration,
+                                curve: Curves.easeOutCubic,
+                                constraints: const BoxConstraints(minHeight: 50),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 2,
+                                  vertical: 5,
+                                ),
+                                decoration: BoxDecoration(
                                   color:
                                       isSelected
-                                          ? colors.primary
+                                          ? colors.primary.withValues(
+                                            alpha: colors.isDark ? 0.22 : 0.16,
+                                          )
                                           : isToday
                                           ? colors.accent.withValues(
-                                            alpha: 0.55,
+                                            alpha: colors.isDark ? 0.12 : 0.08,
                                           )
                                           : Colors.transparent,
-                                  width: isSelected ? 1.5 : 1.0,
-                                ),
-                              ),
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    '$dayNum',
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      fontWeight:
-                                          isSelected || isToday
-                                              ? FontWeight.w800
-                                              : FontWeight.w600,
-                                      color:
-                                          isSelected
-                                              ? colors.primary
-                                              : isToday
-                                              ? colors.accent
-                                              : colors.textPrimary,
-                                      fontFeatures: const [
-                                        FontFeature.tabularFigures(),
-                                      ],
-                                    ),
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color:
+                                        isSelected
+                                            ? colors.primary
+                                            : isToday
+                                            ? colors.accent.withValues(
+                                              alpha: 0.55,
+                                            )
+                                            : Colors.transparent,
+                                    width: isSelected ? 1.5 : 1.0,
                                   ),
-                                  if (amountLabel.isNotEmpty) ...[
-                                    const SizedBox(height: 1),
+                                ),
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
                                     FittedBox(
                                       fit: BoxFit.scaleDown,
                                       child: Text(
-                                        amountLabel,
+                                        '$dayNum',
                                         maxLines: 1,
                                         style: TextStyle(
-                                          fontSize: 9.5,
-                                          fontWeight: FontWeight.w700,
+                                          fontSize: 13,
+                                          fontWeight:
+                                              isSelected || isToday
+                                                  ? FontWeight.w800
+                                                  : FontWeight.w600,
                                           color:
-                                              spentSen > 0
-                                                  ? (isSelected
-                                                      ? colors.primary
-                                                      : colors.textSecondary)
-                                                  : colors.accent,
+                                              isSelected
+                                                  ? colors.primary
+                                                  : isToday
+                                                  ? colors.accent
+                                                  : colors.textPrimary,
                                           fontFeatures: const [
                                             FontFeature.tabularFigures(),
                                           ],
                                         ),
                                       ),
                                     ),
-                                  ] else
-                                    const SizedBox(height: 11),
-                                  const SizedBox(height: 2),
-                                  SizedBox(
-                                    height: 5,
-                                    child: Row(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.center,
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        if (spentSen > 0)
-                                          _tinyDot(colors.primary),
-                                        if (hasCommitments)
-                                          _tinyDot(colors.accent),
-                                        if (hasInflows)
-                                          _tinyDot(colors.success),
-                                        if (hasTransfers)
-                                          _tinyDot(colors.wants),
-                                      ],
+                                    if (amountLabel.isNotEmpty) ...[
+                                      const SizedBox(height: 1),
+                                      FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        child: Text(
+                                          amountLabel,
+                                          maxLines: 1,
+                                          style: TextStyle(
+                                            fontSize: 9.5,
+                                            fontWeight: FontWeight.w700,
+                                            color:
+                                                spentSen > 0
+                                                    ? (isSelected
+                                                        ? colors.primary
+                                                        : colors.textSecondary)
+                                                    : colors.accent,
+                                            fontFeatures: const [
+                                              FontFeature.tabularFigures(),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ] else
+                                      const SizedBox(height: 11),
+                                    const SizedBox(height: 2),
+                                    SizedBox(
+                                      height: 5,
+                                      child: Row(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          if (spentSen > 0)
+                                            _tinyDot(colors.primary),
+                                          if (hasCommitments)
+                                            _tinyDot(colors.accent),
+                                          if (hasInflows)
+                                            _tinyDot(colors.success),
+                                          if (hasTransfers)
+                                            _tinyDot(colors.wants),
+                                        ],
+                                      ),
                                     ),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
                             ),
                           ),
@@ -1263,17 +1281,19 @@ class _SpendingCalendarViewState extends ConsumerState<SpendingCalendarView> {
     final colors = AppColors.of(context);
     return Padding(
       padding: const EdgeInsets.only(bottom: 4),
-      child: Row(
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 8,
+        runSpacing: 2,
         children: [
-          Expanded(
-            child: Text(
-              label.toUpperCase(),
-              style: TextStyle(
-                fontSize: 10.5,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0.8,
-                color: colors.textSecondary,
-              ),
+          Text(
+            label.toUpperCase(),
+            style: TextStyle(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.8,
+              color: colors.textSecondary,
             ),
           ),
           Text(
