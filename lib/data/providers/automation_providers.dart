@@ -55,6 +55,12 @@ final recentInflowsStreamProvider = StreamProvider(
   (ref) => ref.watch(pendingTransactionRepositoryProvider).watchRecentInflows(),
 );
 
+final allInflowsStreamProvider = StreamProvider(
+  (ref) => ref
+      .watch(pendingTransactionRepositoryProvider)
+      .watchRecentInflows(limit: -1),
+);
+
 final notificationSyncControllerProvider =
     NotifierProvider<NotificationSyncController, AsyncValue<int>>(
       NotificationSyncController.new,

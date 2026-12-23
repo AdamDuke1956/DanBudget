@@ -210,22 +210,7 @@ class _BiometricGuardState extends ConsumerState<BiometricGuard> {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           Center(
-                            child: Container(
-                              width: 76,
-                              height: 76,
-                              decoration: BoxDecoration(
-                                color: colors.primary.withValues(alpha: 0.14),
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color: colors.primary.withValues(alpha: 0.35),
-                                ),
-                              ),
-                              child: Icon(
-                                Icons.fingerprint_rounded,
-                                size: 44,
-                                color: colors.primary,
-                              ),
-                            ),
+                            child: _BreathingLockIcon(color: colors.primary),
                           ),
                           const SizedBox(height: 22),
                           Text(
@@ -242,7 +227,7 @@ class _BiometricGuardState extends ConsumerState<BiometricGuard> {
                             )
                           else
                             Text(
-                              'Authenticate to see your finances.',
+                              'Authenticate to unlock.',
                               textAlign: TextAlign.center,
                               style: text.bodyMedium?.copyWith(
                                 color: colors.textSecondary,
@@ -288,6 +273,81 @@ class _BiometricGuardState extends ConsumerState<BiometricGuard> {
           ),
         );
       },
+    );
+  }
+}
+
+class _BreathingLockIcon extends StatefulWidget {
+  const _BreathingLockIcon({required this.color});
+
+  final Color color;
+
+  @override
+  State<_BreathingLockIcon> createState() => _BreathingLockIconState();
+}
+
+class _BreathingLockIconState extends State<_BreathingLockIcon>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final Animation<double> _pulse;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 2200),
+    );
+    _pulse = CurvedAnimation(parent: _controller, curve: Curves.easeInOutSine);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _controller.stop();
+      _controller.value = 0.0;
+    } else if (!_controller.isAnimating) {
+      _controller.repeat(reverse: true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    if (reduceMotion) {
+      return _buildBadge(0.0);
+    }
+    return AnimatedBuilder(
+      animation: _pulse,
+      builder: (context, _) => _buildBadge(_pulse.value),
+    );
+  }
+
+  Widget _buildBadge(double t) {
+    final scale = 1.0 + (t * 0.06);
+    final fillAlpha = 0.12 + (t * 0.10);
+    final borderAlpha = 0.30 + (t * 0.22);
+    return Transform.scale(
+      scale: scale,
+      child: Container(
+        width: 76,
+        height: 76,
+        decoration: BoxDecoration(
+          color: widget.color.withValues(alpha: fillAlpha),
+          shape: BoxShape.circle,
+          border: Border.all(
+            color: widget.color.withValues(alpha: borderAlpha),
+          ),
+        ),
+        child: Icon(Icons.fingerprint_rounded, size: 44, color: widget.color),
+      ),
     );
   }
 }

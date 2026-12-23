@@ -63,14 +63,33 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 );
                 final name = cleanLabel(state.profile.name);
                 final items = _activity(state, inflows);
-                return ListView(
-                  padding: EdgeInsets.fromLTRB(
-                    gutter,
-                    12,
-                    gutter,
-                    16 + MediaQuery.paddingOf(context).bottom,
-                  ),
-                  children: [
+                return RefreshIndicator.adaptive(
+                  color: colors.primary,
+                  onRefresh: () async {
+                    SoundFx.play(Sfx.select);
+                    ref.invalidate(dashboardStateProvider);
+                    ref.invalidate(pendingTransactionsStreamProvider);
+                    ref.invalidate(recentInflowsStreamProvider);
+                    ref.invalidate(
+                      cyclePlansProvider(
+                        state.cycle.start.millisecondsSinceEpoch,
+                      ),
+                    );
+                    try {
+                      await ref
+                          .read(notificationSyncControllerProvider.notifier)
+                          .syncNow();
+                    } catch (_) {}
+                  },
+                  child: ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: EdgeInsets.fromLTRB(
+                      gutter,
+                      12,
+                      gutter,
+                      16 + MediaQuery.paddingOf(context).bottom,
+                    ),
+                    children: [
                     FadeSlideIn(
                       index: 0,
                       child: Row(
@@ -193,7 +212,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                     ),
                                     const SizedBox(height: 2),
                                     Text(
-                                      'Your pace is an estimate until you enter available cash.',
+                                      'Enter available cash for an accurate pace.',
                                       style: text.bodySmall,
                                     ),
                                   ],
@@ -303,7 +322,19 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          const LedgerHeading('Recent activity'),
+                          LedgerHeading(
+                            'Recent activity',
+                            action: TextButton(
+                              onPressed: () {
+                                SoundFx.play(Sfx.select);
+                                widget.onNavigateToTab?.call(1);
+                              },
+                              style: TextButton.styleFrom(
+                                visualDensity: VisualDensity.compact,
+                              ),
+                              child: const Text('See all'),
+                            ),
+                          ),
                           LedgerFilters(
                             options: const {
                               _Activity.all: 'All',
@@ -351,6 +382,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       ),
                     ),
                   ],
+                ),
                 );
               },
             ),
@@ -515,12 +547,42 @@ class _SpendingSummaryState extends State<_SpendingSummary> {
                     : 'Today’s target',
                 style: text.titleMedium,
               ),
-              TextButton.icon(
-                onPressed: () => DailySpendingCalendarSheet.show(context),
-                icon: const Icon(Icons.calendar_today_rounded, size: 15),
-                label: const Text('Calendar'),
-                style: TextButton.styleFrom(
-                  visualDensity: VisualDensity.compact,
+              InkWell(
+                borderRadius: BorderRadius.circular(999),
+                onTap: () => DailySpendingCalendarSheet.show(context),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: colors.primary.withValues(
+                      alpha: colors.isDark ? 0.16 : 0.12,
+                    ),
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(
+                      color: colors.primary.withValues(alpha: 0.30),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.calendar_today_rounded,
+                        size: 13.5,
+                        color: colors.primary,
+                      ),
+                      const SizedBox(width: 5),
+                      Text(
+                        'Calendar',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: colors.primary,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ],
@@ -530,49 +592,49 @@ class _SpendingSummaryState extends State<_SpendingSummary> {
             (safe.todayCustomTarget ?? safe.safeDailyAmount).sen,
             primary: true,
           ),
-          const SizedBox(height: 6),
-          Text(
-            'Payday in ${safe.daysUntilPayday} ${safe.daysUntilPayday == 1 ? "day" : "days"}',
-            style: text.bodySmall,
-          ),
-          if (safe.todayCustomTarget != null) ...[
-            const SizedBox(height: 2),
-            Text(
-              'Calculated pace · ${safe.safeDailyAmount.formatted}/day',
-              style: text.bodySmall,
-            ),
-          ],
-          if (safe.todayCustomTarget != null &&
-              safe.todayCustomTarget!.sen > safe.safeDailyAmount.sen) ...[
-            const SizedBox(height: 4),
-            Text(
-              '${Money(safe.todayCustomTarget!.sen - safe.safeDailyAmount.sen).formatted} above calculated pace',
-              style: text.bodySmall?.copyWith(color: colors.warning),
-            ),
-          ],
-          if (!hidden &&
-              !state.planning.needsBalance &&
-              state.budget.reserved > state.totalLiquidOnHand.sen) ...[
-            const SizedBox(height: 6),
-            Text(
-              'Short by ${Money(state.budget.reserved - state.totalLiquidOnHand.sen).formatted} for bills',
-              style: text.bodySmall?.copyWith(
-                color: colors.danger,
-                fontWeight: FontWeight.w600,
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              _HeroStatusPill(
+                icon: Icons.schedule_rounded,
+                label:
+                    'Payday in ${safe.daysUntilPayday} ${safe.daysUntilPayday == 1 ? "day" : "days"}',
+                color: colors.textSecondary,
+                filled: false,
               ),
-            ),
-          ],
-          if (safe.isLiquidityConstrained)
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Text(
-                'Daily pace limited by cash on hand',
-                style: text.bodySmall?.copyWith(
-                  color: colors.warning,
-                  fontWeight: FontWeight.w600,
+              if (safe.todayCustomTarget != null)
+                _HeroStatusPill(
+                  icon: Icons.speed_rounded,
+                  label: 'Pace ${safe.safeDailyAmount.formatted}/d',
+                  color: colors.accent,
                 ),
-              ),
-            ),
+              if (safe.todayCustomTarget != null &&
+                  safe.todayCustomTarget!.sen > safe.safeDailyAmount.sen)
+                _HeroStatusPill(
+                  icon: Icons.trending_up_rounded,
+                  label:
+                      '+${Money(safe.todayCustomTarget!.sen - safe.safeDailyAmount.sen).formatted} over pace',
+                  color: colors.warning,
+                ),
+              if (!hidden &&
+                  !state.planning.needsBalance &&
+                  state.budget.reserved > state.totalLiquidOnHand.sen)
+                _HeroStatusPill(
+                  icon: Icons.warning_amber_rounded,
+                  label:
+                      'Short ${Money(state.budget.reserved - state.totalLiquidOnHand.sen).formatted} for bills',
+                  color: colors.danger,
+                ),
+              if (safe.isLiquidityConstrained)
+                _HeroStatusPill(
+                  icon: Icons.account_balance_wallet_outlined,
+                  label: 'Cash-limited pace',
+                  color: colors.warning,
+                ),
+            ],
+          ),
           const SizedBox(height: 12),
           InkWell(
             borderRadius: BorderRadius.circular(14),
@@ -611,67 +673,62 @@ class _SpendingSummaryState extends State<_SpendingSummary> {
               ),
             ),
           ),
-          AnimatedSize(
-            duration: animDuration,
-            curve: Curves.easeOutCubic,
-            alignment: Alignment.topCenter,
-            child:
-                _whyExpanded
-                    ? Padding(
-                      padding: const EdgeInsets.only(top: 10),
-                      child: GlassPanel(
-                        radius: 16,
-                        padding: const EdgeInsets.fromLTRB(14, 6, 14, 12),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            LedgerRow('Flexible plan left', left.formatted),
-                            const Divider(),
-                            if (!state.planning.needsBalance) ...[
-                              LedgerRow(
-                                'Available cash',
-                                hidden
-                                    ? 'Hidden'
-                                    : state.totalLiquidOnHand.formatted,
-                              ),
-                              const Divider(),
-                              LedgerRow(
-                                'Still due before payday',
-                                Money(state.budget.reserved).formatted,
-                              ),
-                              const Divider(),
-                            ],
-                            LedgerRow(
-                              'Available for spending',
-                              hidden && safe.isLiquidityConstrained
-                                  ? 'Hidden'
-                                  : safe.effectiveDisposable.formatted,
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              state.planning.needsBalance
-                                  ? 'This estimate uses the flexible plan only. Set your balance to include cash and bills.'
-                                  : 'The lower of flexible money and cash after bills is divided by ${safe.workdaysOnly && safe.workdaysUntilPayday > 0 ? safe.workdaysUntilPayday : safe.daysUntilPayday} days.',
-                              style: text.bodySmall,
-                            ),
-                            if (state.budget.due.isNotEmpty) ...[
-                              const SizedBox(height: 12),
-                              const LedgerHeading('Due before payday'),
-                              for (final d in state.budget.due)
-                                LedgerRow(
-                                  cleanLabel(d.item.title).isNotEmpty
-                                      ? cleanLabel(d.item.title)
-                                      : d.item.title,
-                                  Money(d.left).formatted,
-                                  detail:
-                                      '${d.date.isBefore(state.cycle.start) ? "Carried forward" : DateFormat('d MMM').format(d.date)} · ${d.status}',
-                                ),
-                            ],
-                          ],
-                        ),
+          AnimatedDisclosure(
+            expanded: _whyExpanded,
+            duration: const Duration(milliseconds: 240),
+            fade: false,
+            child: Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: GlassPanel(
+                radius: 16,
+                padding: const EdgeInsets.fromLTRB(14, 6, 14, 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    LedgerRow('Flexible plan left', left.formatted),
+                    const Divider(),
+                    if (!state.planning.needsBalance) ...[
+                      LedgerRow(
+                        'Available cash',
+                        hidden ? 'Hidden' : state.totalLiquidOnHand.formatted,
                       ),
-                    )
-                    : const SizedBox.shrink(),
+                      const Divider(),
+                      LedgerRow(
+                        'Still due before payday',
+                        Money(state.budget.reserved).formatted,
+                      ),
+                      const Divider(),
+                    ],
+                    LedgerRow(
+                      'Available for spending',
+                      hidden && safe.isLiquidityConstrained
+                          ? 'Hidden'
+                          : safe.effectiveDisposable.formatted,
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      state.planning.needsBalance
+                          ? 'Based on flexible plan. Set balance to include cash & bills.'
+                          : 'Lower of flexible plan & cash after bills ÷ ${safe.workdaysOnly && safe.workdaysUntilPayday > 0 ? safe.workdaysUntilPayday : safe.daysUntilPayday} days.',
+                      style: text.bodySmall,
+                    ),
+                    if (state.budget.due.isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      const LedgerHeading('Due before payday'),
+                      for (final d in state.budget.due)
+                        LedgerRow(
+                          cleanLabel(d.item.title).isNotEmpty
+                              ? cleanLabel(d.item.title)
+                              : d.item.title,
+                          Money(d.left).formatted,
+                          detail:
+                              '${d.date.isBefore(state.cycle.start) ? "Carried forward" : DateFormat('d MMM').format(d.date)} · ${d.status}',
+                        ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
           ),
           const SizedBox(height: 14),
           Semantics(
@@ -680,26 +737,40 @@ class _SpendingSummaryState extends State<_SpendingSummary> {
             child: LayoutBuilder(
               builder: (_, box) {
                 final count = (box.maxWidth / 7).floor().clamp(1, 70);
-                final active = (progress * count).round();
-                return Row(
-                  children: [
-                    for (var i = 0; i < count; i++)
-                      Expanded(
-                        child: Container(
-                          margin: const EdgeInsets.symmetric(horizontal: 1.2),
-                          height: 14,
-                          decoration: BoxDecoration(
-                            color:
-                                i < active
-                                    ? colors.primary
-                                    : colors.controlOutline.withValues(
-                                      alpha: colors.isDark ? 0.36 : 0.28,
-                                    ),
-                            borderRadius: BorderRadius.circular(3),
+                final inactiveColor = colors.controlOutline.withValues(
+                  alpha: colors.isDark ? 0.36 : 0.28,
+                );
+                return TweenAnimationBuilder<double>(
+                  tween: Tween<double>(begin: 0, end: progress),
+                  duration:
+                      reduceMotion
+                          ? Duration.zero
+                          : const Duration(milliseconds: 520),
+                  curve: Curves.easeOutCubic,
+                  builder: (_, animatedProgress, __) {
+                    final exactActive = animatedProgress * count;
+                    return Row(
+                      children: [
+                        for (var i = 0; i < count; i++)
+                          Expanded(
+                            child: Container(
+                              margin: const EdgeInsets.symmetric(
+                                horizontal: 1.2,
+                              ),
+                              height: 14,
+                              decoration: BoxDecoration(
+                                color: Color.lerp(
+                                  inactiveColor,
+                                  colors.primary,
+                                  (exactActive - i).clamp(0.0, 1.0),
+                                ),
+                                borderRadius: BorderRadius.circular(3),
+                              ),
+                            ),
                           ),
-                        ),
-                      ),
-                  ],
+                      ],
+                    );
+                  },
                 );
               },
             ),
@@ -723,6 +794,57 @@ class _SpendingSummaryState extends State<_SpendingSummary> {
                   ],
                 ),
             ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _HeroStatusPill extends StatelessWidget {
+  const _HeroStatusPill({
+    required this.icon,
+    required this.label,
+    required this.color,
+    this.filled = true,
+  });
+
+  final IconData icon;
+  final String label;
+  final Color color;
+  final bool filled;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      decoration: BoxDecoration(
+        color:
+            filled
+                ? color.withValues(alpha: colors.isDark ? 0.16 : 0.11)
+                : colors.glassFill,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(
+          color: filled ? color.withValues(alpha: 0.32) : colors.glassBorder,
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 12.5, color: color),
+          const SizedBox(width: 4),
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+                color: color,
+              ),
+            ),
           ),
         ],
       ),

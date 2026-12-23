@@ -69,7 +69,7 @@ class _DebtPayoffSheetState extends State<DebtPayoffSheet> {
           ),
         ),
         const SizedBox(height: 18),
-        if (items.isEmpty)
+        if (plan.orderedCommitments.isEmpty)
           GlassPanel(
             radius: 18,
             padding: const EdgeInsets.all(20),
@@ -143,6 +143,8 @@ class _DebtPayoffSheetState extends State<DebtPayoffSheet> {
       monthsPaid: c.totalTenureMonths - c.remainingTenureMonths,
       totalOriginalAmount: Money(c.totalAmountSen),
       dueDayOfMonth: c.dueDayOfMonth,
+      interestRateAnnual: c.interestRateAnnual > 0 ? c.interestRateAnnual : null,
+      remainingAmountSen: c.remainingAmountSen,
     );
   }
 }

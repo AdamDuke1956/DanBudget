@@ -26,6 +26,7 @@ class DanBudgetApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final themeMode = ref.watch(themeModeProvider);
     AppColors.current = themeMode.isDark ? AppPalette.dark : AppPalette.light;
+    final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
 
     return MaterialApp(
       title: 'DanBudget',
@@ -33,7 +34,9 @@ class DanBudgetApp extends ConsumerWidget {
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),
       themeMode: themeMode.isDark ? ThemeMode.dark : ThemeMode.light,
-      themeAnimationDuration: Duration.zero,
+      themeAnimationDuration:
+          reduceMotion ? Duration.zero : const Duration(milliseconds: 280),
+      themeAnimationCurve: Curves.easeOutCubic,
       home: const AppRoot(),
     );
   }
@@ -332,80 +335,165 @@ class _AppShellState extends ConsumerState<AppShell>
                           final compact = constraints.maxWidth / scale < 480;
                           final columns =
                               constraints.maxWidth / scale < 255 ? 3 : 5;
-                          return Wrap(
-                            alignment: WrapAlignment.center,
-                            children: [
-                              for (final (i, item) in destinations.indexed)
-                                SizedBox(
-                                  width: constraints.maxWidth / columns,
-                                  child: Semantics(
-                                    selected: _index == i,
-                                    button: true,
-                                    label: item.$1,
-                                    onTap: () => _select(i),
-                                    excludeSemantics: true,
-                                    child: InkWell(
-                                      borderRadius: BorderRadius.circular(22),
-                                      onTap: () => _select(i),
-                                      child: AnimatedContainer(
+                          final singleRow = columns == destinations.length;
+
+                          Widget buildNavItem(
+                            int i,
+                            (String, String, IconData, IconData) item, {
+                            required bool showPerItemPill,
+                          }) {
+                            final selected = _index == i;
+                            return Semantics(
+                              selected: selected,
+                              button: true,
+                              label: item.$1,
+                              onTap: () => _select(i),
+                              excludeSemantics: true,
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(22),
+                                onTap: () => _select(i),
+                                child: AnimatedContainer(
+                                  duration: animDuration,
+                                  curve: Curves.easeOutCubic,
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 8,
+                                    horizontal: 4,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color:
+                                        showPerItemPill && selected
+                                            ? colors.primary.withValues(
+                                              alpha:
+                                                  colors.isDark ? 0.16 : 0.13,
+                                            )
+                                            : Colors.transparent,
+                                    borderRadius: BorderRadius.circular(22),
+                                  ),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      AnimatedScale(
+                                        scale: selected ? 1.08 : 1.0,
                                         duration: animDuration,
                                         curve: Curves.easeOutCubic,
-                                        padding: const EdgeInsets.symmetric(
-                                          vertical: 8,
-                                          horizontal: 4,
-                                        ),
-                                        decoration: BoxDecoration(
+                                        child: Icon(
+                                          selected ? item.$4 : item.$3,
+                                          size: 22,
                                           color:
-                                              i == _index
-                                                  ? colors.primary.withValues(
-                                                    alpha:
-                                                        colors.isDark
-                                                            ? 0.16
-                                                            : 0.13,
-                                                  )
-                                                  : Colors.transparent,
+                                              selected
+                                                  ? colors.primary
+                                                  : colors.textSecondary,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 3),
+                                      AnimatedDefaultTextStyle(
+                                        duration: animDuration,
+                                        curve: Curves.easeOutCubic,
+                                        style: TextStyle(
+                                          fontFamily:
+                                              Theme.of(context)
+                                                  .textTheme
+                                                  .bodySmall
+                                                  ?.fontFamily,
+                                          fontSize: 11.5,
+                                          fontWeight:
+                                              selected
+                                                  ? FontWeight.w700
+                                                  : FontWeight.w500,
+                                          color:
+                                              selected
+                                                  ? colors.primary
+                                                  : colors.textSecondary,
+                                        ),
+                                        child: Text(
+                                          compact ? item.$2 : item.$1,
+                                          textAlign: TextAlign.center,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            );
+                          }
+
+                          if (!singleRow) {
+                            return Wrap(
+                              alignment: WrapAlignment.center,
+                              children: [
+                                for (final (i, item) in destinations.indexed)
+                                  SizedBox(
+                                    width: constraints.maxWidth / columns,
+                                    child: buildNavItem(
+                                      i,
+                                      item,
+                                      showPerItemPill: true,
+                                    ),
+                                  ),
+                              ],
+                            );
+                          }
+
+                          final alignX =
+                              -1.0 +
+                              (_index / (destinations.length - 1)) * 2.0;
+
+                          return Stack(
+                            children: [
+                              Positioned.fill(
+                                child: IgnorePointer(
+                                  child: AnimatedAlign(
+                                    alignment: Alignment(alignX, 0),
+                                    duration: animDuration,
+                                    curve: Curves.easeOutCubic,
+                                    child: FractionallySizedBox(
+                                      widthFactor: 1 / destinations.length,
+                                      heightFactor: 1,
+                                      child: Container(
+                                        decoration: BoxDecoration(
                                           borderRadius: BorderRadius.circular(
                                             22,
                                           ),
-                                        ),
-                                        child: Column(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            AnimatedScale(
-                                              scale: i == _index ? 1.08 : 1.0,
-                                              duration: animDuration,
-                                              curve: Curves.easeOutCubic,
-                                              child: Icon(
-                                                i == _index ? item.$4 : item.$3,
-                                                size: 22,
-                                                color:
-                                                    i == _index
-                                                        ? colors.primary
-                                                        : colors.textSecondary,
+                                          gradient: LinearGradient(
+                                            begin: Alignment.topLeft,
+                                            end: Alignment.bottomRight,
+                                            colors: [
+                                              colors.primary.withValues(
+                                                alpha:
+                                                    colors.isDark ? 0.22 : 0.16,
                                               ),
-                                            ),
-                                            const SizedBox(height: 3),
-                                            Text(
-                                              compact ? item.$2 : item.$1,
-                                              textAlign: TextAlign.center,
-                                              style: TextStyle(
-                                                fontSize: 11.5,
-                                                fontWeight:
-                                                    i == _index
-                                                        ? FontWeight.w700
-                                                        : FontWeight.w500,
-                                                color:
-                                                    i == _index
-                                                        ? colors.primary
-                                                        : colors.textSecondary,
+                                              colors.primary.withValues(
+                                                alpha:
+                                                    colors.isDark ? 0.11 : 0.08,
                                               ),
+                                            ],
+                                          ),
+                                          border: Border.all(
+                                            color: colors.primary.withValues(
+                                              alpha:
+                                                  colors.isDark ? 0.34 : 0.26,
                                             ),
-                                          ],
+                                          ),
                                         ),
                                       ),
                                     ),
                                   ),
                                 ),
+                              ),
+                              Row(
+                                children: [
+                                  for (final (i, item) in destinations.indexed)
+                                    Expanded(
+                                      child: buildNavItem(
+                                        i,
+                                        item,
+                                        showPerItemPill: false,
+                                      ),
+                                    ),
+                                ],
+                              ),
                             ],
                           );
                         },
@@ -430,15 +518,18 @@ class _TabTransition extends StatelessWidget {
         MediaQuery.disableAnimationsOf(context)
             ? Duration.zero
             : const Duration(milliseconds: 220);
-    return AnimatedOpacity(
-      opacity: active ? 1.0 : 0.0,
-      duration: duration,
-      curve: Curves.easeOutCubic,
-      child: AnimatedSlide(
-        offset: active ? Offset.zero : const Offset(0, 0.015),
+    return TabVisibilityScope(
+      isVisible: active,
+      child: AnimatedOpacity(
+        opacity: active ? 1.0 : 0.0,
         duration: duration,
         curve: Curves.easeOutCubic,
-        child: child,
+        child: AnimatedSlide(
+          offset: active ? Offset.zero : const Offset(0, 0.015),
+          duration: duration,
+          curve: Curves.easeOutCubic,
+          child: child,
+        ),
       ),
     );
   }

@@ -15,14 +15,63 @@ import '../../../core/widgets/surface_card.dart';
 import '../../../data/local/app_database.dart';
 import '../../../data/providers/dashboard_provider.dart';
 import '../../../data/providers/database_providers.dart';
+import '../../../domain/engine/pay_cycle.dart';
+import '../../expenses/widgets/spending_calendar_view.dart';
 
 class DailySpendingCalendarSheet extends ConsumerStatefulWidget {
-  const DailySpendingCalendarSheet({super.key});
+  const DailySpendingCalendarSheet({super.key, this.initialTab = 0});
 
-  static Future<void> show(BuildContext context) {
+  /// 0 = interactive spending calendar, 1 = cycle daily pace planner.
+  final int initialTab;
+
+  static Future<void> show(BuildContext context, {int initialTab = 0}) {
     return showGlassSheet<void>(
       context,
-      builder: (_) => const DailySpendingCalendarSheet(),
+      builder: (_) => DailySpendingCalendarSheet(initialTab: initialTab),
+    );
+  }
+
+  static DateTime fallbackPaydayDate(DateTime now, int paydayDayOfMonth) {
+    final today = DateTime(now.year, now.month, now.day);
+    final thisMonth = PayCycle.dayInMonth(
+      now.year,
+      now.month,
+      paydayDayOfMonth,
+    );
+    return thisMonth.isAfter(today)
+        ? thisMonth
+        : PayCycle.dayInMonth(now.year, now.month + 1, paydayDayOfMonth);
+  }
+
+  static Future<void> showEditDaySheet(
+    BuildContext context,
+    WidgetRef ref, {
+    required DateTime date,
+    DailySpendingPlansTableData? existingPlan,
+    int? defaultTargetSen,
+  }) {
+    final normalizedDate = DateTime(date.year, date.month, date.day);
+    final isWorkdayDefault = normalizedDate.weekday <= DateTime.friday;
+    var resolvedTargetSen = existingPlan?.targetAmountSen ?? defaultTargetSen;
+    if (resolvedTargetSen == null) {
+      final profile =
+          ref.read(dashboardStateProvider).value?.profile ??
+          ref.read(userProfileStreamProvider).value;
+      resolvedTargetSen =
+          profile != null
+              ? (isWorkdayDefault
+                  ? profile.defaultWorkdayTargetSen
+                  : profile.defaultWeekendTargetSen)
+              : 0;
+    }
+    return showGlassSheet<void>(
+      context,
+      builder:
+          (_) => _EditDailyPlanSheet(
+            date: normalizedDate,
+            existingPlan: existingPlan,
+            initialTargetSen: resolvedTargetSen!,
+          ),
     );
   }
 
@@ -33,6 +82,14 @@ class DailySpendingCalendarSheet extends ConsumerStatefulWidget {
 
 class _DailySpendingCalendarSheetState
     extends ConsumerState<DailySpendingCalendarSheet> {
+  late int _tab;
+
+  @override
+  void initState() {
+    super.initState();
+    _tab = widget.initialTab;
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
@@ -68,7 +125,10 @@ class _DailySpendingCalendarSheetState
         final today = DateTime(now.year, now.month, now.day);
         final payday =
             safe.nextPaydayDate ??
-            DateTime(now.year, now.month, profile.paydayDayOfMonth);
+            DailySpendingCalendarSheet.fallbackPaydayDate(
+              now,
+              profile.paydayDayOfMonth,
+            );
 
         final daysUntil = safe.daysUntilPayday;
         final workdays = safe.workdaysUntilPayday;
@@ -81,144 +141,156 @@ class _DailySpendingCalendarSheetState
           cur = cur.add(const Duration(days: 1));
         }
 
-        final plansStream = ref
-            .watch(dailyPlanRepositoryProvider)
-            .watchPlansForRange(today, payday);
+        final plansAsync = ref.watch(
+          dailyPlansRangeStreamProvider((
+            startMs: today.millisecondsSinceEpoch,
+            endMs: payday.millisecondsSinceEpoch,
+          )),
+        );
+        final plans = plansAsync.value ?? const <DailySpendingPlansTableData>[];
+        final planMap = {
+          for (final p in plans)
+            DateTime(p.date.year, p.date.month, p.date.day): p,
+        };
 
-        return StreamBuilder<List<DailySpendingPlansTableData>>(
-          stream: plansStream,
-          builder: (context, snapshot) {
-            final plans = snapshot.data ?? [];
-            final planMap = {
-              for (final p in plans)
-                DateTime(p.date.year, p.date.month, p.date.day): p,
-            };
+        int totalPlannedSen = 0;
+        for (final d in daysList) {
+          final p = planMap[d];
+          if (p != null) {
+            totalPlannedSen += p.targetAmountSen;
+          }
+        }
 
-            int totalPlannedSen = 0;
-            for (final d in daysList) {
-              final p = planMap[d];
-              if (p != null) {
-                totalPlannedSen += p.targetAmountSen;
-              }
-            }
+        final remainingUnallocatedSen =
+            (safe.effectiveDisposable.sen - totalPlannedSen)
+                .clamp(0, double.infinity)
+                .toInt();
 
-            final remainingUnallocatedSen =
-                (safe.effectiveDisposable.sen - totalPlannedSen)
-                    .clamp(0, double.infinity)
-                    .toInt();
-
-            return GlassSheetScaffold(
-              title: 'Daily spending',
-              subtitle:
-                  'Payday · ${DateFormat('d MMM').format(payday)} · $daysUntil days left',
-              leadingIcon: Icons.calendar_month_rounded,
-              trailing: IconButton(
-                tooltip: 'About your pay cycle',
-                icon: const Icon(Icons.info_outline_rounded),
-                onPressed:
-                    () => _showCycleExplanation(
-                      context,
-                      profile.paydayDayOfMonth,
-                      daysUntil,
-                      workdays,
-                      weekends,
-                    ),
-              ),
-              children: [
-                GlassPanel(
-                  radius: 20,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 6,
-                  ),
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [
-                      colors.primary.withValues(
-                        alpha: colors.isDark ? 0.13 : 0.09,
-                      ),
-                      colors.accent.withValues(
-                        alpha: colors.isDark ? 0.08 : 0.05,
-                      ),
-                      colors.glassFill,
-                    ],
-                  ),
-                  borderColor: colors.primary.withValues(alpha: 0.28),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      LedgerRow(
-                        'Remaining budget',
-                        safe.effectiveDisposable.formatted,
-                      ),
-                      const Divider(),
-                      LedgerRow('Planned', Money(totalPlannedSen).formatted),
-                      const Divider(),
-                      LedgerRow(
-                        'Unallocated',
-                        Money(remainingUnallocatedSen).formatted,
-                        color:
-                            remainingUnallocatedSen == 0
-                                ? colors.warning
-                                : colors.primary,
-                      ),
-                    ],
-                  ),
+        return GlassSheetScaffold(
+          title: _tab == 0 ? 'Spending calendar' : 'Daily pace',
+          subtitle:
+              _tab == 0
+                  ? 'Tap any day to inspect spends, debts due, and activity'
+                  : 'Payday · ${DateFormat('d MMM').format(payday)} · $daysUntil days left',
+          leadingIcon: Icons.calendar_month_rounded,
+          trailing:
+              _tab == 1
+                  ? IconButton(
+                    tooltip: 'About your pay cycle',
+                    icon: const Icon(Icons.info_outline_rounded),
+                    onPressed:
+                        () => _showCycleExplanation(
+                          context,
+                          profile.paydayDayOfMonth,
+                          daysUntil,
+                          workdays,
+                          weekends,
+                        ),
+                  )
+                  : null,
+          children: [
+            LedgerFilters<int>(
+              options: const {0: 'Calendar', 1: 'Daily pace'},
+              selected: _tab,
+              onChanged: (value) => setState(() => _tab = value),
+            ),
+            const SizedBox(height: 14),
+            if (_tab == 0)
+              const SpendingCalendarView()
+            else ...[
+              GlassPanel(
+                radius: 20,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 6,
                 ),
-                const SizedBox(height: 16),
-                FormSection(
-                  title: 'Cycle preferences',
-                  children: [
-                    SwitchListTile.adaptive(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Workdays only'),
-                      value: profile.workdaysOnlySafeToSpend,
-                      activeColor: colors.primary,
-                      onChanged: (_) => _toggleWorkdaysOnlyPreference(profile),
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    colors.primary.withValues(
+                      alpha: colors.isDark ? 0.13 : 0.09,
                     ),
-                    const SizedBox(height: 8),
-                    OutlinedButton.icon(
-                      onPressed:
-                          () => _bulkSetWorkdayLunch(context, today, payday),
-                      icon: const Icon(Icons.lunch_dining_outlined, size: 18),
-                      label: const Text('Set weekday lunch budget'),
+                    colors.accent.withValues(
+                      alpha: colors.isDark ? 0.08 : 0.05,
+                    ),
+                    colors.glassFill,
+                  ],
+                ),
+                borderColor: colors.primary.withValues(alpha: 0.28),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    LedgerRow(
+                      'Remaining budget',
+                      safe.effectiveDisposable.formatted,
+                    ),
+                    const Divider(),
+                    LedgerRow('Planned', Money(totalPlannedSen).formatted),
+                    const Divider(),
+                    LedgerRow(
+                      'Unallocated',
+                      Money(remainingUnallocatedSen).formatted,
+                      color:
+                          remainingUnallocatedSen == 0
+                              ? colors.warning
+                              : colors.primary,
                     ),
                   ],
                 ),
-                const SizedBox(height: 18),
-                if (snapshot.hasError)
-                  InlineNote(
-                    text: 'Couldn’t load daily plans.',
-                    icon: Icons.error_outline_rounded,
-                    color: colors.danger,
-                  )
-                else if (daysList.isNotEmpty)
-                  SurfaceCard(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 4,
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        for (final (i, date) in daysList.indexed) ...[
-                          _day(
-                            context,
-                            date,
-                            today,
-                            payday,
-                            profile,
-                            planMap[date],
-                          ),
-                          if (i < daysList.length - 1) const Divider(),
-                        ],
-                      ],
-                    ),
+              ),
+              const SizedBox(height: 16),
+              FormSection(
+                title: 'Cycle preferences',
+                children: [
+                  SwitchListTile.adaptive(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Workdays only'),
+                    value: profile.workdaysOnlySafeToSpend,
+                    activeColor: colors.primary,
+                    onChanged: (_) => _toggleWorkdaysOnlyPreference(profile),
                   ),
-              ],
-            );
-          },
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    onPressed:
+                        () => _bulkSetWorkdayLunch(context, today, payday),
+                    icon: const Icon(Icons.lunch_dining_outlined, size: 18),
+                    label: const Text('Set weekday lunch budget'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 18),
+              if (plansAsync.hasError)
+                InlineNote(
+                  text: 'Couldn’t load daily plans.',
+                  icon: Icons.error_outline_rounded,
+                  color: colors.danger,
+                )
+              else if (daysList.isNotEmpty)
+                SurfaceCard(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 4,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final (i, date) in daysList.indexed) ...[
+                        _day(
+                          context,
+                          date,
+                          today,
+                          payday,
+                          profile,
+                          planMap[date],
+                        ),
+                        if (i < daysList.length - 1) const Divider(),
+                      ],
+                    ],
+                  ),
+                ),
+            ],
+          ],
         );
       },
     );
@@ -276,14 +348,12 @@ class _DailySpendingCalendarSheetState
         borderRadius: 10,
       ),
       onTap:
-          () => _showEditDaySheet(
+          () => DailySpendingCalendarSheet.showEditDaySheet(
             context,
-            date,
-            plan,
-            weekday,
-            target,
-            item,
-            reason,
+            ref,
+            date: date,
+            existingPlan: plan,
+            defaultTargetSen: target,
           ),
     );
   }
@@ -413,207 +483,220 @@ class _DailySpendingCalendarSheetState
     }
   }
 
-  void _showEditDaySheet(
-    BuildContext context,
-    DateTime date,
-    DailySpendingPlansTableData? plan,
-    bool isWorkdayDefault,
-    int currentTargetSen,
-    String currentWhatToSpend,
-    String currentReason,
-  ) {
-    final amountCtrl = TextEditingController(
-      text: (currentTargetSen / 100).toStringAsFixed(2),
-    );
-    final whatCtrl = TextEditingController(text: currentWhatToSpend);
-    final reasonCtrl = TextEditingController(text: currentReason);
-    bool isWorkday = plan?.isWorkday ?? isWorkdayDefault;
-    bool saving = false;
-    String? error;
+}
 
-    showGlassSheet<void>(
-      context,
-      builder:
-          (ctx) => StatefulBuilder(
-            builder: (ctx, setSheetState) {
-              final colors = AppColors.of(ctx);
-              return GlassSheetScaffold(
-                title: 'Plan ${DateFormat('EEE, d MMM').format(date)}',
-                subtitle: 'Set a custom spending target for this day.',
-                leadingIcon: Icons.edit_calendar_rounded,
-                trailing:
-                    plan != null
-                        ? TextButton(
-                          onPressed:
-                              saving
-                                  ? null
-                                  : () async {
-                                    setSheetState(() => saving = true);
-                                    try {
-                                      await ref
-                                          .read(dailyPlanRepositoryProvider)
-                                          .deletePlanForDate(date);
-                                      SoundFx.play(Sfx.delete);
-                                      if (ctx.mounted) Navigator.pop(ctx);
-                                    } catch (_) {
-                                      SoundFx.play(Sfx.error);
-                                      if (ctx.mounted) {
-                                        setSheetState(() {
-                                          saving = false;
-                                          error = 'Couldn’t reset this plan.';
-                                        });
-                                      }
-                                    }
-                                  },
-                          child: Text(
-                            'Reset',
-                            style: TextStyle(color: colors.danger),
-                          ),
-                        )
-                        : null,
-                bottom: PressableScale(
-                  child: FilledButton(
-                    onPressed:
-                        saving
-                            ? null
-                            : () async {
-                              final amount = Money.tryParse(amountCtrl.text);
-                              if (amount == null) {
-                                SoundFx.play(Sfx.error);
-                                setSheetState(
-                                  () => error = 'Enter a valid amount.',
-                                );
-                                return;
-                              }
-                              setSheetState(() {
-                                saving = true;
-                                error = null;
-                              });
-                              try {
-                                await ref
-                                    .read(dailyPlanRepositoryProvider)
-                                    .setPlanForDate(
-                                      date: date,
-                                      targetAmountSen: amount.sen,
-                                      whatToSpendOn:
-                                          whatCtrl.text.trim().isEmpty
-                                              ? null
-                                              : whatCtrl.text.trim(),
-                                      reason:
-                                          reasonCtrl.text.trim().isEmpty
-                                              ? null
-                                              : reasonCtrl.text.trim(),
-                                      isWorkday: isWorkday,
-                                    );
-                                SoundFx.play(Sfx.success);
-                                if (ctx.mounted) Navigator.pop(ctx);
-                              } catch (_) {
-                                SoundFx.play(Sfx.error);
-                                if (ctx.mounted) {
-                                  setSheetState(() {
-                                    saving = false;
-                                    error = 'Couldn’t save this plan.';
-                                  });
-                                }
-                              }
-                            },
-                    child: Text(saving ? 'Saving…' : 'Save plan'),
-                  ),
-                ),
-                children: [
-                  AmountHeroField(
-                    controller: amountCtrl,
-                    label: 'Spending target',
-                    hint: '0.00',
-                    errorText: error,
-                    onChanged: (_) {
-                      if (error != null) setSheetState(() => error = null);
-                    },
-                  ),
-                  const SizedBox(height: 16),
-                  FormSection(
-                    title: 'Quick presets',
-                    children: [
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children:
-                            [
-                              'Lunch',
-                              'Coffee',
-                              'Petrol',
-                              'Groceries',
-                              'Hangout',
-                            ].map((preset) {
-                              return ActionChip(
-                                label: Text(preset),
-                                onPressed: () {
-                                  SoundFx.play(Sfx.select);
-                                  setSheetState(() {
-                                    whatCtrl.text = preset;
-                                    if (preset == 'Lunch') {
-                                      reasonCtrl.text = 'Workday office meal';
-                                    } else if (preset == 'Coffee') {
-                                      reasonCtrl.text = 'Cafe / treat';
-                                    } else if (preset == 'Petrol') {
-                                      reasonCtrl.text = 'Fuel refill';
-                                    } else if (preset == 'Groceries') {
-                                      reasonCtrl.text =
-                                          'Weekly household staples';
-                                    } else if (preset == 'Hangout') {
-                                      reasonCtrl.text =
-                                          'Weekend gathering with friends';
-                                    }
-                                  });
-                                },
-                              );
-                            }).toList(),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  FormSection(
-                    title: 'Plan details',
-                    children: [
-                      TextField(
-                        controller: whatCtrl,
-                        decoration: const InputDecoration(
-                          labelText: 'What to spend on',
-                          hintText: 'e.g. Lunch at office, Mixed rice',
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      TextField(
-                        controller: reasonCtrl,
-                        decoration: const InputDecoration(
-                          labelText: 'Reason (optional)',
-                          hintText: 'e.g. Workday meal, Dinner with team',
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      SwitchListTile.adaptive(
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(
-                          'Workday',
-                          style: Theme.of(ctx).textTheme.titleMedium,
-                        ),
-                        value: isWorkday,
-                        activeColor: colors.primary,
-                        onChanged: (val) {
-                          SoundFx.play(Sfx.select);
-                          setSheetState(() => isWorkday = val);
-                        },
-                      ),
-                    ],
-                  ),
-                ],
-              );
-            },
-          ),
-    ).whenComplete(() {
-      amountCtrl.dispose();
-      whatCtrl.dispose();
-      reasonCtrl.dispose();
+class _EditDailyPlanSheet extends ConsumerStatefulWidget {
+  const _EditDailyPlanSheet({
+    required this.date,
+    required this.existingPlan,
+    required this.initialTargetSen,
+  });
+
+  final DateTime date;
+  final DailySpendingPlansTableData? existingPlan;
+  final int initialTargetSen;
+
+  @override
+  ConsumerState<_EditDailyPlanSheet> createState() =>
+      _EditDailyPlanSheetState();
+}
+
+class _EditDailyPlanSheetState extends ConsumerState<_EditDailyPlanSheet> {
+  late final TextEditingController _amountCtrl;
+  late final TextEditingController _whatCtrl;
+  late final TextEditingController _reasonCtrl;
+  late bool _isWorkday;
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    final isWorkdayDefault = widget.date.weekday <= DateTime.friday;
+    final plan = widget.existingPlan;
+    final rawItem =
+        plan?.whatToSpendOn ??
+        (isWorkdayDefault ? 'Lunch' : 'Personal / Weekend');
+    final item = cleanLabel(rawItem).isNotEmpty ? cleanLabel(rawItem) : rawItem;
+    final rawReason =
+        plan?.reason ?? (isWorkdayDefault ? 'Workday meal budget' : 'Free spending');
+    final reason =
+        cleanLabel(rawReason).isNotEmpty ? cleanLabel(rawReason) : rawReason;
+
+    _amountCtrl = TextEditingController(
+      text: (widget.initialTargetSen / 100).toStringAsFixed(2),
+    );
+    _whatCtrl = TextEditingController(text: item);
+    _reasonCtrl = TextEditingController(text: reason);
+    _isWorkday = plan?.isWorkday ?? isWorkdayDefault;
+  }
+
+  @override
+  void dispose() {
+    _amountCtrl.dispose();
+    _whatCtrl.dispose();
+    _reasonCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _resetPlan() async {
+    setState(() => _saving = true);
+    try {
+      await ref
+          .read(dailyPlanRepositoryProvider)
+          .deletePlanForDate(widget.date);
+      SoundFx.play(Sfx.delete);
+      if (mounted) Navigator.pop(context);
+    } catch (_) {
+      SoundFx.play(Sfx.error);
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _error = 'Couldn’t reset this plan.';
+        });
+      }
+    }
+  }
+
+  Future<void> _savePlan() async {
+    final amount = Money.tryParse(_amountCtrl.text);
+    if (amount == null) {
+      SoundFx.play(Sfx.error);
+      setState(() => _error = 'Enter a valid amount.');
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _error = null;
     });
+    try {
+      await ref
+          .read(dailyPlanRepositoryProvider)
+          .setPlanForDate(
+            date: widget.date,
+            targetAmountSen: amount.sen,
+            whatToSpendOn:
+                _whatCtrl.text.trim().isEmpty ? null : _whatCtrl.text.trim(),
+            reason:
+                _reasonCtrl.text.trim().isEmpty
+                    ? null
+                    : _reasonCtrl.text.trim(),
+            isWorkday: _isWorkday,
+          );
+      SoundFx.play(Sfx.success);
+      if (mounted) Navigator.pop(context);
+    } catch (_) {
+      SoundFx.play(Sfx.error);
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _error = 'Couldn’t save this plan.';
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    return GlassSheetScaffold(
+      title: 'Plan ${DateFormat('EEE, d MMM').format(widget.date)}',
+      subtitle: 'Set a custom spending target for this day.',
+      leadingIcon: Icons.edit_calendar_rounded,
+      trailing:
+          widget.existingPlan != null
+              ? TextButton(
+                onPressed: _saving ? null : _resetPlan,
+                child: Text('Reset', style: TextStyle(color: colors.danger)),
+              )
+              : null,
+      bottom: PressableScale(
+        child: FilledButton(
+          onPressed: _saving ? null : _savePlan,
+          child: Text(_saving ? 'Saving…' : 'Save plan'),
+        ),
+      ),
+      children: [
+        AmountHeroField(
+          controller: _amountCtrl,
+          label: 'Spending target',
+          hint: '0.00',
+          errorText: _error,
+          onChanged: (_) {
+            if (_error != null) setState(() => _error = null);
+          },
+        ),
+        const SizedBox(height: 16),
+        FormSection(
+          title: 'Quick presets',
+          children: [
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children:
+                  ['Lunch', 'Coffee', 'Petrol', 'Groceries', 'Hangout'].map((
+                    preset,
+                  ) {
+                    return ActionChip(
+                      label: Text(preset),
+                      onPressed: () {
+                        SoundFx.play(Sfx.select);
+                        setState(() {
+                          _whatCtrl.text = preset;
+                          if (preset == 'Lunch') {
+                            _reasonCtrl.text = 'Workday office meal';
+                          } else if (preset == 'Coffee') {
+                            _reasonCtrl.text = 'Cafe / treat';
+                          } else if (preset == 'Petrol') {
+                            _reasonCtrl.text = 'Fuel refill';
+                          } else if (preset == 'Groceries') {
+                            _reasonCtrl.text = 'Weekly household staples';
+                          } else if (preset == 'Hangout') {
+                            _reasonCtrl.text = 'Weekend gathering with friends';
+                          }
+                        });
+                      },
+                    );
+                  }).toList(),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        FormSection(
+          title: 'Plan details',
+          children: [
+            TextField(
+              controller: _whatCtrl,
+              decoration: const InputDecoration(
+                labelText: 'What to spend on',
+                hintText: 'e.g. Lunch at office, Mixed rice',
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _reasonCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Reason (optional)',
+                hintText: 'e.g. Workday meal, Dinner with team',
+              ),
+            ),
+            const SizedBox(height: 8),
+            SwitchListTile.adaptive(
+              contentPadding: EdgeInsets.zero,
+              title: Text(
+                'Workday',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              value: _isWorkday,
+              activeColor: colors.primary,
+              onChanged: (val) {
+                SoundFx.play(Sfx.select);
+                setState(() => _isWorkday = val);
+              },
+            ),
+          ],
+        ),
+      ],
+    );
   }
 }

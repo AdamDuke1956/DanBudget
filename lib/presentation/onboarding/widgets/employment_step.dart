@@ -26,18 +26,16 @@ class EmploymentStep extends StatelessWidget {
       children: [
         const OnboardingStepHeader(
           icon: Icons.explore_rounded,
-          title: "What's your current status?",
-          subtitle:
-              'This decides how DanBudget calculates your take-home pay and splits your budget.',
+          title: 'Your work status',
+          subtitle: 'Sets take-home pay and default budget split.',
         ),
         const SizedBox(height: 24),
         _EmploymentCard(
           key: const Key('employment_intern'),
           type: EmploymentType.intern,
           title: 'Internship / Student',
-          description:
-              'Monthly allowance or stipend. No EPF, SOCSO or EIS deductions.',
-          badge: 'Budget split 60 / 20 / 15 / 5',
+          description: 'Monthly allowance. No statutory deductions.',
+          badge: 'Split 60 / 20 / 15 / 5',
           selected: selected == EmploymentType.intern,
           onTap: () => _select(EmploymentType.intern),
         ),
@@ -46,15 +44,14 @@ class EmploymentStep extends StatelessWidget {
           key: const Key('employment_full_time'),
           type: EmploymentType.fullTime,
           title: 'Full-Time Employment',
-          description:
-              'Standard salary with EPF, SOCSO, EIS and estimated PCB tax.',
-          badge: 'Budget split 40 / 30 / 20 / 10',
+          description: 'Salary with EPF, SOCSO, EIS & PCB.',
+          badge: 'Split 40 / 30 / 20 / 10',
           selected: selected == EmploymentType.fullTime,
           onTap: () => _select(EmploymentType.fullTime),
         ),
         const SizedBox(height: 16),
         Text(
-          'You can switch to Full-Time later when you graduate.',
+          'Switch anytime in More.',
           style: TextStyle(fontSize: 12.5, color: colors.textSecondary),
         ),
       ],

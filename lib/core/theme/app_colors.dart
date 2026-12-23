@@ -151,6 +151,38 @@ class AppPalette {
       offset: Offset(0, 8),
     ),
   );
+
+  static AppPalette lerp(AppPalette a, AppPalette b, double t) {
+    return AppPalette(
+      mode: t < 0.5 ? a.mode : b.mode,
+      background: Color.lerp(a.background, b.background, t)!,
+      surface: Color.lerp(a.surface, b.surface, t)!,
+      surfaceHigh: Color.lerp(a.surfaceHigh, b.surfaceHigh, t)!,
+      outline: Color.lerp(a.outline, b.outline, t)!,
+      controlOutline: Color.lerp(a.controlOutline, b.controlOutline, t)!,
+      primary: Color.lerp(a.primary, b.primary, t)!,
+      primaryDark: Color.lerp(a.primaryDark, b.primaryDark, t)!,
+      onPrimary: Color.lerp(a.onPrimary, b.onPrimary, t)!,
+      accent: Color.lerp(a.accent, b.accent, t)!,
+      textPrimary: Color.lerp(a.textPrimary, b.textPrimary, t)!,
+      textSecondary: Color.lerp(a.textSecondary, b.textSecondary, t)!,
+      success: Color.lerp(a.success, b.success, t)!,
+      warning: Color.lerp(a.warning, b.warning, t)!,
+      danger: Color.lerp(a.danger, b.danger, t)!,
+      needs: Color.lerp(a.needs, b.needs, t)!,
+      wants: Color.lerp(a.wants, b.wants, t)!,
+      savings: Color.lerp(a.savings, b.savings, t)!,
+      giving: Color.lerp(a.giving, b.giving, t)!,
+      auroraA: Color.lerp(a.auroraA, b.auroraA, t)!,
+      auroraB: Color.lerp(a.auroraB, b.auroraB, t)!,
+      auroraC: Color.lerp(a.auroraC, b.auroraC, t)!,
+      glassFill: Color.lerp(a.glassFill, b.glassFill, t)!,
+      glassBorder: Color.lerp(a.glassBorder, b.glassBorder, t)!,
+      glassHighlight: Color.lerp(a.glassHighlight, b.glassHighlight, t)!,
+      sheetFill: Color.lerp(a.sheetFill, b.sheetFill, t)!,
+      cardShadow: BoxShadow.lerp(a.cardShadow, b.cardShadow, t),
+    );
+  }
 }
 
 /// Central color facade for DanBudget.
@@ -233,6 +265,8 @@ class AppThemeExtension extends ThemeExtension<AppThemeExtension> {
     double t,
   ) {
     if (other is! AppThemeExtension) return this;
-    return t < 0.5 ? this : other;
+    return AppThemeExtension(
+      palette: AppPalette.lerp(palette, other.palette, t),
+    );
   }
 }

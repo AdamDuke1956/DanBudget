@@ -140,11 +140,31 @@ final recentTransfersStreamProvider =
       return ref.watch(accountRepositoryProvider).watchRecentTransfers();
     });
 
+final allTransfersStreamProvider = StreamProvider<List<TransferWithAccounts>>((
+  ref,
+) {
+  return ref
+      .watch(accountRepositoryProvider)
+      .watchRecentTransfers(limit: null);
+});
+
 final todayPlanStreamProvider = StreamProvider<DailySpendingPlansTableData?>((
   ref,
 ) {
   final now = DateTime.now();
   return ref.watch(dailyPlanRepositoryProvider).watchPlanForDate(now);
+});
+
+final dailyPlansRangeStreamProvider = StreamProvider.family<
+  List<DailySpendingPlansTableData>,
+  ({int startMs, int endMs})
+>((ref, range) {
+  return ref
+      .watch(dailyPlanRepositoryProvider)
+      .watchPlansForRange(
+        DateTime.fromMillisecondsSinceEpoch(range.startMs),
+        DateTime.fromMillisecondsSinceEpoch(range.endMs),
+      );
 });
 
 final commitmentsProvider = StreamProvider((ref) {
