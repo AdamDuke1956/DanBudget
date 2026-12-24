@@ -13,7 +13,6 @@ import '../../../data/providers/automation_providers.dart';
 import '../../../data/providers/database_providers.dart';
 import '../../../data/services/exchange_rate_service.dart';
 import '../../../domain/engine/currency_catalog.dart';
-import '../../home/widgets/pending_triage_sheet.dart';
 
 class NotificationSettings extends ConsumerStatefulWidget {
   const NotificationSettings({super.key});
@@ -103,104 +102,21 @@ class _NotificationSettingsState extends ConsumerState<NotificationSettings>
     }
   }
 
-  Future<void> _simulate() async {
-    if (_busy) return;
-    final sample = await showGlassSheet<_Sample>(
-      context,
-      builder:
-          (context) => GlassSheetScaffold(
-            title: 'Test notification detector',
-            subtitle: 'Try a sample bank or e-wallet alert',
-            leadingIcon: Icons.notifications_active_outlined,
-            trailing: IconButton(
-              tooltip: 'Close',
-              onPressed: () => Navigator.pop(context),
-              icon: const Icon(Icons.close_rounded),
-            ),
-            children: [
-              const InlineNote(
-                text: 'Confirming adds to your ledger; Ignore dismisses.',
-              ),
-              const SizedBox(height: 14),
-              FormSection(
-                title: 'Sample alerts',
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 4,
-                ),
-                children: [
-                  for (final (i, sample) in _samples.indexed) ...[
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(sample.label),
-                      subtitle: Text(sample.text),
-                      trailing: const Icon(Icons.chevron_right_rounded),
-                      onTap: () {
-                        SoundFx.play(Sfx.select);
-                        Navigator.pop(context, sample);
-                      },
-                    ),
-                    if (i < _samples.length - 1) const Divider(),
-                  ],
-                ],
-              ),
-            ],
-          ),
-    );
-    if (!mounted || sample == null) return;
-    setState(() => _busy = true);
-    final service = ref.read(notificationCaptureServiceProvider);
-    final sync = ref.read(notificationSyncControllerProvider.notifier);
-    final timestamp = DateTime.now();
-    try {
-      await service.injectSampleNotification(
-        packageName: sample.packageName,
-        title: sample.title,
-        text: sample.text,
-        timestamp: timestamp,
-      );
-      if (sample.receipt case final receipt?) {
-        await service.injectSampleNotification(
-          packageName: receipt.packageName,
-          title: receipt.title,
-          text: receipt.text,
-          timestamp: timestamp,
-        );
-      }
-      final added = await sync.syncNow();
-      if (!mounted) return;
-      // Re-read after commit even if Home has a cached empty inbox.
-      ref.invalidate(pendingTransactionsStreamProvider);
-      final pending = await ref.read(pendingTransactionsStreamProvider.future);
-      if (!mounted) return;
-      if (pending.isEmpty) {
-        _message(
-          added == 0 ? 'No new sample detected. Try again.' : 'Inbox is empty.',
-        );
-        return;
-      }
-      await PendingTriageSheet.show(context);
-    } catch (_) {
-      SoundFx.play(Sfx.error);
-      _message('Couldn’t load the sample. Try again.');
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final service = ref.watch(notificationCaptureServiceProvider);
+    final text = Theme.of(context).textTheme;
     if (!service.isSupportedPlatform) {
       return SurfaceCard(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 6),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
               child: Text(
-                'Android-only. Live FX rates & smart categories still work here.',
+                'Automatic bank alert reading is available on Android. Live currency rates still work here.',
+                style: text.bodyMedium,
               ),
             ),
             const Divider(),
@@ -220,35 +136,39 @@ class _NotificationSettingsState extends ConsumerState<NotificationSettings>
     });
     final rules = ref.watch(merchantRulesStreamProvider);
     return SurfaceCard(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           SwitchListTile.adaptive(
             contentPadding: EdgeInsets.zero,
-            title: const Text('Detect bank & e-wallet notifications'),
-            subtitle: const Text(
-              'On-device MYR & foreign alert capture.',
+            title: Text(
+              'Detect bank & e-wallet alerts',
+              style: text.titleMedium,
+            ),
+            subtitle: Text(
+              'Reads payment alerts privately on your phone.',
+              style: text.bodySmall,
             ),
             value: _enabled,
             onChanged: _loaded && !_busy ? _toggle : null,
           ),
           const Divider(),
           LedgerRow(
-            'Android Notification Access',
+            'Notification access',
             !_loaded
                 ? 'Checking…'
                 : !_granted
-                ? 'Permission required'
+                ? 'Permission needed'
                 : !_enabled
-                ? 'Granted'
+                ? 'Allowed'
                 : _connected
                 ? 'Connected'
                 : 'Disconnected',
             detail:
                 _enabled && _granted && !_connected
-                    ? 'Toggle notification access off and back on.'
-                    : null,
+                    ? 'Tap to turn notification access off and back on.'
+                    : 'Tap to review phone permission',
             color:
                 _granted && (!_enabled || _connected)
                     ? colors.success
@@ -262,15 +182,16 @@ class _NotificationSettingsState extends ConsumerState<NotificationSettings>
                 ? 'Checking…'
                 : _unrestricted
                 ? 'Unrestricted'
-                : 'Battery restricted',
-            detail: 'Allow background activity in battery settings.',
+                : 'Restricted',
+            detail: 'Allow background activity so alerts are not missed.',
             color: _unrestricted ? colors.success : colors.warning,
             onTap: () => _openSettings(battery: true),
           ),
           const Divider(),
           LedgerRow(
-            'Learned merchant rules',
+            'Saved merchant categories',
             rules.hasError ? 'Retry' : '${rules.value?.length ?? 0} saved',
+            detail: 'Auto-fills categories from your past choices',
             onTap:
                 () => showGlassSheet<void>(
                   context,
@@ -281,14 +202,8 @@ class _NotificationSettingsState extends ConsumerState<NotificationSettings>
           LedgerRow(
             'Live currency rates (MYR)',
             'View rates',
-            detail: 'Auto-converts foreign alerts to MYR',
+            detail: 'Converts foreign spending to MYR automatically',
             onTap: () => _showRatesSheet(context),
-          ),
-          const Divider(),
-          LedgerRow(
-            'Test notification detector',
-            'Try sample',
-            onTap: _busy ? null : _simulate,
           ),
         ],
       ),
@@ -385,7 +300,7 @@ class _LiveRatesSheetState extends ConsumerState<_LiveRatesSheet> {
             icon: Icons.cloud_off_rounded,
             color: colors.warning,
             text:
-                'Couldn’t reach the live currency API. Check your internet connection and tap refresh.',
+                'Couldn’t reach the live currency service. Check your internet connection and tap refresh.',
           ),
         if (_snapshot != null && availableCodes.isNotEmpty)
           FormSection(
@@ -418,7 +333,7 @@ class _MerchantRulesSheet extends ConsumerWidget {
       for (final category in categories) category.id: cleanLabel(category.name),
     };
     return GlassSheetScaffold(
-      title: 'Learned merchant rules',
+      title: 'Saved merchant categories',
       subtitle: 'Auto-assigned categories from your past confirmations',
       leadingIcon: Icons.auto_fix_high_rounded,
       trailing: IconButton(
@@ -493,122 +408,3 @@ class _MerchantRulesSheet extends ConsumerWidget {
     );
   }
 }
-
-const _mae = 'com.maybank2u.life';
-const _tng = 'my.com.tngdigital.ewallet';
-const _wise = 'com.transferwise.android';
-const _paypal = 'com.paypal.android.p2pmobile';
-
-class _Sample {
-  const _Sample(
-    this.label,
-    this.packageName,
-    this.title,
-    this.text, {
-    this.receipt,
-  });
-  final String label;
-  final String packageName;
-  final String title;
-  final String text;
-  final ({String packageName, String title, String text})? receipt;
-}
-
-const _samples = [
-  _Sample(
-    'MAE Card (USD — ChatGPT Plus)',
-    _mae,
-    'Maybank2u: Card Transaction',
-    "You've just spent USD 20.00 at OPENAI *CHATGPT SUBSCR with your Maybank Debit Card Visa ending XXXX. View your receipt now.",
-  ),
-  _Sample(
-    'Wise Card (SGD)',
-    _wise,
-    'Card payment',
-    'You spent 18.50 SGD at YA KUN KAYA TOAST.',
-  ),
-  _Sample(
-    'MAE Card (JPY)',
-    _mae,
-    'Maybank2u: Card Transaction',
-    "You've just spent JPY 1,500 at LAWSON TOKYO with your Maybank Debit Card Visa ending XXXX.",
-  ),
-  _Sample(
-    'PayPal incoming (USD)',
-    _paypal,
-    'PayPal',
-    "You've received \$50.00 USD from Acme Client.",
-  ),
-  _Sample(
-    'MAE incoming transfer',
-    _mae,
-    'Maybank2u: Funds Received',
-    "You've just received RM 150.00 in your account ending ***2222. REF: SAMPLE",
-  ),
-  _Sample(
-    'MAE → BIMB transfer',
-    _mae,
-    'Maybank2u: Transfer',
-    "You've transferred RM 100.00 to ALEX TAN's BANK ISLAM MALAYSIA account ending ****1111. REF: SAMPLE",
-    receipt: (
-      packageName: 'com.bankislam.bimbmobile',
-      title: 'Bank Islam Transaction Alert',
-      text:
-          'BIMB: RM100.00 received from *Maybank Berhad via DuitNow Transfer to account **1111 on 01Jan25 09:00:11.',
-    ),
-  ),
-  _Sample(
-    'TNG eWallet → MAE transfer',
-    _tng,
-    'DuitNow Transfer is successful!',
-    'You have successfully transferred RM 20.00 to ALEX TAN.',
-    receipt: (
-      packageName: _mae,
-      title: 'Maybank2u: Funds Received',
-      text:
-          "You've just received RM 20.00 in your account ending ***2222. REF: 20250101TNGDMYNBSAMPLE",
-    ),
-  ),
-  _Sample('MAE Scan & Pay', _mae, 'Scan & Pay', 'RM15.00 to Restoran Lunch'),
-  _Sample(
-    'MAE Google Play purchase',
-    _mae,
-    'Maybank2u: Card Transaction',
-    "You've just spent RM 4.90 at GOOGLE*SILVER PALACE with your Maybank Debit Card Visa ending XXXX. View your receipt now.",
-  ),
-  _Sample(
-    'MAE DuitNow QR',
-    _mae,
-    'MAE',
-    'You have paid RM 14.90 to ZUS COFFEE via DuitNow QR.',
-  ),
-  _Sample(
-    'BIMB Debit',
-    'com.bankislam.bimbmobile',
-    'BIMB Mobile',
-    'RM 50.00 debited at PETRONAS STATION KL via Debit Card.',
-  ),
-  _Sample(
-    'TNG eWallet RFID',
-    _tng,
-    "Touch 'n Go eWallet",
-    'Payment of RM 6.50 at PLUS RFID Toll was successful.',
-  ),
-  _Sample(
-    'MAE → TNG Reload Pair',
-    _mae,
-    'MAE',
-    'Transfer RM 100.00 to Touch n Go eWallet successful',
-    receipt: (
-      packageName: _tng,
-      title: "Touch 'n Go eWallet",
-      text: 'Reload of RM 100.00 successful',
-    ),
-  ),
-  _Sample(
-    'MAE Tax-Eligible Purchase',
-    _mae,
-    'MAE',
-    'You have paid RM 89.90 to POPULAR BOOKSTORE via DuitNow QR.',
-  ),
-];

@@ -5,6 +5,7 @@ import '../../../core/utils/app_icons.dart';
 import '../../../core/utils/money.dart';
 import '../../../core/utils/text_clean.dart';
 import '../../../core/widgets/glass.dart';
+import '../../../core/widgets/motion.dart';
 import '../../../data/repositories/pending_transaction_repository.dart';
 import 'pending_triage_sheet.dart';
 
@@ -42,35 +43,33 @@ class PendingTransactionsBanner extends StatelessWidget {
                   ? 'Tap to convert to MYR & confirm'
                   : 'Tap to confirm what this was for',
             ].join(' · ')
-            : 'From ${apps.join(', ')} · Tap to sort';
+            : 'From ${apps.join(', ')} · Tap to review';
     void review() => PendingTriageSheet.show(context);
 
     return GlassPanel(
-      radius: 20,
-      blur: false,
-      padding: const EdgeInsets.all(16),
-      gradient: LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [
-          colors.primary.withValues(alpha: colors.isDark ? 0.16 : 0.11),
-          colors.accent.withValues(alpha: colors.isDark ? 0.10 : 0.06),
-          colors.glassFill,
-        ],
+      radius: 22,
+      padding: const EdgeInsets.all(18),
+      tint: Color.alphaBlend(
+        colors.primary.withValues(alpha: colors.isDark ? 0.16 : 0.08),
+        colors.surface,
       ),
-      borderColor: colors.primary.withValues(alpha: 0.34),
+      borderColor: colors.primary.withValues(alpha: 0.45),
       onTap: review,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          AppIcons.badge(
-            icon: Icons.notifications_active_rounded,
+          SoftPulseHalo(
             color: colors.primary,
-            size: 20,
-            containerSize: 40,
-            borderRadius: 13,
+            radius: 14,
+            child: AppIcons.badge(
+              icon: Icons.notifications_active_rounded,
+              color: colors.primary,
+              size: 22,
+              containerSize: 44,
+              borderRadius: 14,
+            ),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 14),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -78,10 +77,11 @@ class PendingTransactionsBanner extends StatelessWidget {
                 Text(title, style: text.titleMedium),
                 const SizedBox(height: 4),
                 Text(subtitle, style: text.bodySmall),
-                const SizedBox(height: 10),
-                FilledButton.tonal(
+                const SizedBox(height: 12),
+                FilledButton.tonalIcon(
                   onPressed: review,
-                  child: const Text('Review'),
+                  icon: const Icon(Icons.fact_check_outlined, size: 18),
+                  label: const Text('Review'),
                 ),
               ],
             ),

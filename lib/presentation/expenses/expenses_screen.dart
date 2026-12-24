@@ -241,49 +241,46 @@ class _ExpensesScreenState extends ConsumerState<ExpensesScreen> {
                           child: GlassPanel(
                             radius: 24,
                             padding: const EdgeInsets.all(20),
-                            gradient: LinearGradient(
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                              colors: [
-                                colors.primary.withValues(
-                                  alpha: colors.isDark ? 0.14 : 0.10,
-                                ),
-                                colors.accent.withValues(
-                                  alpha: colors.isDark ? 0.08 : 0.06,
-                                ),
-                                colors.glassFill,
-                              ],
+                            tint: Color.alphaBlend(
+                              colors.primary.withValues(
+                                alpha: colors.isDark ? 0.14 : 0.06,
+                              ),
+                              colors.surface,
                             ),
-                            borderColor: colors.primary.withValues(alpha: 0.28),
+                            borderColor: colors.primary.withValues(alpha: 0.42),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
                                 Text(
                                   '${filtering ? "Matching" : "Total"} · ${items.length} ${items.length == 1 ? "entry" : "entries"}',
-                                  style: text.bodySmall,
+                                  style: text.titleMedium?.copyWith(
+                                    color: colors.textSecondary,
+                                  ),
                                 ),
-                                const SizedBox(height: 4),
+                                const SizedBox(height: 6),
                                 LedgerAmount(total, primary: true),
                                 if (dashboard != null && _period != 'last') ...[
-                                  const SizedBox(height: 6),
+                                  const SizedBox(height: 8),
                                   Row(
                                     children: [
                                       Icon(
                                         Icons.speed_rounded,
-                                        size: 15,
+                                        size: 18,
                                         color: colors.primary,
                                       ),
-                                      const SizedBox(width: 6),
+                                      const SizedBox(width: 8),
                                       Expanded(
                                         child: Text(
                                           'Safe pace · ${dashboard.safeToSpend.safeDailyAmount.formatted}/day',
-                                          style: text.bodySmall,
+                                          style: text.bodyMedium?.copyWith(
+                                            color: colors.textSecondary,
+                                          ),
                                         ),
                                       ),
                                     ],
                                   ),
                                 ],
-                                const SizedBox(height: 14),
+                                const SizedBox(height: 16),
                                 LedgerFilters(
                                   options: const {
                                     'this': 'This cycle',
@@ -344,29 +341,25 @@ class _ExpensesScreenState extends ConsumerState<ExpensesScreen> {
                                       duration: animDuration,
                                       curve: Curves.easeOutCubic,
                                       constraints: const BoxConstraints(
-                                        minHeight: 38,
+                                        minWidth: 48,
+                                        minHeight: 44,
                                       ),
                                       padding: const EdgeInsets.symmetric(
-                                        horizontal: 12,
-                                        vertical: 8,
+                                        horizontal: 14,
+                                        vertical: 10,
                                       ),
                                       decoration: BoxDecoration(
                                         color:
                                             _filtersExpanded || filtering
-                                                ? colors.primary.withValues(
-                                                  alpha: 0.16,
-                                                )
-                                                : colors.glassFill,
-                                        borderRadius: BorderRadius.circular(
-                                          999,
-                                        ),
+                                                ? colors.primary
+                                                : colors.surface,
+                                        borderRadius: BorderRadius.circular(16),
                                         border: Border.all(
                                           color:
                                               _filtersExpanded || filtering
-                                                  ? colors.primary.withValues(
-                                                    alpha: 0.45,
-                                                  )
-                                                  : colors.glassBorder,
+                                                  ? colors.primary
+                                                  : colors.outline,
+                                          width: 1.5,
                                         ),
                                       ),
                                       child: Row(
@@ -376,19 +369,19 @@ class _ExpensesScreenState extends ConsumerState<ExpensesScreen> {
                                             _filtersExpanded
                                                 ? Icons.close_rounded
                                                 : Icons.search_rounded,
-                                            size: 16,
+                                            size: 20,
                                             color:
                                                 _filtersExpanded || filtering
-                                                    ? colors.primary
-                                                    : colors.textSecondary,
+                                                    ? colors.onPrimary
+                                                    : colors.textPrimary,
                                           ),
                                           if (filtering && !_filtersExpanded) ...[
-                                            const SizedBox(width: 4),
+                                            const SizedBox(width: 6),
                                             Container(
-                                              width: 7,
-                                              height: 7,
+                                              width: 8,
+                                              height: 8,
                                               decoration: BoxDecoration(
-                                                color: colors.primary,
+                                                color: colors.onPrimary,
                                                 shape: BoxShape.circle,
                                               ),
                                             ),

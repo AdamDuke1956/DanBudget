@@ -182,14 +182,6 @@ class MainActivity : FlutterFragmentActivity() {
                 "drainCapturedNotifications" -> store.drainAll(context)
                 "acknowledgeCapturedNotifications" -> store.acknowledge(context)
                 "getCapturedCount" -> store.count(context)
-                "injectSampleNotification" -> store.enqueue(
-                    context,
-                    call.argument<String>("packageName").orEmpty(),
-                    call.argument<String>("title").orEmpty(),
-                    call.argument<String>("text").orEmpty(),
-                    call.argument<Number>("timestampMs")?.toLong() ?: System.currentTimeMillis(),
-                    sample = true
-                )
                 else -> return result.notImplemented()
             }
             result.success(value)

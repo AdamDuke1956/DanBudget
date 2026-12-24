@@ -82,18 +82,4 @@ class NotificationCaptureService {
   Future<void> acknowledgeCapturedNotifications() async {
     await _invoke<bool>('acknowledgeCapturedNotifications');
   }
-
-  Future<void> injectSampleNotification({
-    required String packageName,
-    required String title,
-    required String text,
-    DateTime? timestamp,
-  }) async {
-    await _invoke<bool>('injectSampleNotification', {
-      'packageName': packageName,
-      'title': title,
-      'text': text,
-      'timestampMs': (timestamp ?? DateTime.now()).millisecondsSinceEpoch,
-    });
-  }
 }

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../feedback/sound_fx.dart';
 import '../theme/app_colors.dart';
 import 'glass.dart';
+import 'motion.dart';
 
 /// Keeps a submitted form mounted on failure and prevents repeated writes.
 class SaveButton extends StatefulWidget {
@@ -128,8 +129,14 @@ class _SaveButtonState extends State<SaveButton> {
         mainAxisSize: MainAxisSize.min,
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          _CheckmarkPop(color: colors.onPrimary),
-          const SizedBox(width: 6),
+          CelebrationBurst(
+            playOnInit: true,
+            color: colors.onPrimary,
+            secondaryColor: colors.success,
+            radius: 20,
+            child: _CheckmarkPop(color: colors.onPrimary),
+          ),
+          const SizedBox(width: 8),
           const Flexible(
             child: Text(
               'Saved',

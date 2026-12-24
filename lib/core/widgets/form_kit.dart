@@ -7,14 +7,14 @@ import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
 import 'glass.dart';
 
-/// iOS inset-grouped frosted glass section for forms.
+/// Clean, high-contrast grouped section card for forms.
 class FormSection extends StatelessWidget {
   const FormSection({
     super.key,
     this.title,
     this.caption,
     required this.children,
-    this.padding = const EdgeInsets.all(16),
+    this.padding = const EdgeInsets.all(18),
   });
 
   final String? title;
@@ -34,10 +34,10 @@ class FormSection extends StatelessWidget {
             padding: const EdgeInsets.only(left: 4, bottom: 8),
             child: Text(
               title!.toUpperCase(),
-              style: text.bodySmall?.copyWith(
-                fontSize: 11,
+              style: text.labelMedium?.copyWith(
+                fontSize: 13,
                 fontWeight: FontWeight.w700,
-                letterSpacing: 0.9,
+                letterSpacing: 0.7,
                 color: colors.textSecondary,
               ),
             ),
@@ -52,11 +52,8 @@ class FormSection extends StatelessWidget {
         ),
         if (caption != null && caption!.isNotEmpty)
           Padding(
-            padding: const EdgeInsets.only(left: 4, top: 6),
-            child: Text(
-              caption!,
-              style: text.bodySmall?.copyWith(fontSize: 12),
-            ),
+            padding: const EdgeInsets.only(left: 4, top: 8),
+            child: Text(caption!, style: text.bodySmall),
           ),
       ],
     );
@@ -95,18 +92,14 @@ class AmountHeroField extends StatelessWidget {
     final text = Theme.of(context).textTheme;
     return GlassPanel(
       radius: 22,
-      padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+      padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
       borderColor:
           errorText != null
-              ? colors.danger.withValues(alpha: 0.7)
-              : colors.primary.withValues(alpha: 0.28),
-      gradient: LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [
-          colors.primary.withValues(alpha: colors.isDark ? 0.10 : 0.08),
-          colors.glassFill,
-        ],
+              ? colors.danger
+              : colors.primary.withValues(alpha: 0.45),
+      tint: Color.alphaBlend(
+        colors.primary.withValues(alpha: colors.isDark ? 0.12 : 0.06),
+        colors.surface,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -115,12 +108,9 @@ class AmountHeroField extends StatelessWidget {
             Text(
               label!,
               textAlign: TextAlign.center,
-              style: text.bodySmall?.copyWith(
-                fontWeight: FontWeight.w600,
-                letterSpacing: 0.2,
-              ),
+              style: text.titleMedium?.copyWith(color: colors.textSecondary),
             ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 8),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.baseline,
@@ -129,8 +119,8 @@ class AmountHeroField extends StatelessWidget {
               Text(
                 prefix,
                 style: AppTypography.moneyAmount(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w700,
+                  fontSize: 24,
+                  fontWeight: FontWeight.w800,
                   color: colors.primary,
                 ),
               ),
@@ -138,7 +128,7 @@ class AmountHeroField extends StatelessWidget {
               Flexible(
                 child: IntrinsicWidth(
                   child: ConstrainedBox(
-                    constraints: const BoxConstraints(minWidth: 96),
+                    constraints: const BoxConstraints(minWidth: 108),
                     child: TextField(
                       key: fieldKey,
                       controller: controller,
@@ -149,7 +139,7 @@ class AmountHeroField extends StatelessWidget {
                       ),
                       onChanged: onChanged,
                       style: AppTypography.moneyAmount(
-                        fontSize: 38,
+                        fontSize: 42,
                         color: colors.textPrimary,
                       ),
                       decoration: InputDecoration(
@@ -163,8 +153,8 @@ class AmountHeroField extends StatelessWidget {
                         contentPadding: const EdgeInsets.symmetric(vertical: 4),
                         hintText: hint,
                         hintStyle: AppTypography.moneyAmount(
-                          fontSize: 38,
-                          color: colors.textSecondary.withValues(alpha: 0.35),
+                          fontSize: 42,
+                          color: colors.textSecondary.withValues(alpha: 0.42),
                         ),
                       ),
                     ),
@@ -174,28 +164,25 @@ class AmountHeroField extends StatelessWidget {
             ],
           ),
           if (errorText != null && errorText!.isNotEmpty) ...[
-            const SizedBox(height: 4),
+            const SizedBox(height: 6),
             Text(
               errorText!,
               textAlign: TextAlign.center,
               style: text.bodySmall?.copyWith(
                 color: colors.danger,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w700,
               ),
             ),
           ],
-          if (footer != null) ...[
-            const SizedBox(height: 10),
-            footer!,
-          ],
+          if (footer != null) ...[const SizedBox(height: 12), footer!],
         ],
       ),
     );
   }
 }
 
-/// Pill selector backed by real [ChoiceChip] widgets so existing tests and
-/// accessibility semantics remain intact.
+/// Large, unmistakable choice pills backed by [ChoiceChip] for full
+/// accessibility semantics and clear selected checkmarks.
 class ChoicePills<T> extends StatelessWidget {
   const ChoicePills({
     super.key,
@@ -222,22 +209,23 @@ class ChoicePills<T> extends StatelessWidget {
               ? null
               : Icon(
                 iconData,
-                size: 16,
-                color: isSelected ? colors.primary : colors.textSecondary,
+                size: 18,
+                color: isSelected ? colors.onPrimary : colors.textSecondary,
               ),
       label: Text(entry.value),
       selected: isSelected,
-      showCheckmark: false,
-      selectedColor: colors.primary.withValues(alpha: 0.18),
-      backgroundColor: colors.glassFill,
+      showCheckmark: iconData == null,
+      checkmarkColor: colors.onPrimary,
+      selectedColor: colors.primary,
+      backgroundColor: colors.surface,
       labelStyle: TextStyle(
-        fontSize: 13,
-        fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-        color: isSelected ? colors.primary : colors.textPrimary,
+        fontSize: 14.5,
+        fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
+        color: isSelected ? colors.onPrimary : colors.textPrimary,
       ),
       side: BorderSide(
-        color: isSelected ? colors.primary : colors.glassBorder,
-        width: isSelected ? 1.3 : 1.0,
+        color: isSelected ? colors.primary : colors.outline,
+        width: isSelected ? 1.8 : 1.4,
       ),
       onSelected: (_) {
         if (!isSelected) {
@@ -273,7 +261,7 @@ class ChoicePills<T> extends StatelessWidget {
   }
 }
 
-/// Tactile glass integer stepper (minus / value / plus).
+/// Senior-friendly tactile integer stepper with 44dp+ minus / plus buttons.
 class StepperField extends StatelessWidget {
   const StepperField({
     super.key,
@@ -313,7 +301,7 @@ class StepperField extends StatelessWidget {
             children: [
               Text(label, style: text.titleMedium),
               if (subtitle != null && subtitle!.isNotEmpty) ...[
-                const SizedBox(height: 2),
+                const SizedBox(height: 3),
                 Text(subtitle!, style: text.bodySmall),
               ],
             ],
@@ -333,14 +321,14 @@ class StepperField extends StatelessWidget {
                   : null,
         ),
         ConstrainedBox(
-          constraints: const BoxConstraints(minWidth: 44),
+          constraints: const BoxConstraints(minWidth: 48),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8),
             child: Text(
               valueLabel != null ? valueLabel!(value) : '$value',
               textAlign: TextAlign.center,
               style: AppTypography.moneyAmount(
-                fontSize: 16,
+                fontSize: 18,
                 color: colors.textPrimary,
               ),
             ),
@@ -381,34 +369,37 @@ class _StepperCircleButton extends StatelessWidget {
     final colors = AppColors.of(context);
     return Tooltip(
       message: tooltip,
-      child: Material(
-        type: MaterialType.transparency,
-        child: InkWell(
-          customBorder: const CircleBorder(),
-          onTap: onTap,
-          child: Container(
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color:
-                  enabled
-                      ? colors.primary.withValues(alpha: 0.14)
-                      : colors.glassFill,
-              border: Border.all(
+      child: PressableScale(
+        scale: 0.92,
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: onTap,
+            child: Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
                 color:
                     enabled
-                        ? colors.primary.withValues(alpha: 0.35)
-                        : colors.glassBorder,
+                        ? colors.primary.withValues(
+                          alpha: colors.isDark ? 0.20 : 0.12,
+                        )
+                        : colors.surfaceHigh,
+                border: Border.all(
+                  color: enabled ? colors.primary : colors.outline,
+                  width: 1.5,
+                ),
               ),
-            ),
-            child: Icon(
-              icon,
-              size: 18,
-              color:
-                  enabled
-                      ? colors.primary
-                      : colors.textSecondary.withValues(alpha: 0.35),
+              child: Icon(
+                icon,
+                size: 22,
+                color:
+                    enabled
+                        ? colors.primary
+                        : colors.textSecondary.withValues(alpha: 0.45),
+              ),
             ),
           ),
         ),
@@ -417,7 +408,7 @@ class _StepperCircleButton extends StatelessWidget {
   }
 }
 
-/// Tappable glass date row that opens Material's [showDatePicker].
+/// Tappable date row with large touch target that opens Material's [showDatePicker].
 class DateField extends StatelessWidget {
   const DateField({
     super.key,
@@ -456,53 +447,61 @@ class DateField extends StatelessWidget {
     return InkWell(
       borderRadius: BorderRadius.circular(14),
       onTap: () => _pick(context),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Row(
-          children: [
-            Container(
-              width: 38,
-              height: 38,
-              decoration: BoxDecoration(
-                color: colors.accent.withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(12),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 54),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: colors.accent.withValues(
+                    alpha: colors.isDark ? 0.18 : 0.12,
+                  ),
+                  borderRadius: BorderRadius.circular(13),
+                  border: Border.all(
+                    color: colors.accent.withValues(alpha: 0.3),
+                  ),
+                ),
+                child: Icon(
+                  Icons.calendar_today_rounded,
+                  size: 20,
+                  color: colors.accent,
+                ),
               ),
-              child: Icon(
-                Icons.calendar_today_rounded,
-                size: 18,
-                color: colors.accent,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(label, style: text.titleMedium),
-                  if (helper != null && helper!.isNotEmpty) ...[
-                    const SizedBox(height: 2),
-                    Text(
-                      helper!,
-                      style: text.bodySmall?.copyWith(fontSize: 12),
-                    ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(label, style: text.titleMedium),
+                    if (helper != null && helper!.isNotEmpty) ...[
+                      const SizedBox(height: 3),
+                      Text(helper!, style: text.bodySmall),
+                    ],
                   ],
-                ],
+                ),
               ),
-            ),
-            const SizedBox(width: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-              decoration: BoxDecoration(
-                color: colors.glassFill,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: colors.glassBorder),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 9,
+                ),
+                decoration: BoxDecoration(
+                  color: colors.surfaceHigh,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: colors.outline, width: 1.3),
+                ),
+                child: Text(
+                  DateFormat('d MMM yyyy').format(date),
+                  style: text.labelLarge?.copyWith(color: colors.primary),
+                ),
               ),
-              child: Text(
-                DateFormat('d MMM yyyy').format(date),
-                style: text.labelLarge?.copyWith(color: colors.primary),
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -555,7 +554,7 @@ class MonthStepper extends StatelessWidget {
               key: ValueKey(formatted),
               textAlign: TextAlign.center,
               style: AppTypography.moneyAmount(
-                fontSize: 20,
+                fontSize: 21,
                 fontWeight: FontWeight.w800,
                 color: colors.textPrimary,
               ),
@@ -573,7 +572,7 @@ class MonthStepper extends StatelessWidget {
   }
 }
 
-/// Compact preview strip of upcoming instalment due dates.
+/// Readable preview strip of upcoming instalment due dates.
 class SchedulePreview extends StatelessWidget {
   const SchedulePreview({
     super.key,
@@ -596,52 +595,52 @@ class SchedulePreview extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Wrap(
-          spacing: 6,
-          runSpacing: 6,
+          spacing: 8,
+          runSpacing: 8,
           children: [
             for (final (i, d) in visible.indexed)
               Container(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 5,
+                  horizontal: 12,
+                  vertical: 7,
                 ),
                 decoration: BoxDecoration(
                   color:
                       i == 0
-                          ? colors.primary.withValues(alpha: 0.16)
-                          : colors.glassFill,
-                  borderRadius: BorderRadius.circular(10),
+                          ? colors.primary.withValues(
+                            alpha: colors.isDark ? 0.20 : 0.12,
+                          )
+                          : colors.surfaceHigh,
+                  borderRadius: BorderRadius.circular(12),
                   border: Border.all(
-                    color:
-                        i == 0
-                            ? colors.primary.withValues(alpha: 0.4)
-                            : colors.glassBorder,
+                    color: i == 0 ? colors.primary : colors.outline,
+                    width: 1.3,
                   ),
                 ),
                 child: Text(
                   DateFormat('d MMM yy').format(d),
                   style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: i == 0 ? FontWeight.w700 : FontWeight.w500,
-                    color: i == 0 ? colors.primary : colors.textSecondary,
+                    fontSize: 13.5,
+                    fontWeight: i == 0 ? FontWeight.w700 : FontWeight.w600,
+                    color: i == 0 ? colors.primary : colors.textPrimary,
                   ),
                 ),
               ),
             if (extra > 0)
               Container(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 5,
+                  horizontal: 12,
+                  vertical: 7,
                 ),
                 decoration: BoxDecoration(
-                  color: colors.glassFill,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: colors.glassBorder),
+                  color: colors.surfaceHigh,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: colors.outline, width: 1.3),
                 ),
                 child: Text(
                   '+$extra more',
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: 13.5,
                     fontWeight: FontWeight.w600,
                     color: colors.textSecondary,
                   ),
@@ -649,17 +648,17 @@ class SchedulePreview extends StatelessWidget {
               ),
           ],
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 10),
         Text(
           'Last payment · ${DateFormat('d MMM yyyy').format(dates.last)} ($totalCount ${totalCount == 1 ? 'month' : 'months'})',
-          style: text.bodySmall?.copyWith(fontSize: 12),
+          style: text.bodySmall,
         ),
       ],
     );
   }
 }
 
-/// Subtle tinted glass informational or warning note.
+/// High-contrast tinted informational or warning note.
 class InlineNote extends StatelessWidget {
   const InlineNote({
     super.key,
@@ -677,23 +676,27 @@ class InlineNote extends StatelessWidget {
     final colors = AppColors.of(context);
     final tone = color ?? colors.accent;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
-        color: tone.withValues(alpha: colors.isDark ? 0.12 : 0.08),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: tone.withValues(alpha: 0.28)),
+        color: Color.alphaBlend(
+          tone.withValues(alpha: colors.isDark ? 0.16 : 0.09),
+          colors.surface,
+        ),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: tone.withValues(alpha: 0.45), width: 1.3),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, size: 17, color: tone),
-          const SizedBox(width: 8),
+          Icon(icon, size: 20, color: tone),
+          const SizedBox(width: 10),
           Expanded(
             child: Text(
               text,
               style: TextStyle(
-                fontSize: 12.5,
-                height: 1.38,
+                fontSize: 14.5,
+                height: 1.45,
+                fontWeight: FontWeight.w500,
                 color: colors.textPrimary,
               ),
             ),

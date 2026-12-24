@@ -1,12 +1,12 @@
-import 'dart:ui';
-
 import 'package:flutter/material.dart';
 
 import '../feedback/sound_fx.dart';
 import '../theme/app_colors.dart';
 
-/// Soft static ambient gradient backdrop that makes glass panels feel layered
-/// and luminous without repeating animations.
+/// Calm, glare-free ambient canvas background designed for high legibility.
+///
+/// Replaces distracting floating translucent blobs with a soft, warm tonal
+/// wash so foreground cards and text maintain maximum WCAG AAA contrast.
 class AuroraBackground extends StatelessWidget {
   const AuroraBackground({super.key, required this.child});
 
@@ -18,26 +18,40 @@ class AuroraBackground extends StatelessWidget {
     return Stack(
       fit: StackFit.expand,
       children: [
-        ColoredBox(color: colors.background),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                Color.alphaBlend(
+                  colors.auroraA.withValues(alpha: colors.isDark ? 0.14 : 0.28),
+                  colors.background,
+                ),
+                colors.background,
+                Color.alphaBlend(
+                  colors.auroraB.withValues(alpha: colors.isDark ? 0.10 : 0.22),
+                  colors.background,
+                ),
+              ],
+              stops: const [0.0, 0.35, 1.0],
+            ),
+          ),
+        ),
         RepaintBoundary(
           child: IgnorePointer(
             child: Stack(
               fit: StackFit.expand,
               children: [
                 Positioned(
-                  top: -120,
-                  left: -100,
-                  child: _AuroraBlob(size: 360, color: colors.auroraA),
+                  top: -160,
+                  right: -120,
+                  child: _SoftWashOrb(size: 380, color: colors.auroraA),
                 ),
                 Positioned(
-                  top: 110,
-                  right: -130,
-                  child: _AuroraBlob(size: 340, color: colors.auroraB),
-                ),
-                Positioned(
-                  bottom: -140,
-                  left: -40,
-                  child: _AuroraBlob(size: 380, color: colors.auroraC),
+                  bottom: -180,
+                  left: -120,
+                  child: _SoftWashOrb(size: 360, color: colors.auroraB),
                 ),
               ],
             ),
@@ -49,8 +63,8 @@ class AuroraBackground extends StatelessWidget {
   }
 }
 
-class _AuroraBlob extends StatelessWidget {
-  const _AuroraBlob({required this.size, required this.color});
+class _SoftWashOrb extends StatelessWidget {
+  const _SoftWashOrb({required this.size, required this.color});
 
   final double size;
   final Color color;
@@ -65,7 +79,7 @@ class _AuroraBlob extends StatelessWidget {
         gradient: RadialGradient(
           colors: [
             color,
-            color.withValues(alpha: color.a * 0.35),
+            color.withValues(alpha: color.a * 0.25),
             color.withValues(alpha: 0),
           ],
           stops: const [0.0, 0.55, 1.0],
@@ -75,15 +89,14 @@ class _AuroraBlob extends StatelessWidget {
   }
 }
 
-/// Translucent iOS-inspired frosted card panel.
-/// Keep [blur] false for list items; enable [blur] only on floating navigation,
-/// bottom sheets, and side rails.
+/// Crisp, tactile elevated card surface with unmistakable borders and soft
+/// depth shadow for effortless readability by older adults.
 class GlassPanel extends StatelessWidget {
   const GlassPanel({
     super.key,
     required this.child,
     this.padding = const EdgeInsets.all(16),
-    this.radius = 20,
+    this.radius = 22,
     this.blur = false,
     this.tint,
     this.borderColor,
@@ -104,35 +117,39 @@ class GlassPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
     final br = BorderRadius.circular(radius);
-    final fill = tint ?? colors.glassFill;
+    final baseFill = tint ?? colors.surface;
+    final effectiveFill =
+        baseFill.a < 0.96
+            ? Color.alphaBlend(baseFill, colors.surface)
+            : baseFill;
+
     final effectiveGradient =
-        gradient ??
-        LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            Color.alphaBlend(
-              colors.glassHighlight.withValues(
-                alpha: colors.isDark ? 0.08 : 0.45,
-              ),
-              fill,
-            ),
-            fill,
-          ],
-        );
+        gradient != null
+            ? null
+            : LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                Color.alphaBlend(
+                  colors.glassHighlight.withValues(
+                    alpha: colors.isDark ? 0.22 : 0.45,
+                  ),
+                  effectiveFill,
+                ),
+                effectiveFill,
+              ],
+            );
 
     Widget panel = Container(
       decoration: BoxDecoration(
-        gradient: effectiveGradient,
+        color: gradient != null ? colors.surface : null,
+        gradient: gradient ?? effectiveGradient,
         borderRadius: br,
         border: Border.all(
-          color: borderColor ?? colors.glassBorder,
-          width: 1.0,
+          color: borderColor ?? colors.outline,
+          width: 1.4,
         ),
-        boxShadow:
-            !colors.isDark && colors.cardShadow != null
-                ? [colors.cardShadow!]
-                : null,
+        boxShadow: colors.cardShadow != null ? [colors.cardShadow!] : null,
       ),
       child: Material(
         type: MaterialType.transparency,
@@ -146,16 +163,6 @@ class GlassPanel extends StatelessWidget {
                 : Padding(padding: padding, child: child),
       ),
     );
-
-    if (blur) {
-      panel = ClipRRect(
-        borderRadius: br,
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-          child: panel,
-        ),
-      );
-    }
 
     if (onTap != null) {
       return PressableScale(child: panel);
@@ -257,7 +264,7 @@ class AnimatedDisclosure extends StatelessWidget {
     super.key,
     required this.expanded,
     required this.child,
-    this.duration = const Duration(milliseconds: 220),
+    this.duration = const Duration(milliseconds: 240),
     this.fade = true,
   });
 
@@ -286,8 +293,8 @@ class AnimatedDisclosure extends StatelessWidget {
   }
 }
 
-/// One-shot entrance fade + 16px upward glide driven by a single controller
-/// with an [Interval] stagger (never uses Timer or Future.delayed).
+/// Calm one-shot entrance fade + 14px upward glide + subtle scale settle
+/// driven by a single controller with an [Interval] stagger.
 class FadeSlideIn extends StatefulWidget {
   const FadeSlideIn({super.key, required this.child, this.index = 0});
 
@@ -303,13 +310,14 @@ class _FadeSlideInState extends State<FadeSlideIn>
   late final AnimationController _controller;
   late final Animation<double> _opacity;
   late final Animation<Offset> _slide;
+  late final Animation<double> _scale;
   bool _started = false;
 
   @override
   void initState() {
     super.initState();
-    final delayMs = (widget.index * 40).clamp(0, 320);
-    const animMs = 380;
+    final delayMs = (widget.index * 55).clamp(0, 330);
+    const animMs = 420;
     final totalMs = delayMs + animMs;
     _controller = AnimationController(
       vsync: this,
@@ -321,9 +329,10 @@ class _FadeSlideInState extends State<FadeSlideIn>
     );
     _opacity = curve;
     _slide = Tween<Offset>(
-      begin: const Offset(0, 16),
+      begin: const Offset(0, 14),
       end: Offset.zero,
     ).animate(curve);
+    _scale = Tween<double>(begin: 0.985, end: 1.0).animate(curve);
   }
 
   @override
@@ -357,15 +366,18 @@ class _FadeSlideInState extends State<FadeSlideIn>
       builder: (context, child) {
         return Opacity(
           opacity: _opacity.value,
-          child: Transform.translate(offset: _slide.value, child: child),
+          child: Transform.translate(
+            offset: _slide.value,
+            child: Transform.scale(scale: _scale.value, child: child),
+          ),
         );
       },
     );
   }
 }
 
-/// Presents a frosted glass modal bottom sheet with iOS-like sheet timing and
-/// subtle whoosh audio/haptic feedback.
+/// Presents a crisp elevated modal bottom sheet with gentle timing and
+/// subtle audio/haptic confirmation.
 Future<T?> showGlassSheet<T>(
   BuildContext context, {
   required WidgetBuilder builder,
@@ -381,7 +393,7 @@ Future<T?> showGlassSheet<T>(
     isDismissible: isDismissible,
     enableDrag: enableDrag,
     backgroundColor: Colors.transparent,
-    barrierColor: Colors.black.withValues(alpha: 0.35),
+    barrierColor: Colors.black.withValues(alpha: 0.48),
     sheetAnimationStyle: AnimationStyle(
       duration:
           reduceMotion ? Duration.zero : const Duration(milliseconds: 360),
@@ -392,8 +404,8 @@ Future<T?> showGlassSheet<T>(
   );
 }
 
-/// Standard frosted glass bottom-sheet layout with grabber, header, scrollable
-/// content, and an optional pinned footer that rides smoothly above the keyboard.
+/// High-contrast tactile bottom-sheet layout with clear grabber, generous
+/// header, scrollable content, and an optional pinned footer above the keyboard.
 class GlassSheetScaffold extends StatefulWidget {
   const GlassSheetScaffold({
     super.key,
@@ -429,7 +441,7 @@ class _GlassSheetScaffoldState extends State<GlassSheetScaffold>
     super.initState();
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 320),
+      duration: const Duration(milliseconds: 340),
     );
     _grabberAnim = CurvedAnimation(
       parent: _controller,
@@ -437,7 +449,7 @@ class _GlassSheetScaffoldState extends State<GlassSheetScaffold>
     );
     _headerAnim = CurvedAnimation(
       parent: _controller,
-      curve: const Interval(0.05, 0.72, curve: Curves.easeOutCubic),
+      curve: const Interval(0.06, 0.72, curve: Curves.easeOutCubic),
     );
     _contentAnim = CurvedAnimation(
       parent: _controller,
@@ -475,32 +487,35 @@ class _GlassSheetScaffoldState extends State<GlassSheetScaffold>
     const topRadius = BorderRadius.vertical(top: Radius.circular(28));
 
     final grabberPill = Container(
-      width: 40,
-      height: 4,
+      width: 48,
+      height: 5,
       decoration: BoxDecoration(
-        color: colors.textSecondary.withValues(alpha: 0.35),
+        color: colors.controlOutline.withValues(alpha: 0.55),
         borderRadius: BorderRadius.circular(10),
       ),
     );
 
     final headerContent = Padding(
-      padding: const EdgeInsets.fromLTRB(20, 14, 20, 12),
+      padding: const EdgeInsets.fromLTRB(20, 14, 16, 14),
       child: Row(
         children: [
           if (widget.leadingIcon != null) ...[
             Container(
-              width: 40,
-              height: 40,
+              width: 46,
+              height: 46,
               decoration: BoxDecoration(
-                color: colors.primary.withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(13),
+                color: colors.primary.withValues(
+                  alpha: colors.isDark ? 0.18 : 0.12,
+                ),
+                borderRadius: BorderRadius.circular(15),
                 border: Border.all(
-                  color: colors.primary.withValues(alpha: 0.25),
+                  color: colors.primary.withValues(alpha: 0.35),
+                  width: 1.3,
                 ),
               ),
-              child: Icon(widget.leadingIcon, color: colors.primary, size: 20),
+              child: Icon(widget.leadingIcon, color: colors.primary, size: 23),
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: 14),
           ],
           Expanded(
             child: Column(
@@ -508,7 +523,7 @@ class _GlassSheetScaffoldState extends State<GlassSheetScaffold>
               children: [
                 Text(widget.title, style: text.titleLarge),
                 if (widget.subtitle != null && widget.subtitle!.isNotEmpty) ...[
-                  const SizedBox(height: 2),
+                  const SizedBox(height: 3),
                   Text(widget.subtitle!, style: text.bodySmall),
                 ],
               ],
@@ -524,7 +539,7 @@ class _GlassSheetScaffoldState extends State<GlassSheetScaffold>
         20,
         16,
         20,
-        widget.bottom == null ? 24 + bottomInset : 16,
+        widget.bottom == null ? 24 + bottomInset : 18,
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -537,107 +552,99 @@ class _GlassSheetScaffoldState extends State<GlassSheetScaffold>
       constraints: BoxConstraints(maxHeight: maxHeight),
       child: ClipRRect(
         borderRadius: topRadius,
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-          child: Container(
-            decoration: BoxDecoration(
-              color: colors.sheetFill,
-              borderRadius: topRadius,
-              border: Border(
-                top: BorderSide(color: colors.glassBorder, width: 1.0),
-                left: BorderSide(color: colors.glassBorder, width: 0.5),
-                right: BorderSide(color: colors.glassBorder, width: 0.5),
-              ),
+        child: Container(
+          decoration: BoxDecoration(
+            color: colors.sheetFill,
+            borderRadius: topRadius,
+            border: Border(
+              top: BorderSide(color: colors.outline, width: 1.6),
+              left: BorderSide(color: colors.outline, width: 1.0),
+              right: BorderSide(color: colors.outline, width: 1.0),
             ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const SizedBox(height: 10),
-                Center(
-                  child:
-                      reduceMotion
-                          ? grabberPill
-                          : AnimatedBuilder(
-                            animation: _grabberAnim,
-                            child: grabberPill,
-                            builder: (context, child) {
-                              final t = _grabberAnim.value;
-                              return Opacity(
-                                opacity: 0.35 + 0.65 * t,
-                                child: Transform.scale(
-                                  scaleX: 0.65 + 0.35 * t,
-                                  scaleY: 1.0,
-                                  child: child,
-                                ),
-                              );
-                            },
-                          ),
-                ),
-                reduceMotion
-                    ? headerContent
-                    : AnimatedBuilder(
-                      animation: _headerAnim,
-                      child: headerContent,
-                      builder: (context, child) {
-                        final t = _headerAnim.value;
-                        return Opacity(
-                          opacity: t,
-                          child: Transform.translate(
-                            offset: Offset(0, 8 * (1 - t)),
-                            child: child,
-                          ),
-                        );
-                      },
-                    ),
-                const Divider(height: 1),
-                Flexible(
-                  child:
-                      reduceMotion
-                          ? bodyContent
-                          : AnimatedBuilder(
-                            animation: _contentAnim,
-                            child: bodyContent,
-                            builder: (context, child) {
-                              final t = _contentAnim.value;
-                              return Opacity(
-                                opacity: t,
-                                child: Transform.translate(
-                                  offset: Offset(0, 12 * (1 - t)),
-                                  child: child,
-                                ),
-                              );
-                            },
-                          ),
-                ),
-                if (widget.bottom != null)
-                  Container(
-                    decoration: BoxDecoration(
-                      color: colors.sheetFill.withValues(alpha: 0.65),
-                      border: Border(
-                        top: BorderSide(
-                          color:
-                              colors.isDark
-                                  ? colors.glassBorder.withValues(alpha: 0.1)
-                                  : colors.outline.withValues(alpha: 0.7),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SizedBox(height: 12),
+              Center(
+                child:
+                    reduceMotion
+                        ? grabberPill
+                        : AnimatedBuilder(
+                          animation: _grabberAnim,
+                          child: grabberPill,
+                          builder: (context, child) {
+                            final t = _grabberAnim.value;
+                            return Opacity(
+                              opacity: 0.35 + 0.65 * t,
+                              child: Transform.scale(
+                                scaleX: 0.65 + 0.35 * t,
+                                scaleY: 1.0,
+                                child: child,
+                              ),
+                            );
+                          },
                         ),
-                      ),
-                    ),
-                    child: SafeArea(
-                      top: false,
-                      child: Padding(
-                        padding: EdgeInsets.fromLTRB(
-                          20,
-                          12,
-                          20,
-                          14 + bottomInset,
+              ),
+              reduceMotion
+                  ? headerContent
+                  : AnimatedBuilder(
+                    animation: _headerAnim,
+                    child: headerContent,
+                    builder: (context, child) {
+                      final t = _headerAnim.value;
+                      return Opacity(
+                        opacity: t,
+                        child: Transform.translate(
+                          offset: Offset(0, 8 * (1 - t)),
+                          child: child,
                         ),
-                        child: widget.bottom!,
-                      ),
+                      );
+                    },
+                  ),
+              const Divider(height: 1),
+              Flexible(
+                child:
+                    reduceMotion
+                        ? bodyContent
+                        : AnimatedBuilder(
+                          animation: _contentAnim,
+                          child: bodyContent,
+                          builder: (context, child) {
+                            final t = _contentAnim.value;
+                            return Opacity(
+                              opacity: t,
+                              child: Transform.translate(
+                                offset: Offset(0, 12 * (1 - t)),
+                                child: child,
+                              ),
+                            );
+                          },
+                        ),
+              ),
+              if (widget.bottom != null)
+                Container(
+                  decoration: BoxDecoration(
+                    color: colors.surface,
+                    border: Border(
+                      top: BorderSide(color: colors.outline, width: 1.2),
                     ),
                   ),
-              ],
-            ),
+                  child: SafeArea(
+                    top: false,
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        20,
+                        14,
+                        20,
+                        16 + bottomInset,
+                      ),
+                      child: widget.bottom!,
+                    ),
+                  ),
+                ),
+            ],
           ),
         ),
       ),

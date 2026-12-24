@@ -6,10 +6,15 @@ enum AppThemeMode {
 
   bool get isDark => this == AppThemeMode.darkGreen;
   String get displayName =>
-      this == AppThemeMode.darkGreen ? 'Dark glass' : 'Light glass';
+      this == AppThemeMode.darkGreen
+          ? 'Dark mode (High contrast)'
+          : 'Light mode (Warm paper)';
 }
 
 /// Palette tokens for a specific theme mode.
+///
+/// Built with high-contrast, senior-friendly surfaces (WCAG AAA text pairs,
+/// unmistakable card borders, and calm non-glare backgrounds).
 class AppPalette {
   final AppThemeMode mode;
   final Color background;
@@ -35,7 +40,7 @@ class AppPalette {
   final Color savings;
   final Color giving;
 
-  // Glass & Aurora tokens
+  // Ambient wash & card surface tokens
   final Color auroraA;
   final Color auroraB;
   final Color auroraC;
@@ -48,7 +53,7 @@ class AppPalette {
 
   bool get isDark => mode.isDark;
 
-  // Semantic aliases used by v1.6.0 Tax Optimizer widgets
+  // Semantic aliases used by Tax Optimizer widgets
   Color get bgPrimary => background;
   Color get bgSecondary => surface;
   Color get bgElevated => surfaceHigh;
@@ -89,66 +94,75 @@ class AppPalette {
     this.cardShadow,
   });
 
+  /// High-contrast deep slate dark theme with clear card borders and bright,
+  /// legible emerald and sky-blue accents.
   static const dark = AppPalette(
     mode: AppThemeMode.darkGreen,
-    background: Color(0xFF0B0F1A),
-    surface: Color(0xFF141A28),
-    surfaceHigh: Color(0xFF1C2436),
-    outline: Color(0xFF2A3449),
-    controlOutline: Color(0xFF4A5878),
-    primary: Color(0xFF6EE7C8),
-    primaryDark: Color(0xFF34C6A3),
-    onPrimary: Color(0xFF052019),
-    accent: Color(0xFF8AB4FF),
-    textPrimary: Color(0xFFF3F6FC),
-    textSecondary: Color(0xFF9AA6BF),
-    success: Color(0xFF6EE7A0),
-    warning: Color(0xFFFFD27A),
-    danger: Color(0xFFFF8A8A),
-    needs: Color(0xFF8AB4FF),
-    wants: Color(0xFFC4A1FF),
-    savings: Color(0xFF6EE7C8),
-    giving: Color(0xFFFFC48A),
-    auroraA: Color(0x593B82F6),
-    auroraB: Color(0x4D14B8A6),
-    auroraC: Color(0x47A855F7),
-    glassFill: Color(0x12FFFFFF),
-    glassBorder: Color(0x1FFFFFFF),
-    glassHighlight: Color(0x1AFFFFFF),
-    sheetFill: Color(0xD6141A28),
+    background: Color(0xFF10151C),
+    surface: Color(0xFF19222C),
+    surfaceHigh: Color(0xFF23303E),
+    outline: Color(0xFF364556),
+    controlOutline: Color(0xFF8395AB),
+    primary: Color(0xFF5EEAD4),
+    primaryDark: Color(0xFF2DD4BF),
+    onPrimary: Color(0xFF042622),
+    accent: Color(0xFF7CC4FA),
+    textPrimary: Color(0xFFF8FAFC),
+    textSecondary: Color(0xFFC2CCD8),
+    success: Color(0xFF6EE7A8),
+    warning: Color(0xFFFCD34D),
+    danger: Color(0xFFFCA5A5),
+    needs: Color(0xFF7CC4FA),
+    wants: Color(0xFFD0B8FF),
+    savings: Color(0xFF5EEAD4),
+    giving: Color(0xFFFDBA74),
+    auroraA: Color(0x281B4D47),
+    auroraB: Color(0x221E3A5F),
+    auroraC: Color(0x1E283446),
+    glassFill: Color(0xFF19222C),
+    glassBorder: Color(0xFF364556),
+    glassHighlight: Color(0xFF243140),
+    sheetFill: Color(0xFF161E27),
+    cardShadow: BoxShadow(
+      color: Color(0x33000000),
+      blurRadius: 16,
+      offset: Offset(0, 6),
+    ),
   );
 
+  /// Warm alabaster paper light theme — avoids harsh pure-white glare while
+  /// delivering crisp, WCAG AAA text contrast and unmistakable card boundaries.
   static const light = AppPalette(
     mode: AppThemeMode.whiteRed,
-    background: Color(0xFFEEF2F8),
+    background: Color(0xFFF6F3EC),
     surface: Color(0xFFFFFFFF),
-    surfaceHigh: Color(0xFFF3F5FA),
-    outline: Color(0xFFDCE2EC),
-    controlOutline: Color(0xFF8592A8),
-    primary: Color(0xFF0F766E),
-    primaryDark: Color(0xFF115E59),
+    surfaceHigh: Color(0xFFEDE8DF),
+    outline: Color(0xFFD5CDC0),
+    controlOutline: Color(0xFF647080),
+    primary: Color(0xFF0E6251),
+    primaryDark: Color(0xFF09473A),
     onPrimary: Color(0xFFFFFFFF),
-    accent: Color(0xFF3355D1),
-    textPrimary: Color(0xFF0E1525),
-    textSecondary: Color(0xFF556179),
-    success: Color(0xFF15803D),
-    warning: Color(0xFF92600A),
-    danger: Color(0xFFC2262E),
-    needs: Color(0xFF3355D1),
-    wants: Color(0xFF7444C9),
-    savings: Color(0xFF0F766E),
-    giving: Color(0xFFA2580F),
-    auroraA: Color(0x8C93C5FD),
-    auroraB: Color(0x8099F6E4),
-    auroraC: Color(0x8CDDD6FE),
-    glassFill: Color(0x9EFFFFFF),
-    glassBorder: Color(0xD9FFFFFF),
-    glassHighlight: Color(0xCCFFFFFF),
-    sheetFill: Color(0xD1FFFFFF),
+    accent: Color(0xFF1D4ED8),
+    textPrimary: Color(0xFF161B22),
+    textSecondary: Color(0xFF4A5568),
+    success: Color(0xFF157347),
+    warning: Color(0xFF9A5500),
+    danger: Color(0xFFB91C1C),
+    needs: Color(0xFF1D4ED8),
+    wants: Color(0xFF6D28D9),
+    savings: Color(0xFF0E6251),
+    giving: Color(0xFFB45309),
+    auroraA: Color(0x38D6E7DF),
+    auroraB: Color(0x34E8DFCA),
+    auroraC: Color(0x2CDCE6F2),
+    glassFill: Color(0xFFFFFFFF),
+    glassBorder: Color(0xFFD5CDC0),
+    glassHighlight: Color(0xFFFDFBF7),
+    sheetFill: Color(0xFFFAF8F3),
     cardShadow: BoxShadow(
-      color: Color(0x0D0E1525),
-      blurRadius: 20,
-      offset: Offset(0, 8),
+      color: Color(0x14161B22),
+      blurRadius: 16,
+      offset: Offset(0, 6),
     ),
   );
 
@@ -188,8 +202,8 @@ class AppPalette {
 /// Central color facade for DanBudget.
 /// Dispatches dynamically to active theme palette while retaining seamless compatibility.
 abstract final class AppColors {
-  /// The currently active palette across the app.
-  static AppPalette current = AppPalette.dark;
+  /// The currently active palette across the app (Warm light by default).
+  static AppPalette current = AppPalette.light;
 
   static bool get isDark => current.mode.isDark;
 
@@ -199,7 +213,7 @@ abstract final class AppColors {
   static Color get surfaceHigh => current.surfaceHigh;
   static Color get outline => current.outline;
 
-  // Glass & Aurora
+  // Ambient & card surfaces
   static Color get auroraA => current.auroraA;
   static Color get auroraB => current.auroraB;
   static Color get auroraC => current.auroraC;
@@ -229,13 +243,13 @@ abstract final class AppColors {
   static Color get savings => current.savings;
   static Color get giving => current.giving;
 
-  // Modern border and elevation tokens
+  // Border and elevation tokens
   static Color get cardBorder => current.glassBorder;
 
   static Color get subtleBorder =>
       isDark
-          ? current.glassBorder.withValues(alpha: 0.08)
-          : current.outline.withValues(alpha: 0.55);
+          ? current.outline.withValues(alpha: 0.72)
+          : current.outline.withValues(alpha: 0.85);
 
   static Color get surfaceElevated => current.surfaceHigh;
 

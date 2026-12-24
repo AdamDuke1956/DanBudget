@@ -51,14 +51,16 @@ class _PlanScreenState extends ConsumerState<PlanScreen> {
                 final net = state.netSalary;
                 final intern = state.employmentType.isIntern;
                 final allocation = state.allocation;
-                return ListView(
+                return SingleChildScrollView(
                   padding: EdgeInsets.fromLTRB(
                     gutter,
                     16,
                     gutter,
                     16 + MediaQuery.paddingOf(context).bottom,
                   ),
-                  children: [
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
                     FadeSlideIn(
                       index: 0,
                       child: LedgerHeading(
@@ -82,21 +84,14 @@ class _PlanScreenState extends ConsumerState<PlanScreen> {
                         radius: 24,
                         child: GlassPanel(
                           radius: 24,
-                          padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
-                          gradient: LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [
-                              colors.primary.withValues(
-                                alpha: colors.isDark ? 0.14 : 0.10,
-                              ),
-                              colors.accent.withValues(
-                                alpha: colors.isDark ? 0.08 : 0.06,
-                              ),
-                              colors.glassFill,
-                            ],
+                          padding: const EdgeInsets.fromLTRB(20, 20, 20, 18),
+                          tint: Color.alphaBlend(
+                            colors.primary.withValues(
+                              alpha: colors.isDark ? 0.14 : 0.06,
+                            ),
+                            colors.surface,
                           ),
-                          borderColor: colors.primary.withValues(alpha: 0.28),
+                          borderColor: colors.primary.withValues(alpha: 0.42),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
@@ -104,55 +99,62 @@ class _PlanScreenState extends ConsumerState<PlanScreen> {
                                 intern
                                     ? 'Monthly allowance'
                                     : 'Monthly take-home pay',
-                                style: text.bodySmall,
+                                style: text.titleMedium?.copyWith(
+                                  color: colors.textSecondary,
+                                ),
                               ),
-                              const SizedBox(height: 4),
+                              const SizedBox(height: 6),
                               LedgerAmount(net.netSalary.sen, primary: true),
-                              const SizedBox(height: 12),
-                              InkWell(
-                                borderRadius: BorderRadius.circular(14),
-                                onTap: () {
-                                  SoundFx.play(Sfx.select);
-                                  setState(
-                                    () =>
-                                        _payBreakdownExpanded =
-                                            !_payBreakdownExpanded,
-                                  );
-                                },
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 10,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: colors.glassFill,
-                                    borderRadius: BorderRadius.circular(14),
-                                    border: Border.all(
-                                      color: colors.glassBorder,
+                              const SizedBox(height: 14),
+                              Material(
+                                type: MaterialType.transparency,
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(16),
+                                  onTap: () {
+                                    SoundFx.play(Sfx.select);
+                                    setState(
+                                      () =>
+                                          _payBreakdownExpanded =
+                                              !_payBreakdownExpanded,
+                                    );
+                                  },
+                                  child: Container(
+                                    constraints: const BoxConstraints(
+                                      minHeight: 50,
                                     ),
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      Expanded(
-                                        child: Text(
-                                          'Pay breakdown',
-                                          style: text.bodyMedium?.copyWith(
-                                            fontWeight: FontWeight.w600,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 16,
+                                      vertical: 12,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: colors.surfaceHigh,
+                                      borderRadius: BorderRadius.circular(16),
+                                      border: Border.all(
+                                        color: colors.outline,
+                                        width: 1.3,
+                                      ),
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            'Pay breakdown',
+                                            style: text.titleMedium,
                                           ),
                                         ),
-                                      ),
-                                      AnimatedRotation(
-                                        turns:
-                                            _payBreakdownExpanded ? 0.5 : 0.0,
-                                        duration: animDuration,
-                                        curve: Curves.easeOutCubic,
-                                        child: Icon(
-                                          Icons.expand_more_rounded,
-                                          size: 20,
-                                          color: colors.textSecondary,
+                                        AnimatedRotation(
+                                          turns:
+                                              _payBreakdownExpanded ? 0.5 : 0.0,
+                                          duration: animDuration,
+                                          curve: Curves.easeOutCubic,
+                                          child: Icon(
+                                            Icons.expand_more_rounded,
+                                            size: 24,
+                                            color: colors.textPrimary,
+                                          ),
                                         ),
-                                      ),
-                                    ],
+                                      ],
+                                    ),
                                   ),
                                 ),
                               ),
@@ -266,6 +268,7 @@ class _PlanScreenState extends ConsumerState<PlanScreen> {
                       const FadeSlideIn(index: 5, child: _TaxSummary()),
                     ],
                   ],
+                ),
                 );
               },
             ),

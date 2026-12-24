@@ -125,56 +125,64 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  MediaQuery.sizeOf(context).width >= 840
-                                      ? 'Home'
-                                      : 'DanBudget',
+                                  () {
+                                    if (MediaQuery.sizeOf(context).width >= 840) {
+                                      return 'Home';
+                                    }
+                                    final hour = DateTime.now().hour;
+                                    final greeting =
+                                        hour < 12
+                                            ? 'Good morning'
+                                            : hour < 18
+                                            ? 'Good afternoon'
+                                            : 'Good evening';
+                                    return name.isEmpty
+                                        ? greeting
+                                        : '$greeting, $name';
+                                  }(),
                                   style: text.headlineSmall,
                                 ),
-                                const SizedBox(height: 2),
+                                const SizedBox(height: 4),
                                 Text(
                                   DateFormat(
                                     'EEEE, d MMMM',
                                   ).format(DateTime.now()),
-                                  style: text.bodySmall,
+                                  style: text.bodyMedium?.copyWith(
+                                    color: colors.textSecondary,
+                                  ),
                                 ),
                               ],
                             ),
                           ),
-                          IconButton(
-                            tooltip: 'Profile and settings',
-                            onPressed: () {
-                              SoundFx.play(Sfx.select);
-                              widget.onNavigateToTab?.call(4);
-                            },
-                            icon: Container(
-                              width: 40,
-                              height: 40,
-                              alignment: Alignment.center,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                gradient: LinearGradient(
-                                  begin: Alignment.topLeft,
-                                  end: Alignment.bottomRight,
-                                  colors: [
-                                    colors.primary.withValues(
-                                      alpha: colors.isDark ? 0.24 : 0.16,
-                                    ),
-                                    colors.accent.withValues(
-                                      alpha: colors.isDark ? 0.18 : 0.12,
-                                    ),
-                                  ],
-                                ),
-                                border: Border.all(
-                                  color: colors.primary.withValues(alpha: 0.32),
-                                ),
-                              ),
-                              child: Text(
-                                name.isEmpty
-                                    ? 'D'
-                                    : name.characters.first.toUpperCase(),
-                                style: text.titleMedium?.copyWith(
+                          const SizedBox(width: 10),
+                          PressableScale(
+                            scale: 0.94,
+                            child: IconButton(
+                              tooltip: 'Profile and settings',
+                              onPressed: () {
+                                SoundFx.play(Sfx.select);
+                                widget.onNavigateToTab?.call(4);
+                              },
+                              icon: Container(
+                                width: 46,
+                                height: 46,
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
                                   color: colors.primary,
-                                  fontWeight: FontWeight.w700,
+                                  border: Border.all(
+                                    color: colors.primaryDark,
+                                    width: 1.5,
+                                  ),
+                                ),
+                                child: Text(
+                                  name.isEmpty
+                                      ? 'D'
+                                      : name.characters.first.toUpperCase(),
+                                  style: text.titleLarge?.copyWith(
+                                    color: colors.onPrimary,
+                                    fontWeight: FontWeight.w800,
+                                  ),
                                 ),
                               ),
                             ),
@@ -575,159 +583,166 @@ class _SpendingSummaryState extends State<_SpendingSummary> {
       radius: 24,
       child: GlassPanel(
         radius: 24,
-        padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
-      gradient: LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [
-          colors.primary.withValues(alpha: colors.isDark ? 0.14 : 0.10),
-          colors.accent.withValues(alpha: colors.isDark ? 0.08 : 0.05),
-          colors.glassFill,
-        ],
-      ),
-      borderColor: colors.primary.withValues(alpha: 0.28),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 8,
-            children: [
-              Text(
-                safe.todayCustomTarget == null
-                    ? state.planning.needsBalance
-                        ? 'Estimated daily pace'
-                        : 'Safe to spend today'
-                    : 'Today’s target',
-                style: text.titleMedium,
-              ),
-              InkWell(
-                borderRadius: BorderRadius.circular(999),
-                onTap: () => DailySpendingCalendarSheet.show(context),
+        padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+        tint: Color.alphaBlend(
+          colors.primary.withValues(alpha: colors.isDark ? 0.14 : 0.06),
+          colors.surface,
+        ),
+        borderColor: colors.primary.withValues(alpha: 0.45),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 10,
+              runSpacing: 8,
+              children: [
+                Text(
+                  safe.todayCustomTarget == null
+                      ? state.planning.needsBalance
+                          ? 'Estimated daily pace'
+                          : 'Safe to spend today'
+                      : 'Today’s target',
+                  style: text.titleLarge,
+                ),
+                PressableScale(
+                  scale: 0.95,
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(14),
+                      onTap: () => DailySpendingCalendarSheet.show(context),
+                      child: Container(
+                        constraints: const BoxConstraints(minHeight: 42),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: colors.primary,
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.calendar_today_rounded,
+                              size: 16,
+                              color: colors.onPrimary,
+                            ),
+                            const SizedBox(width: 7),
+                            Flexible(
+                              child: Text(
+                                'Calendar',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w700,
+                                  color: colors.onPrimary,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            LedgerAmount(
+              (safe.todayCustomTarget ?? safe.safeDailyAmount).sen,
+              primary: true,
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                AnimatedStatusPill(
+                  icon: Icons.schedule_rounded,
+                  label:
+                      'Payday in ${safe.daysUntilPayday} ${safe.daysUntilPayday == 1 ? "day" : "days"}',
+                  color: colors.textPrimary,
+                  filled: false,
+                ),
+                if (safe.todayCustomTarget != null)
+                  AnimatedStatusPill(
+                    icon: Icons.speed_rounded,
+                    label: 'Pace ${safe.safeDailyAmount.formatted}/d',
+                    color: colors.accent,
+                  ),
+                if (safe.todayCustomTarget != null &&
+                    safe.todayCustomTarget!.sen > safe.safeDailyAmount.sen)
+                  AnimatedStatusPill(
+                    icon: Icons.trending_up_rounded,
+                    label:
+                        '+${Money(safe.todayCustomTarget!.sen - safe.safeDailyAmount.sen).formatted} over pace',
+                    color: colors.warning,
+                  ),
+                if (!hidden &&
+                    !state.planning.needsBalance &&
+                    state.budget.reserved > state.totalLiquidOnHand.sen)
+                  AnimatedStatusPill(
+                    icon: Icons.warning_amber_rounded,
+                    label:
+                        'Short ${Money(state.budget.reserved - state.totalLiquidOnHand.sen).formatted} for bills',
+                    color: colors.danger,
+                  ),
+                if (safe.isLiquidityConstrained)
+                  AnimatedStatusPill(
+                    icon: Icons.account_balance_wallet_outlined,
+                    label: 'Cash-limited pace',
+                    color: colors.warning,
+                  ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            Material(
+              type: MaterialType.transparency,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(16),
+                onTap: () {
+                  SoundFx.play(Sfx.select);
+                  setState(() => _whyExpanded = !_whyExpanded);
+                },
                 child: Container(
+                  constraints: const BoxConstraints(minHeight: 50),
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 6,
+                    horizontal: 16,
+                    vertical: 12,
                   ),
                   decoration: BoxDecoration(
-                    color: colors.primary.withValues(
-                      alpha: colors.isDark ? 0.16 : 0.12,
-                    ),
-                    borderRadius: BorderRadius.circular(999),
-                    border: Border.all(
-                      color: colors.primary.withValues(alpha: 0.30),
-                    ),
+                    color: colors.surfaceHigh,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: colors.outline, width: 1.3),
                   ),
                   child: Row(
-                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(
-                        Icons.calendar_today_rounded,
-                        size: 13.5,
-                        color: colors.primary,
+                      Expanded(
+                        child: Text(
+                          'Why this amount?',
+                          style: text.titleMedium,
+                        ),
                       ),
-                      const SizedBox(width: 5),
-                      Text(
-                        'Calendar',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: colors.primary,
+                      AnimatedRotation(
+                        turns: _whyExpanded ? 0.5 : 0.0,
+                        duration: animDuration,
+                        curve: Curves.easeOutCubic,
+                        child: Icon(
+                          Icons.expand_more_rounded,
+                          size: 24,
+                          color: colors.textPrimary,
                         ),
                       ),
                     ],
                   ),
                 ),
               ),
-            ],
-          ),
-          const SizedBox(height: 2),
-          LedgerAmount(
-            (safe.todayCustomTarget ?? safe.safeDailyAmount).sen,
-            primary: true,
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              _HeroStatusPill(
-                icon: Icons.schedule_rounded,
-                label:
-                    'Payday in ${safe.daysUntilPayday} ${safe.daysUntilPayday == 1 ? "day" : "days"}',
-                color: colors.textSecondary,
-                filled: false,
-              ),
-              if (safe.todayCustomTarget != null)
-                _HeroStatusPill(
-                  icon: Icons.speed_rounded,
-                  label: 'Pace ${safe.safeDailyAmount.formatted}/d',
-                  color: colors.accent,
-                ),
-              if (safe.todayCustomTarget != null &&
-                  safe.todayCustomTarget!.sen > safe.safeDailyAmount.sen)
-                _HeroStatusPill(
-                  icon: Icons.trending_up_rounded,
-                  label:
-                      '+${Money(safe.todayCustomTarget!.sen - safe.safeDailyAmount.sen).formatted} over pace',
-                  color: colors.warning,
-                ),
-              if (!hidden &&
-                  !state.planning.needsBalance &&
-                  state.budget.reserved > state.totalLiquidOnHand.sen)
-                _HeroStatusPill(
-                  icon: Icons.warning_amber_rounded,
-                  label:
-                      'Short ${Money(state.budget.reserved - state.totalLiquidOnHand.sen).formatted} for bills',
-                  color: colors.danger,
-                ),
-              if (safe.isLiquidityConstrained)
-                _HeroStatusPill(
-                  icon: Icons.account_balance_wallet_outlined,
-                  label: 'Cash-limited pace',
-                  color: colors.warning,
-                ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          InkWell(
-            borderRadius: BorderRadius.circular(14),
-            onTap: () {
-              SoundFx.play(Sfx.select);
-              setState(() => _whyExpanded = !_whyExpanded);
-            },
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              decoration: BoxDecoration(
-                color: colors.glassFill,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: colors.glassBorder),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Why this amount?',
-                      style: text.bodyMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                  AnimatedRotation(
-                    turns: _whyExpanded ? 0.5 : 0.0,
-                    duration: animDuration,
-                    curve: Curves.easeOutCubic,
-                    child: Icon(
-                      Icons.expand_more_rounded,
-                      size: 20,
-                      color: colors.textSecondary,
-                    ),
-                  ),
-                ],
-              ),
             ),
-          ),
           AnimatedDisclosure(
             expanded: _whyExpanded,
             duration: const Duration(milliseconds: 240),
@@ -852,57 +867,6 @@ class _SpendingSummaryState extends State<_SpendingSummary> {
           ),
         ],
       ),
-      ),
-    );
-  }
-}
-
-class _HeroStatusPill extends StatelessWidget {
-  const _HeroStatusPill({
-    required this.icon,
-    required this.label,
-    required this.color,
-    this.filled = true,
-  });
-
-  final IconData icon;
-  final String label;
-  final Color color;
-  final bool filled;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = AppColors.of(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-      decoration: BoxDecoration(
-        color:
-            filled
-                ? color.withValues(alpha: colors.isDark ? 0.16 : 0.11)
-                : colors.glassFill,
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(
-          color: filled ? color.withValues(alpha: 0.32) : colors.glassBorder,
-        ),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 12.5, color: color),
-          const SizedBox(width: 4),
-          Flexible(
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w600,
-                color: color,
-              ),
-            ),
-          ),
-        ],
       ),
     );
   }

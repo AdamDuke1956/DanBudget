@@ -92,17 +92,18 @@ class AppIcons {
   static Widget badge({
     required IconData icon,
     required Color color,
-    double size = 18,
-    double containerSize = 36,
-    double borderRadius = 10,
+    double size = 20,
+    double containerSize = 42,
+    double borderRadius = 13,
   }) {
     return Container(
       width: containerSize,
       height: containerSize,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.15),
+        color: color.withValues(alpha: 0.14),
         borderRadius: BorderRadius.circular(borderRadius),
+        border: Border.all(color: color.withValues(alpha: 0.30), width: 1.2),
       ),
       child: Icon(icon, color: color, size: size),
     );

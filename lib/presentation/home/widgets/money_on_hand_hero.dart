@@ -38,12 +38,12 @@ class MoneyOnHandHero extends StatelessWidget {
             scrollable: true,
             title: const Text('Money on hand'),
             content: const Text(
-              'Total across available cash accounts. Update balances to match your bank or wallet; transfers move funds without logging an expense.',
+              'Total across your available cash and bank accounts. Update balances anytime to match your bank; transfers move money without counting as spending.',
             ),
             actions: [
-              TextButton(
+              FilledButton(
                 onPressed: () => Navigator.pop(context),
-                child: const Text('Close'),
+                child: const Text('Got it'),
               ),
             ],
           ),
@@ -59,34 +59,35 @@ class MoneyOnHandHero extends StatelessWidget {
 
     return GlassPanel(
       radius: 24,
-      padding: const EdgeInsets.fromLTRB(18, 12, 18, 12),
-      gradient: LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [
-          colors.primary.withValues(alpha: colors.isDark ? 0.13 : 0.09),
-          colors.accent.withValues(alpha: colors.isDark ? 0.10 : 0.07),
-          colors.glassFill,
-        ],
-      ),
-      borderColor: colors.primary.withValues(alpha: 0.26),
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 18),
+      tint: colors.surface,
+      borderColor: colors.outline,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
-              Expanded(child: Text('Money on hand', style: text.titleMedium)),
+              Expanded(child: Text('Money on hand', style: text.titleLarge)),
               IconButton(
                 tooltip: 'About money on hand',
+                style: IconButton.styleFrom(
+                  backgroundColor: colors.surfaceHigh,
+                  side: BorderSide(color: colors.outline),
+                ),
                 icon: Icon(
                   Icons.info_outline_rounded,
-                  size: 19,
-                  color: colors.textSecondary,
+                  size: 21,
+                  color: colors.textPrimary,
                 ),
                 onPressed: () => _explain(context),
               ),
+              const SizedBox(width: 6),
               IconButton(
                 tooltip: hidden ? 'Show balances' : 'Hide balances',
+                style: IconButton.styleFrom(
+                  backgroundColor: colors.surfaceHigh,
+                  side: BorderSide(color: colors.outline),
+                ),
                 onPressed: () {
                   SoundFx.play(Sfx.select);
                   onToggle();
@@ -96,16 +97,17 @@ class MoneyOnHandHero extends StatelessWidget {
                       ? Icons.visibility_off_outlined
                       : Icons.visibility_outlined,
                   size: 21,
-                  color: colors.textSecondary,
+                  color: colors.textPrimary,
                 ),
               ),
             ],
           ),
+          const SizedBox(height: 8),
           AnimatedSwitcher(
             duration:
                 reduceMotion
                     ? Duration.zero
-                    : const Duration(milliseconds: 180),
+                    : const Duration(milliseconds: 200),
             child:
                 hidden
                     ? Align(
@@ -122,7 +124,7 @@ class MoneyOnHandHero extends StatelessWidget {
                       child: LedgerAmount(totalLiquidOnHand.sen),
                     ),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           for (final account in liquid) ...[
             _AccountBalanceRow(
               name:
@@ -138,9 +140,9 @@ class MoneyOnHandHero extends StatelessWidget {
                     account.colorHex != 0
                         ? Color(account.colorHex)
                         : colors.primary,
-                size: 18,
-                containerSize: 34,
-                borderRadius: 11,
+                size: 20,
+                containerSize: 40,
+                borderRadius: 12,
               ),
               onTap:
                   () => AccountDetailsHistorySheet.show(
@@ -150,41 +152,69 @@ class MoneyOnHandHero extends StatelessWidget {
             ),
             const Divider(),
           ],
-          const SizedBox(height: 2),
+          const SizedBox(height: 12),
           Wrap(
-            alignment: WrapAlignment.spaceBetween,
+            alignment: WrapAlignment.start,
             crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 4,
-            runSpacing: 4,
+            spacing: 8,
+            runSpacing: 8,
             children: [
               if (accounts.isNotEmpty)
-                TextButton(
+                OutlinedButton(
                   onPressed: () => QuickAdjustBalanceSheet.show(context),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(48, 44),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 8,
+                    ),
+                  ),
                   child: const Text('Update balance'),
                 ),
               if (accounts.length >= 2)
-                TextButton(
+                OutlinedButton(
                   onPressed: () => TransferFundsSheet.show(context),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(48, 44),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 8,
+                    ),
+                  ),
                   child: const Text('Transfer'),
                 ),
-              TextButton(
+              OutlinedButton(
                 onPressed: () => AccountDetailsHistorySheet.show(context),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(48, 44),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 8,
+                  ),
+                ),
                 child: const Text('History'),
               ),
               if (liquid.isNotEmpty)
                 IconButton(
                   tooltip: 'Add account',
+                  style: IconButton.styleFrom(
+                    backgroundColor: colors.primary.withValues(
+                      alpha: colors.isDark ? 0.20 : 0.12,
+                    ),
+                    side: BorderSide(color: colors.primary, width: 1.4),
+                  ),
                   color: colors.primary,
                   onPressed: () => AddEditAccountSheet.show(context),
-                  icon: const Icon(Icons.add_rounded),
+                  icon: const Icon(Icons.add_rounded, size: 22),
                 ),
             ],
           ),
           if (liquid.isEmpty) ...[
-            const SizedBox(height: 4),
-            OutlinedButton(
+            const SizedBox(height: 6),
+            OutlinedButton.icon(
               onPressed: () => AddEditAccountSheet.show(context),
-              child: const Text('Add account'),
+              icon: const Icon(Icons.add_rounded, size: 20),
+              label: const Text('Add account'),
             ),
           ],
         ],
@@ -215,7 +245,7 @@ class _AccountBalanceRow extends StatelessWidget {
     final text = Theme.of(context).textTheme;
     final colors = AppColors.of(context);
     final duration =
-        reduceMotion ? Duration.zero : const Duration(milliseconds: 180);
+        reduceMotion ? Duration.zero : const Duration(milliseconds: 200);
 
     final amountWidget = AnimatedSwitcher(
       duration: duration,
@@ -241,7 +271,8 @@ class _AccountBalanceRow extends StatelessWidget {
                 key: const ValueKey('hidden'),
                 semanticsLabel: 'Balance hidden',
                 style: AppTypography.moneyAmount(
-                  fontSize: 15,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
                   color: colors.textSecondary,
                 ),
                 textAlign: TextAlign.end,
@@ -249,7 +280,11 @@ class _AccountBalanceRow extends StatelessWidget {
               : Text(
                 amountText,
                 key: ValueKey(amountText),
-                style: AppTypography.moneyAmount(fontSize: 15),
+                style: AppTypography.moneyAmount(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: colors.textPrimary,
+                ),
                 textAlign: TextAlign.end,
               ),
     );
@@ -260,7 +295,7 @@ class _AccountBalanceRow extends StatelessWidget {
         borderRadius: BorderRadius.circular(14),
         onTap: onTap,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 48),
+          constraints: const BoxConstraints(minHeight: 54),
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 12),
             child: Row(
@@ -271,7 +306,7 @@ class _AccountBalanceRow extends StatelessWidget {
                   child: LayoutBuilder(
                     builder: (context, constraints) {
                       if (constraints.maxWidth <
-                          MediaQuery.textScalerOf(context).scale(200)) {
+                          MediaQuery.textScalerOf(context).scale(205)) {
                         return Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -280,7 +315,7 @@ class _AccountBalanceRow extends StatelessWidget {
                               style: text.titleMedium,
                               overflow: TextOverflow.ellipsis,
                             ),
-                            const SizedBox(height: 2),
+                            const SizedBox(height: 3),
                             amountWidget,
                           ],
                         );
@@ -300,6 +335,12 @@ class _AccountBalanceRow extends StatelessWidget {
                       );
                     },
                   ),
+                ),
+                const SizedBox(width: 4),
+                Icon(
+                  Icons.chevron_right_rounded,
+                  size: 20,
+                  color: colors.textSecondary,
                 ),
               ],
             ),

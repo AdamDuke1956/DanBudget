@@ -892,3 +892,186 @@ class DirectionalSlideSwitcher extends StatelessWidget {
     );
   }
 }
+
+/// High-contrast animated status badge that smoothly transitions color,
+/// border, and label when financial statuses update.
+class AnimatedStatusPill extends StatelessWidget {
+  const AnimatedStatusPill({
+    super.key,
+    required this.label,
+    required this.color,
+    this.icon,
+    this.filled = true,
+    this.onTap,
+  });
+
+  final String label;
+  final Color color;
+  final IconData? icon;
+  final bool filled;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final duration =
+        reduceMotion ? Duration.zero : const Duration(milliseconds: 220);
+
+    final bg =
+        filled
+            ? Color.alphaBlend(
+              color.withValues(alpha: colors.isDark ? 0.20 : 0.11),
+              colors.surface,
+            )
+            : colors.surfaceHigh;
+    final border = filled ? color.withValues(alpha: 0.45) : colors.outline;
+
+    final pill = AnimatedContainer(
+      duration: duration,
+      curve: Curves.easeOutCubic,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: border, width: 1.3),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[
+            Icon(icon, size: 16, color: color),
+            const SizedBox(width: 6),
+          ],
+          Flexible(
+            child: AnimatedDefaultTextStyle(
+              duration: duration,
+              curve: Curves.easeOutCubic,
+              style: TextStyle(
+                fontFamily: Theme.of(context).textTheme.labelMedium?.fontFamily,
+                fontSize: 13.5,
+                fontWeight: FontWeight.w700,
+                color: color,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+              child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (onTap == null) return pill;
+    return PressableScale(
+      scale: 0.96,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: onTap,
+          child: pill,
+        ),
+      ),
+    );
+  }
+}
+
+/// Calm one-shot breathing halo for welcoming headers, active icons, and
+/// important alerts. Gently peaks once and settles at rest so it never
+/// distracts older users or blocks reduced-motion accessibility.
+class SoftPulseHalo extends StatefulWidget {
+  const SoftPulseHalo({
+    super.key,
+    required this.child,
+    required this.color,
+    this.radius = 20,
+    this.active = true,
+  });
+
+  final Widget child;
+  final Color color;
+  final double radius;
+  final bool active;
+
+  @override
+  State<SoftPulseHalo> createState() => _SoftPulseHaloState();
+}
+
+class _SoftPulseHaloState extends State<SoftPulseHalo>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  bool _played = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1100),
+    );
+  }
+
+  void _sync() {
+    final shouldRun =
+        widget.active && !MediaQuery.disableAnimationsOf(context);
+    if (!shouldRun) {
+      if (_controller.isAnimating) _controller.stop();
+      _controller.value = 0.0;
+    } else if (!_played) {
+      _played = true;
+      _controller.forward(from: 0.0);
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(covariant SoftPulseHalo oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.active && !oldWidget.active) {
+      _played = false;
+      _sync();
+    } else if (!widget.active && oldWidget.active) {
+      _sync();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!widget.active || MediaQuery.disableAnimationsOf(context)) {
+      return widget.child;
+    }
+    return RepaintBoundary(
+      child: AnimatedBuilder(
+        animation: _controller,
+        child: widget.child,
+        builder: (context, child) {
+          final envelope = math.sin(_controller.value * math.pi).clamp(0.0, 1.0);
+          return DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(widget.radius),
+              boxShadow: [
+                BoxShadow(
+                  color: widget.color.withValues(alpha: 0.12 + 0.22 * envelope),
+                  blurRadius: 8 + 10 * envelope,
+                  spreadRadius: 0.5 + 1.8 * envelope,
+                ),
+              ],
+            ),
+            child: child,
+          );
+        },
+      ),
+    );
+  }
+}

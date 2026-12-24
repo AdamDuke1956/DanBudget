@@ -25,7 +25,7 @@ class LedgerHeading extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     return Padding(
-      padding: EdgeInsets.only(bottom: action == null ? 12 : 6),
+      padding: EdgeInsets.only(bottom: action == null ? 14 : 8),
       child: Wrap(
         spacing: 8,
         alignment: WrapAlignment.spaceBetween,
@@ -60,10 +60,10 @@ class LedgerAmount extends StatelessWidget {
         animateOnMount: primary,
         duration:
             primary
-                ? const Duration(milliseconds: 420)
+                ? const Duration(milliseconds: 440)
                 : const Duration(milliseconds: 240),
         style: AppTypography.moneyAmount(
-          fontSize: primary ? (wide ? 44 : 40) : 26,
+          fontSize: primary ? (wide ? 44 : 40) : 28,
           color: AppColors.of(context).textPrimary,
         ),
       ),
@@ -91,19 +91,24 @@ class LedgerRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
+    final colors = AppColors.of(context);
     final description = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(label, style: text.titleMedium),
         if (detail?.isNotEmpty ?? false) ...[
-          const SizedBox(height: 2),
+          const SizedBox(height: 3),
           Text(detail!, style: text.bodySmall),
         ],
       ],
     );
     final amount = Text(
       value,
-      style: AppTypography.moneyAmount(fontSize: 15, color: color),
+      style: AppTypography.moneyAmount(
+        fontSize: 16,
+        fontWeight: FontWeight.w700,
+        color: color ?? colors.textPrimary,
+      ),
       textAlign: TextAlign.end,
     );
     final body = Padding(
@@ -115,17 +120,17 @@ class LedgerRow extends StatelessWidget {
             child: LayoutBuilder(
               builder: (context, constraints) {
                 if (constraints.maxWidth <
-                        MediaQuery.textScalerOf(context).scale(230) ||
+                        MediaQuery.textScalerOf(context).scale(235) ||
                     value.length > 16) {
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [description, const SizedBox(height: 4), amount],
+                    children: [description, const SizedBox(height: 5), amount],
                   );
                 }
                 return Row(
                   children: [
                     Expanded(child: description),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: 10),
                     ConstrainedBox(
                       constraints: BoxConstraints(
                         maxWidth: constraints.maxWidth * .52,
@@ -137,6 +142,14 @@ class LedgerRow extends StatelessWidget {
               },
             ),
           ),
+          if (onTap != null) ...[
+            const SizedBox(width: 4),
+            Icon(
+              Icons.chevron_right_rounded,
+              size: 20,
+              color: colors.textSecondary,
+            ),
+          ],
         ],
       ),
     );
@@ -147,7 +160,7 @@ class LedgerRow extends StatelessWidget {
         borderRadius: BorderRadius.circular(14),
         onTap: onTap,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 48),
+          constraints: const BoxConstraints(minHeight: 54),
           child: body,
         ),
       ),
@@ -173,7 +186,7 @@ class LedgerAction extends StatelessWidget {
       child: Padding(
         padding: EdgeInsets.symmetric(
           horizontal: pageGutter(context),
-          vertical: 8,
+          vertical: 10,
         ),
         child: Align(
           heightFactor: 1,
@@ -182,10 +195,24 @@ class LedgerAction extends StatelessWidget {
             child: SizedBox(
               width: double.infinity,
               child: PressableScale(
-                child: FilledButton.icon(
+                child: FilledButton(
                   onPressed: onPressed,
-                  icon: Icon(icon, size: 20),
-                  label: Text(label),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(icon, size: 22),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          label,
+                          textAlign: TextAlign.center,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -212,12 +239,12 @@ class LedgerFilters<T> extends StatelessWidget {
     final colors = AppColors.of(context);
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final duration =
-        reduceMotion ? Duration.zero : const Duration(milliseconds: 180);
+        reduceMotion ? Duration.zero : const Duration(milliseconds: 200);
     final fontFamily = Theme.of(context).textTheme.labelLarge?.fontFamily;
 
     return Wrap(
-      spacing: 6,
-      runSpacing: 6,
+      spacing: 8,
+      runSpacing: 8,
       children: [
         for (final entry in options.entries)
           () {
@@ -225,53 +252,53 @@ class LedgerFilters<T> extends StatelessWidget {
             return Semantics(
               selected: isSelected,
               button: true,
-              child: Material(
-                type: MaterialType.transparency,
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(999),
-                  onTap: () {
-                    if (!isSelected) {
-                      SoundFx.play(Sfx.select);
-                      onChanged(entry.key);
-                    }
-                  },
-                  child: AnimatedContainer(
-                    duration: duration,
-                    curve: Curves.easeOutCubic,
-                    constraints: const BoxConstraints(
-                      minWidth: 48,
-                      minHeight: 38,
-                    ),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      color:
-                          isSelected
-                              ? colors.primary.withValues(alpha: 0.16)
-                              : colors.glassFill,
-                      borderRadius: BorderRadius.circular(999),
-                      border: Border.all(
-                        color:
-                            isSelected
-                                ? colors.primary.withValues(alpha: 0.45)
-                                : colors.glassBorder,
-                      ),
-                    ),
-                    alignment: Alignment.center,
-                    child: AnimatedDefaultTextStyle(
+              child: PressableScale(
+                scale: 0.96,
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(16),
+                    onTap: () {
+                      if (!isSelected) {
+                        SoundFx.play(Sfx.select);
+                        onChanged(entry.key);
+                      }
+                    },
+                    child: AnimatedContainer(
                       duration: duration,
                       curve: Curves.easeOutCubic,
-                      style: TextStyle(
-                        fontFamily: fontFamily,
-                        fontSize: 13.5,
-                        fontWeight:
-                            isSelected ? FontWeight.w700 : FontWeight.w500,
-                        color:
-                            isSelected ? colors.primary : colors.textSecondary,
+                      constraints: const BoxConstraints(
+                        minWidth: 54,
+                        minHeight: 44,
                       ),
-                      child: Text(entry.value),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        color: isSelected ? colors.primary : colors.surface,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          color: isSelected ? colors.primary : colors.outline,
+                          width: isSelected ? 1.8 : 1.4,
+                        ),
+                      ),
+                      alignment: Alignment.center,
+                      child: AnimatedDefaultTextStyle(
+                        duration: duration,
+                        curve: Curves.easeOutCubic,
+                        style: TextStyle(
+                          fontFamily: fontFamily,
+                          fontSize: 14.5,
+                          fontWeight:
+                              isSelected ? FontWeight.w700 : FontWeight.w600,
+                          color:
+                              isSelected
+                                  ? colors.onPrimary
+                                  : colors.textPrimary,
+                        ),
+                        child: Text(entry.value),
+                      ),
                     ),
                   ),
                 ),
@@ -309,16 +336,16 @@ class AllocationBreakdown extends StatelessWidget {
             for (final (_, bucket, color) in buckets)
               (ratio: bucket.percentage, color: color),
           ],
-          backgroundColor: colors.glassFill,
+          backgroundColor: colors.surfaceHigh,
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 12),
         for (final (label, bucket, color) in buckets) ...[
           LedgerRow(
             '$label  ${(bucket.percentage * 100).round()}%',
             bucket.targetAmount.formatted,
             icon: Container(
-              width: 10,
-              height: 10,
+              width: 14,
+              height: 14,
               decoration: BoxDecoration(color: color, shape: BoxShape.circle),
             ),
           ),
@@ -363,7 +390,7 @@ class _AnimatedAllocationBarState extends State<_AnimatedAllocationBar>
     _from = List<double>.from(_to);
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 300),
+      duration: const Duration(milliseconds: 340),
       value: 1.0,
     );
   }
@@ -407,11 +434,11 @@ class _AnimatedAllocationBarState extends State<_AnimatedAllocationBar>
   @override
   Widget build(BuildContext context) {
     return ClipRRect(
-      borderRadius: BorderRadius.circular(6),
+      borderRadius: BorderRadius.circular(8),
       child: ColoredBox(
         color: widget.backgroundColor,
         child: SizedBox(
-          height: 10,
+          height: 14,
           child: AnimatedBuilder(
             animation: _controller,
             builder: (context, _) {
@@ -428,10 +455,10 @@ class _AnimatedAllocationBarState extends State<_AnimatedAllocationBar>
                       return Expanded(
                         flex: (ratio * 10000).round().clamp(1, 10000),
                         child: Container(
-                          margin: const EdgeInsets.symmetric(horizontal: 1),
+                          margin: const EdgeInsets.symmetric(horizontal: 1.5),
                           decoration: BoxDecoration(
                             color: widget.segments[i].color,
-                            borderRadius: BorderRadius.circular(4),
+                            borderRadius: BorderRadius.circular(5),
                           ),
                         ),
                       );
@@ -459,9 +486,13 @@ class LoadFailure extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(message, textAlign: TextAlign.center),
-            const SizedBox(height: 12),
-            TextButton.icon(
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodyLarge,
+            ),
+            const SizedBox(height: 16),
+            FilledButton.icon(
               onPressed: retry,
               icon: const Icon(Icons.refresh_rounded),
               label: const Text('Try again'),

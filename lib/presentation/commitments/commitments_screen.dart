@@ -362,33 +362,33 @@ class _CommitmentsScreenState extends ConsumerState<CommitmentsScreen> {
                         child: GlassPanel(
                           radius: 24,
                           padding: const EdgeInsets.all(20),
-                          gradient: LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [
-                              colors.primary.withValues(
-                                alpha: colors.isDark ? 0.14 : 0.10,
-                              ),
-                              colors.accent.withValues(
-                                alpha: colors.isDark ? 0.08 : 0.06,
-                              ),
-                              colors.glassFill,
-                            ],
+                          tint: Color.alphaBlend(
+                            colors.primary.withValues(
+                              alpha: colors.isDark ? 0.14 : 0.06,
+                            ),
+                            colors.surface,
                           ),
-                          borderColor: colors.primary.withValues(alpha: 0.28),
+                          borderColor: colors.primary.withValues(alpha: 0.42),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              Text('Planned this cycle', style: text.bodySmall),
-                              const SizedBox(height: 4),
+                              Text(
+                                'Planned this cycle',
+                                style: text.titleMedium?.copyWith(
+                                  color: colors.textSecondary,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
                               LedgerAmount(
                                 state.allocation.totalCommitments.sen,
                                 primary: true,
                               ),
-                              const SizedBox(height: 4),
+                              const SizedBox(height: 6),
                               Text(
                                 '${outstanding.formatted} outstanding',
-                                style: text.bodySmall,
+                                style: text.bodyMedium?.copyWith(
+                                  color: colors.textSecondary,
+                                ),
                               ),
                             ],
                           ),
@@ -432,7 +432,7 @@ class _CommitmentsScreenState extends ConsumerState<CommitmentsScreen> {
                                 ),
                                 const SizedBox(height: 12),
                                 ClipRRect(
-                                  borderRadius: BorderRadius.circular(6),
+                                  borderRadius: BorderRadius.circular(8),
                                   child: TweenAnimationBuilder<double>(
                                     tween: Tween(
                                       begin: 0,
@@ -447,9 +447,9 @@ class _CommitmentsScreenState extends ConsumerState<CommitmentsScreen> {
                                         (_, value, __) =>
                                             LinearProgressIndicator(
                                               value: value,
-                                              minHeight: 7,
-                                              backgroundColor: colors.outline
-                                                  .withValues(alpha: 0.45),
+                                              minHeight: 10,
+                                              backgroundColor:
+                                                  colors.surfaceHigh,
                                               color: toneColor,
                                             ),
                                   ),
@@ -859,47 +859,12 @@ class _CommitmentsScreenState extends ConsumerState<CommitmentsScreen> {
     IconData? icon,
     VoidCallback? onTap,
   }) {
-    final colors = AppColors.of(context);
-    final pill = Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
-      decoration: BoxDecoration(
-        color:
-            filled
-                ? color.withValues(alpha: colors.isDark ? 0.16 : 0.10)
-                : colors.glassFill,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(
-          color: filled ? color.withValues(alpha: 0.30) : colors.glassBorder,
-        ),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (icon != null) ...[
-            Icon(icon, size: 12, color: color),
-            const SizedBox(width: 4),
-          ],
-          Flexible(
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w600,
-                color: color,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-    if (onTap == null) return pill;
-    return InkWell(
-      borderRadius: BorderRadius.circular(10),
+    return AnimatedStatusPill(
+      label: label,
+      color: color,
+      filled: filled,
+      icon: icon,
       onTap: onTap,
-      child: pill,
     );
   }
 

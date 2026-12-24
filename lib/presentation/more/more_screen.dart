@@ -45,11 +45,12 @@ class MoreScreen extends ConsumerWidget {
     final saved = ref.watch(_lastBackupProvider).value;
     final version = ref.watch(_versionProvider).value;
     final mode = ref.watch(themeModeProvider);
+    final textSize = ref.watch(textSizeProvider);
     final feedback = ref.watch(feedbackSettingsProvider);
     final colors = AppColors.of(context);
     final gutter = pageGutter(context);
     final text = Theme.of(context).textTheme;
-    final bottomPadding = 16.0 + MediaQuery.paddingOf(context).bottom;
+    final bottomPadding = 24.0 + MediaQuery.paddingOf(context).bottom;
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -89,46 +90,36 @@ class MoreScreen extends ConsumerWidget {
                         children: [
                           const LedgerHeading('More', page: true),
                           GlassPanel(
-                            radius: 22,
-                            gradient: LinearGradient(
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                              colors: [
-                                colors.primary.withValues(
-                                  alpha: colors.isDark ? 0.12 : 0.08,
-                                ),
-                                colors.glassFill,
-                              ],
+                            radius: 24,
+                            tint: Color.alphaBlend(
+                              colors.primary.withValues(
+                                alpha: colors.isDark ? 0.14 : 0.06,
+                              ),
+                              colors.surface,
                             ),
-                            borderColor: colors.primary.withValues(alpha: 0.24),
+                            borderColor: colors.primary.withValues(alpha: 0.42),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
                                 Row(
                                   children: [
                                     Container(
-                                      width: 44,
-                                      height: 44,
+                                      width: 52,
+                                      height: 52,
                                       alignment: Alignment.center,
                                       decoration: BoxDecoration(
-                                        color: colors.primary.withValues(
-                                          alpha: 0.16,
-                                        ),
-                                        borderRadius: BorderRadius.circular(14),
-                                        border: Border.all(
-                                          color: colors.primary.withValues(
-                                            alpha: 0.3,
-                                          ),
-                                        ),
+                                        color: colors.primary,
+                                        borderRadius: BorderRadius.circular(16),
                                       ),
                                       child: Text(
                                         initial,
-                                        style: text.titleLarge?.copyWith(
-                                          color: colors.primary,
+                                        style: text.headlineSmall?.copyWith(
+                                          fontSize: 22,
+                                          color: colors.onPrimary,
                                         ),
                                       ),
                                     ),
-                                    const SizedBox(width: 12),
+                                    const SizedBox(width: 14),
                                     Expanded(
                                       child: Column(
                                         crossAxisAlignment:
@@ -138,9 +129,9 @@ class MoreScreen extends ConsumerWidget {
                                             displayName,
                                             style: text.titleLarge,
                                           ),
-                                          const SizedBox(height: 2),
+                                          const SizedBox(height: 3),
                                           Text(
-                                            '${state.employmentType.label} · Payday · ${profile.paydayDayOfMonth == 31 ? 'Last day' : profile.paydayDayOfMonth}',
+                                            '${state.employmentType.label} · Payday ${profile.paydayDayOfMonth == 31 ? 'Last day' : 'on day ${profile.paydayDayOfMonth}'}',
                                             style: text.bodySmall,
                                           ),
                                         ],
@@ -148,18 +139,20 @@ class MoreScreen extends ConsumerWidget {
                                     ),
                                   ],
                                 ),
-                                const SizedBox(height: 12),
+                                const SizedBox(height: 14),
                                 Wrap(
                                   alignment: WrapAlignment.spaceBetween,
                                   crossAxisAlignment: WrapCrossAlignment.center,
-                                  spacing: 8,
-                                  runSpacing: 6,
+                                  spacing: 10,
+                                  runSpacing: 8,
                                   children: [
                                     Text(
                                       'Gross · ${state.netSalary.grossSalary.formatted}',
-                                      style: text.bodySmall,
+                                      style: text.bodyMedium?.copyWith(
+                                        color: colors.textSecondary,
+                                      ),
                                     ),
-                                    TextButton.icon(
+                                    OutlinedButton.icon(
                                       onPressed: () {
                                         SoundFx.play(Sfx.tap);
                                         SalaryEditSheet.show(context, profile);
@@ -184,17 +177,65 @@ class MoreScreen extends ConsumerWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          const LedgerHeading('Appearance and security'),
+                          const LedgerHeading('Display & comfort'),
                           SurfaceCard(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                for (final choice in AppThemeMode.values)
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 10),
+                                  child: Row(
+                                    children: [
+                                      AppIcons.badge(
+                                        icon: Icons.text_fields_rounded,
+                                        color: colors.primary,
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              'Text size',
+                                              style: text.titleMedium,
+                                            ),
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              'Make words and numbers bigger',
+                                              style: text.bodySmall,
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                ChoicePills<AppTextSize>(
+                                  options: {
+                                    for (final size in AppTextSize.values)
+                                      size: size.displayName,
+                                  },
+                                  selected: textSize,
+                                  onChanged: (next) {
+                                    ref
+                                        .read(textSizeProvider.notifier)
+                                        .setTextSize(next);
+                                  },
+                                ),
+                                const Divider(height: 24),
+                                for (final choice in [
+                                  AppThemeMode.whiteRed,
+                                  AppThemeMode.darkGreen,
+                                ])
                                   RadioListTile<AppThemeMode>(
                                     value: choice,
                                     groupValue: mode,
                                     contentPadding: EdgeInsets.zero,
-                                    title: Text(choice.displayName),
+                                    title: Text(
+                                      choice.displayName,
+                                      style: text.titleMedium,
+                                    ),
                                     secondary: AppIcons.badge(
                                       icon:
                                           choice.isDark
@@ -604,10 +645,6 @@ class MoreScreen extends ConsumerWidget {
     );
     final jsonStr = payload.jsonString;
     final fileName = BackupFileService.buildFileName();
-    final previewStr =
-        jsonStr.length > 3000
-            ? '${jsonStr.substring(0, 3000)}\n...\n[Full ${jsonStr.length} chars will be saved to $fileName]'
-            : jsonStr;
 
     if (!context.mounted) return;
     final colors = AppColors.of(context);
@@ -629,36 +666,43 @@ class MoreScreen extends ConsumerWidget {
               child: SingleChildScrollView(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Text(
-                      'Backup ready: ${payload.accountCount} accounts, ${payload.expenseCount} expenses, ${payload.commitmentCount} commitments, and ${payload.dailyPlanCount} daily plans.',
-                      style: text.bodySmall,
+                      'Your personal records are ready to save safely as a single file.',
+                      style: text.bodyMedium,
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 12),
+                    SurfaceCard(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 4,
+                      ),
+                      raised: true,
+                      child: Column(
+                        children: [
+                          LedgerRow('Accounts', '${payload.accountCount}'),
+                          const Divider(),
+                          LedgerRow('Expenses', '${payload.expenseCount}'),
+                          const Divider(),
+                          LedgerRow(
+                            'Commitments',
+                            '${payload.commitmentCount}',
+                          ),
+                          const Divider(),
+                          LedgerRow(
+                            'Daily plans',
+                            '${payload.dailyPlanCount}',
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
                     InlineNote(
                       icon: Icons.folder_outlined,
-                      color: colors.warning,
+                      color: colors.primary,
                       text:
-                          'Save $fileName to Downloads/DanBudget or choose another folder.',
-                    ),
-                    const SizedBox(height: 10),
-                    GlassPanel(
-                      radius: 14,
-                      padding: const EdgeInsets.all(10),
-                      child: SizedBox(
-                        height: 120,
-                        child: SingleChildScrollView(
-                          child: Text(
-                            previewStr,
-                            style: TextStyle(
-                              fontFamily: 'monospace',
-                              fontSize: 10.5,
-                              color: colors.textPrimary,
-                            ),
-                          ),
-                        ),
-                      ),
+                          'Saves as $fileName inside Downloads/DanBudget, or tap “Save as…” to pick another folder.',
                     ),
                   ],
                 ),
@@ -892,6 +936,7 @@ class _RestoreBackupDialog extends StatefulWidget {
 
 class _RestoreBackupDialogState extends State<_RestoreBackupDialog> {
   final TextEditingController _controller = TextEditingController();
+  bool _showPasteField = false;
 
   @override
   void dispose() {
@@ -920,10 +965,10 @@ class _RestoreBackupDialogState extends State<_RestoreBackupDialog> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                'Pick a saved .json backup file or paste JSON below.',
-                style: text.bodySmall,
+                'Pick your saved DanBudget backup file to restore your records.',
+                style: text.bodyMedium,
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 14),
               FilledButton.icon(
                 onPressed: () async {
                   try {
@@ -956,36 +1001,60 @@ class _RestoreBackupDialogState extends State<_RestoreBackupDialog> {
                     }
                   }
                 },
-                icon: const Icon(Icons.upload_file_rounded, size: 18),
+                icon: const Icon(Icons.upload_file_rounded, size: 20),
                 label: const Text('Choose .json File'),
               ),
-              const SizedBox(height: 14),
-              Text(
-                'Or paste JSON:',
-                style: text.bodySmall?.copyWith(fontWeight: FontWeight.w600),
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: _controller,
-                maxLines: 5,
-                style: const TextStyle(fontFamily: 'monospace', fontSize: 11),
-                decoration: const InputDecoration(
-                  hintText: 'Paste JSON backup here...',
+              const SizedBox(height: 10),
+              TextButton.icon(
+                onPressed: () {
+                  SoundFx.play(Sfx.select);
+                  setState(() => _showPasteField = !_showPasteField);
+                },
+                icon: Icon(
+                  _showPasteField
+                      ? Icons.expand_less_rounded
+                      : Icons.paste_rounded,
+                  size: 18,
+                ),
+                label: Text(
+                  _showPasteField
+                      ? 'Hide paste option'
+                      : 'Or paste backup text',
                 ),
               ),
-              const SizedBox(height: 6),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton.icon(
-                  onPressed: () async {
-                    final clip = await Clipboard.getData('text/plain');
-                    if (clip?.text != null && mounted) {
-                      SoundFx.play(Sfx.select);
-                      _controller.text = clip!.text!;
-                    }
-                  },
-                  icon: const Icon(Icons.paste_rounded, size: 16),
-                  label: const Text('Paste from Clipboard'),
+              AnimatedDisclosure(
+                expanded: _showPasteField,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: _controller,
+                      maxLines: 4,
+                      style: const TextStyle(
+                        fontFamily: 'monospace',
+                        fontSize: 12,
+                      ),
+                      decoration: const InputDecoration(
+                        hintText: 'Paste backup text here…',
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: OutlinedButton.icon(
+                        onPressed: () async {
+                          final clip = await Clipboard.getData('text/plain');
+                          if (clip?.text != null && mounted) {
+                            SoundFx.play(Sfx.select);
+                            _controller.text = clip!.text!;
+                          }
+                        },
+                        icon: const Icon(Icons.paste_rounded, size: 18),
+                        label: const Text('Paste from Clipboard'),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -997,14 +1066,15 @@ class _RestoreBackupDialogState extends State<_RestoreBackupDialog> {
           onPressed: () => Navigator.of(context).pop(),
           child: const Text('Cancel'),
         ),
-        OutlinedButton(
-          onPressed: () {
-            final raw = _controller.text.trim();
-            if (raw.isEmpty) return;
-            Navigator.of(context).pop((json: raw, sourceLabel: null));
-          },
-          child: const Text('Review backup'),
-        ),
+        if (_showPasteField)
+          FilledButton(
+            onPressed: () {
+              final raw = _controller.text.trim();
+              if (raw.isEmpty) return;
+              Navigator.of(context).pop((json: raw, sourceLabel: null));
+            },
+            child: const Text('Review backup'),
+          ),
       ],
     );
   }

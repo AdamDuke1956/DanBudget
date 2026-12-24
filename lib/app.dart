@@ -25,6 +25,7 @@ class DanBudgetApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final themeMode = ref.watch(themeModeProvider);
+    final textSize = ref.watch(textSizeProvider);
     AppColors.current = themeMode.isDark ? AppPalette.dark : AppPalette.light;
     final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
 
@@ -37,6 +38,20 @@ class DanBudgetApp extends ConsumerWidget {
       themeAnimationDuration:
           reduceMotion ? Duration.zero : const Duration(milliseconds: 280),
       themeAnimationCurve: Curves.easeOutCubic,
+      builder: (context, child) {
+        if (child == null || textSize == AppTextSize.standard) {
+          return child ?? const SizedBox.shrink();
+        }
+        final media = MediaQuery.of(context);
+        final combinedScale =
+            (media.textScaler.scale(16) / 16) * textSize.scaleFactor;
+        return MediaQuery(
+          data: media.copyWith(
+            textScaler: TextScaler.linear(combinedScale.clamp(0.85, 2.5)),
+          ),
+          child: child,
+        );
+      },
       home: const AppRoot(),
     );
   }
@@ -84,7 +99,7 @@ class AppRoot extends ConsumerWidget {
       duration:
           MediaQuery.disableAnimationsOf(context)
               ? Duration.zero
-              : const Duration(milliseconds: 220),
+              : const Duration(milliseconds: 260),
       switchInCurve: Curves.easeOutCubic,
       switchOutCurve: Curves.easeIn,
       child: screen,
@@ -109,7 +124,7 @@ class _SplashScreenState extends State<_SplashScreen>
     super.initState();
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1300),
+      duration: const Duration(milliseconds: 1500),
     );
     _pulse = CurvedAnimation(parent: _controller, curve: Curves.easeInOutSine);
   }
@@ -141,22 +156,13 @@ class _SplashScreenState extends State<_SplashScreen>
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
 
     final emblemCore = GlassPanel(
-      blur: true,
-      radius: 26,
-      padding: const EdgeInsets.all(22),
-      borderColor: colors.primary.withValues(alpha: 0.34),
-      gradient: LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [
-          colors.primary.withValues(alpha: colors.isDark ? 0.22 : 0.16),
-          colors.accent.withValues(alpha: colors.isDark ? 0.14 : 0.10),
-          colors.glassFill,
-        ],
-      ),
+      radius: 28,
+      padding: const EdgeInsets.all(24),
+      borderColor: colors.primary.withValues(alpha: 0.45),
+      tint: colors.surface,
       child: Icon(
         Icons.account_balance_wallet_rounded,
-        size: 36,
+        size: 40,
         color: colors.primary,
       ),
     );
@@ -184,21 +190,21 @@ class _SplashScreenState extends State<_SplashScreen>
                                 alignment: Alignment.center,
                                 children: [
                                   Opacity(
-                                    opacity: (0.14 + 0.24 * t).clamp(0.0, 1.0),
+                                    opacity: (0.14 + 0.22 * t).clamp(0.0, 1.0),
                                     child: Transform.scale(
-                                      scale: 0.94 + 0.18 * t,
+                                      scale: 0.94 + 0.16 * t,
                                       child: Container(
-                                        width: 96,
-                                        height: 96,
+                                        width: 104,
+                                        height: 104,
                                         decoration: BoxDecoration(
                                           borderRadius: BorderRadius.circular(
-                                            32,
+                                            34,
                                           ),
                                           border: Border.all(
                                             color: colors.primary.withValues(
-                                              alpha: 0.55,
+                                              alpha: 0.5,
                                             ),
-                                            width: 1.5,
+                                            width: 2,
                                           ),
                                           color: colors.primary.withValues(
                                             alpha: 0.12,
@@ -208,7 +214,7 @@ class _SplashScreenState extends State<_SplashScreen>
                                     ),
                                   ),
                                   Transform.scale(
-                                    scale: 0.97 + 0.04 * t,
+                                    scale: 0.98 + 0.03 * t,
                                     child: child,
                                   ),
                                 ],
@@ -216,14 +222,18 @@ class _SplashScreenState extends State<_SplashScreen>
                             },
                           ),
                 ),
-                const SizedBox(height: 18),
+                const SizedBox(height: 20),
                 Text(
                   'DanBudget',
-                  style: text.titleLarge?.copyWith(
+                  style: text.headlineSmall?.copyWith(
                     color: colors.textPrimary,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -0.3,
+                    fontWeight: FontWeight.w800,
                   ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Simple, clear daily budgeting',
+                  style: text.bodySmall,
                 ),
               ],
             ),
@@ -234,7 +244,8 @@ class _SplashScreenState extends State<_SplashScreen>
   }
 }
 
-/// Floating glass bottom-navigation shell.
+/// High-contrast, senior-friendly navigation shell with large tactile tabs
+/// and smooth directional transitions.
 class AppShell extends ConsumerStatefulWidget {
   const AppShell({super.key});
 
@@ -312,7 +323,7 @@ class _AppShellState extends ConsumerState<AppShell>
       Icons.account_balance_outlined,
       Icons.account_balance_rounded,
     ),
-    ('More', 'More', Icons.grid_view_outlined, Icons.grid_view_rounded),
+    ('More', 'More', Icons.tune_outlined, Icons.tune_rounded),
   ];
 
   void _select(int index) {
@@ -332,178 +343,170 @@ class _AppShellState extends ConsumerState<AppShell>
     final scale = MediaQuery.textScalerOf(context).scale(12) / 12;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final animDuration =
-        reduceMotion ? Duration.zero : const Duration(milliseconds: 220);
+        reduceMotion ? Duration.zero : const Duration(milliseconds: 240);
     final tabDirection =
         _index == _previousIndex ? 0 : (_index > _previousIndex ? 1 : -1);
 
     return AuroraBackground(
       child: Scaffold(
-        extendBody: true,
+        extendBody: false,
         backgroundColor: Colors.transparent,
         body: Row(
           children: [
             if (wide)
               SafeArea(
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 12, 0, 12),
+                  padding: const EdgeInsets.fromLTRB(16, 16, 0, 16),
                   child: GlassPanel(
-                    blur: true,
                     radius: 26,
                     tint: colors.sheetFill,
+                    borderColor: colors.outline,
                     padding: EdgeInsets.zero,
                     child: SizedBox(
-                      width: scale > 1.4 ? 226 : 196,
+                      width: scale > 1.4 ? 248 : 216,
                       child: ListView(
                         padding: const EdgeInsets.symmetric(
                           vertical: 20,
-                          horizontal: 10,
+                          horizontal: 12,
                         ),
                         children: [
                           Padding(
-                            padding: const EdgeInsets.fromLTRB(12, 8, 0, 28),
-                            child: Text(
-                              'DanBudget',
-                              style: Theme.of(context).textTheme.titleLarge,
+                            padding: const EdgeInsets.fromLTRB(10, 6, 8, 24),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 38,
+                                  height: 38,
+                                  decoration: BoxDecoration(
+                                    color: colors.primary,
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: Icon(
+                                    Icons.account_balance_wallet_rounded,
+                                    size: 20,
+                                    color: colors.onPrimary,
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    'DanBudget',
+                                    style:
+                                        Theme.of(context).textTheme.titleLarge,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                           for (final (i, item) in destinations.indexed)
                             () {
                               final selected = i == _index;
                               return Padding(
-                                padding: const EdgeInsets.only(bottom: 4),
+                                padding: const EdgeInsets.only(bottom: 6),
                                 child: Semantics(
                                   selected: selected,
                                   button: true,
                                   label: item.$1,
                                   onTap: () => _select(i),
                                   excludeSemantics: true,
-                                  child: Material(
-                                    type: MaterialType.transparency,
-                                    child: InkWell(
-                                      borderRadius: BorderRadius.circular(16),
-                                      onTap: () => _select(i),
-                                      child: AnimatedContainer(
-                                        duration: animDuration,
-                                        curve: Curves.easeOutCubic,
-                                        constraints: const BoxConstraints(
-                                          minHeight: 48,
-                                        ),
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 10,
-                                          vertical: 10,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          borderRadius: BorderRadius.circular(
-                                            16,
+                                  child: PressableScale(
+                                    scale: 0.97,
+                                    child: Material(
+                                      type: MaterialType.transparency,
+                                      child: InkWell(
+                                        borderRadius: BorderRadius.circular(18),
+                                        onTap: () => _select(i),
+                                        child: AnimatedContainer(
+                                          duration: animDuration,
+                                          curve: Curves.easeOutCubic,
+                                          constraints: const BoxConstraints(
+                                            minHeight: 54,
                                           ),
-                                          gradient:
-                                              selected
-                                                  ? LinearGradient(
-                                                    begin: Alignment.topLeft,
-                                                    end: Alignment.bottomRight,
-                                                    colors: [
-                                                      colors.primary.withValues(
-                                                        alpha:
-                                                            colors.isDark
-                                                                ? 0.22
-                                                                : 0.16,
-                                                      ),
-                                                      colors.primary.withValues(
-                                                        alpha:
-                                                            colors.isDark
-                                                                ? 0.10
-                                                                : 0.08,
-                                                      ),
-                                                    ],
-                                                  )
-                                                  : null,
-                                          border: Border.all(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 12,
+                                            vertical: 12,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            borderRadius: BorderRadius.circular(
+                                              18,
+                                            ),
                                             color:
                                                 selected
-                                                    ? colors.primary.withValues(
-                                                      alpha:
-                                                          colors.isDark
-                                                              ? 0.34
-                                                              : 0.26,
-                                                    )
+                                                    ? colors.primary
                                                     : Colors.transparent,
-                                          ),
-                                        ),
-                                        child: Row(
-                                          children: [
-                                            AnimatedContainer(
-                                              duration: animDuration,
-                                              curve: Curves.easeOutCubic,
-                                              width: 3,
-                                              height: selected ? 18 : 0,
-                                              margin: const EdgeInsets.only(
-                                                right: 9,
-                                              ),
-                                              decoration: BoxDecoration(
-                                                color: colors.primary,
-                                                borderRadius:
-                                                    BorderRadius.circular(999),
-                                              ),
-                                            ),
-                                            AnimatedScale(
-                                              scale:
-                                                  selected && !reduceMotion
-                                                      ? 1.12
-                                                      : 1.0,
-                                              duration:
-                                                  reduceMotion
-                                                      ? Duration.zero
-                                                      : (selected
-                                                          ? const Duration(
-                                                            milliseconds: 260,
-                                                          )
-                                                          : const Duration(
-                                                            milliseconds: 160,
-                                                          )),
-                                              curve:
+                                            border: Border.all(
+                                              color:
                                                   selected
-                                                      ? Curves.easeOutBack
-                                                      : Curves.easeOutCubic,
-                                              child: Icon(
-                                                selected ? item.$4 : item.$3,
-                                                size: 21,
-                                                color:
-                                                    selected
-                                                        ? colors.primary
-                                                        : colors.textSecondary,
-                                              ),
+                                                      ? colors.primary
+                                                      : Colors.transparent,
+                                              width: 1.5,
                                             ),
-                                            const SizedBox(width: 12),
-                                            Expanded(
-                                              child: AnimatedDefaultTextStyle(
-                                                duration: animDuration,
-                                                curve: Curves.easeOutCubic,
-                                                style: TextStyle(
-                                                  fontFamily:
-                                                      Theme.of(context)
-                                                          .textTheme
-                                                          .bodyMedium
-                                                          ?.fontFamily,
-                                                  fontSize: 14,
-                                                  fontWeight:
-                                                      selected
-                                                          ? FontWeight.w700
-                                                          : FontWeight.w600,
+                                          ),
+                                          child: Row(
+                                            children: [
+                                              AnimatedScale(
+                                                scale:
+                                                    selected && !reduceMotion
+                                                        ? 1.10
+                                                        : 1.0,
+                                                duration:
+                                                    reduceMotion
+                                                        ? Duration.zero
+                                                        : (selected
+                                                            ? const Duration(
+                                                              milliseconds: 260,
+                                                            )
+                                                            : const Duration(
+                                                              milliseconds: 160,
+                                                            )),
+                                                curve:
+                                                    selected
+                                                        ? Curves.easeOutBack
+                                                        : Curves.easeOutCubic,
+                                                child: Icon(
+                                                  selected ? item.$4 : item.$3,
+                                                  size: 24,
                                                   color:
                                                       selected
-                                                          ? colors.primary
+                                                          ? colors.onPrimary
                                                           : colors
                                                               .textSecondary,
                                                 ),
-                                                child: Text(
-                                                  item.$1,
-                                                  maxLines: 1,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
+                                              ),
+                                              const SizedBox(width: 14),
+                                              Expanded(
+                                                child: AnimatedDefaultTextStyle(
+                                                  duration: animDuration,
+                                                  curve: Curves.easeOutCubic,
+                                                  style: TextStyle(
+                                                    fontFamily:
+                                                        Theme.of(context)
+                                                            .textTheme
+                                                            .bodyMedium
+                                                            ?.fontFamily,
+                                                    fontSize: 15.5,
+                                                    fontWeight:
+                                                        selected
+                                                            ? FontWeight.w700
+                                                            : FontWeight.w600,
+                                                    color:
+                                                        selected
+                                                            ? colors.onPrimary
+                                                            : colors
+                                                                .textPrimary,
+                                                  ),
+                                                  child: Text(
+                                                    item.$1,
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                  ),
                                                 ),
                                               ),
-                                            ),
-                                          ],
+                                            ],
+                                          ),
                                         ),
                                       ),
                                     ),
@@ -560,23 +563,31 @@ class _AppShellState extends ConsumerState<AppShell>
         bottomNavigationBar:
             wide
                 ? null
-                : SafeArea(
-                  top: false,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                    child: GlassPanel(
-                      blur: true,
-                      radius: 28,
-                      tint: colors.sheetFill,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 6,
+                : Container(
+                  decoration: BoxDecoration(
+                    color: colors.sheetFill,
+                    border: Border(
+                      top: BorderSide(color: colors.outline, width: 1.4),
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(
+                          alpha: colors.isDark ? 0.30 : 0.07,
+                        ),
+                        blurRadius: 16,
+                        offset: const Offset(0, -4),
                       ),
+                    ],
+                  ),
+                  child: SafeArea(
+                    top: false,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
                       child: LayoutBuilder(
                         builder: (context, constraints) {
                           final compact = constraints.maxWidth / scale < 480;
                           final columns =
-                              constraints.maxWidth / scale < 255 ? 3 : 5;
+                              constraints.maxWidth / scale < 260 ? 3 : 5;
                           final singleRow = columns == destinations.length;
 
                           Widget buildNavItem(
@@ -592,11 +603,14 @@ class _AppShellState extends ConsumerState<AppShell>
                               onTap: () => _select(i),
                               excludeSemantics: true,
                               child: InkWell(
-                                borderRadius: BorderRadius.circular(22),
+                                borderRadius: BorderRadius.circular(18),
                                 onTap: () => _select(i),
                                 child: AnimatedContainer(
                                   duration: animDuration,
                                   curve: Curves.easeOutCubic,
+                                  constraints: const BoxConstraints(
+                                    minHeight: 56,
+                                  ),
                                   padding: const EdgeInsets.symmetric(
                                     vertical: 8,
                                     horizontal: 4,
@@ -604,15 +618,13 @@ class _AppShellState extends ConsumerState<AppShell>
                                   decoration: BoxDecoration(
                                     color:
                                         showPerItemPill && selected
-                                            ? colors.primary.withValues(
-                                              alpha:
-                                                  colors.isDark ? 0.16 : 0.13,
-                                            )
+                                            ? colors.primary
                                             : Colors.transparent,
-                                    borderRadius: BorderRadius.circular(22),
+                                    borderRadius: BorderRadius.circular(18),
                                   ),
                                   child: Column(
                                     mainAxisSize: MainAxisSize.min,
+                                    mainAxisAlignment: MainAxisAlignment.center,
                                     children: [
                                       AnimatedScale(
                                         scale:
@@ -635,14 +647,16 @@ class _AppShellState extends ConsumerState<AppShell>
                                                 : Curves.easeOutCubic,
                                         child: Icon(
                                           selected ? item.$4 : item.$3,
-                                          size: 22,
+                                          size: 24,
                                           color:
                                               selected
-                                                  ? colors.primary
+                                                  ? (showPerItemPill
+                                                      ? colors.onPrimary
+                                                      : colors.primary)
                                                   : colors.textSecondary,
                                         ),
                                       ),
-                                      const SizedBox(height: 3),
+                                      const SizedBox(height: 4),
                                       AnimatedDefaultTextStyle(
                                         duration: animDuration,
                                         curve: Curves.easeOutCubic,
@@ -652,14 +666,16 @@ class _AppShellState extends ConsumerState<AppShell>
                                                   .textTheme
                                                   .bodySmall
                                                   ?.fontFamily,
-                                          fontSize: 11.5,
+                                          fontSize: 12.5,
                                           fontWeight:
                                               selected
-                                                  ? FontWeight.w700
-                                                  : FontWeight.w500,
+                                                  ? FontWeight.w800
+                                                  : FontWeight.w600,
                                           color:
                                               selected
-                                                  ? colors.primary
+                                                  ? (showPerItemPill
+                                                      ? colors.onPrimary
+                                                      : colors.primary)
                                                   : colors.textSecondary,
                                         ),
                                         child: Text(
@@ -679,6 +695,7 @@ class _AppShellState extends ConsumerState<AppShell>
                           if (!singleRow) {
                             return Wrap(
                               alignment: WrapAlignment.center,
+                              runSpacing: 4,
                               children: [
                                 for (final (i, item) in destinations.indexed)
                                   SizedBox(
@@ -709,29 +726,22 @@ class _AppShellState extends ConsumerState<AppShell>
                                       widthFactor: 1 / destinations.length,
                                       heightFactor: 1,
                                       child: Container(
+                                        margin: const EdgeInsets.symmetric(
+                                          horizontal: 2,
+                                        ),
                                         decoration: BoxDecoration(
                                           borderRadius: BorderRadius.circular(
-                                            22,
+                                            18,
                                           ),
-                                          gradient: LinearGradient(
-                                            begin: Alignment.topLeft,
-                                            end: Alignment.bottomRight,
-                                            colors: [
-                                              colors.primary.withValues(
-                                                alpha:
-                                                    colors.isDark ? 0.22 : 0.16,
-                                              ),
-                                              colors.primary.withValues(
-                                                alpha:
-                                                    colors.isDark ? 0.11 : 0.08,
-                                              ),
-                                            ],
+                                          color: colors.primary.withValues(
+                                            alpha: colors.isDark ? 0.22 : 0.13,
                                           ),
                                           border: Border.all(
                                             color: colors.primary.withValues(
                                               alpha:
-                                                  colors.isDark ? 0.34 : 0.26,
+                                                  colors.isDark ? 0.55 : 0.45,
                                             ),
+                                            width: 1.5,
                                           ),
                                         ),
                                       ),
@@ -789,7 +799,7 @@ class _TabTransitionState extends State<_TabTransition>
     super.initState();
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 240),
+      duration: const Duration(milliseconds: 260),
     );
     _curved = CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic);
     if (widget.active) {
@@ -840,7 +850,7 @@ class _TabTransitionState extends State<_TabTransition>
                 child: widget.child,
                 builder: (context, child) {
                   final t = _curved.value;
-                  final dx = _enterDirection * 0.035 * (1.0 - t);
+                  final dx = _enterDirection * 0.03 * (1.0 - t);
                   return Opacity(
                     opacity: t,
                     child: FractionalTranslation(

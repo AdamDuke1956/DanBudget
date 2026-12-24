@@ -3,9 +3,8 @@ import 'package:flutter/material.dart';
 import '../theme/app_colors.dart';
 import 'glass.dart';
 
-/// Frosted glass card surface built on [GlassPanel] (blur disabled for smooth
-/// list scrolling). Keeps its historical constructor API so existing callers
-/// upgrade seamlessly.
+/// Tactile elevated card surface built on [GlassPanel] with crisp high-contrast
+/// borders and generous spacing for effortless readability.
 class SurfaceCard extends StatelessWidget {
   const SurfaceCard({
     super.key,
@@ -13,7 +12,7 @@ class SurfaceCard extends StatelessWidget {
     this.padding = const EdgeInsets.all(16),
     this.color,
     this.borderColor,
-    this.borderRadius = 20.0,
+    this.borderRadius = 22.0,
     this.raised = false,
     this.onTap,
   });
@@ -29,17 +28,14 @@ class SurfaceCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
-    final raisedTint =
-        colors.isDark
-            ? Colors.white.withValues(alpha: 0.10)
-            : Colors.white.withValues(alpha: 0.80);
+    final raisedTint = raised ? colors.surfaceHigh : colors.surface;
 
     return GlassPanel(
       padding: padding,
       radius: borderRadius,
       blur: false,
-      tint: color ?? (raised ? raisedTint : null),
-      borderColor: borderColor,
+      tint: color ?? raisedTint,
+      borderColor: borderColor ?? colors.outline,
       onTap: onTap,
       child: child,
     );
